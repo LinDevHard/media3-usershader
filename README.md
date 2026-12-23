@@ -1,90 +1,174 @@
-# Media3 user shaders
+# Media3 UserShader
 
-`media3-usershader` runs mpv/libplacebo-style user shaders in an Android
-Media3 video pipeline. It parses `.glsl`/`.hook` source into a render graph and
-exposes the whole graph as one `GlEffect`. It can also process a `Bitmap` in an
-offscreen GL context. Requires Android API 26 or later.
+[![Android CI](https://github.com/LinDevHard/media3-usershader/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/LinDevHard/media3-usershader/actions/workflows/android.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.lindevhard/media3-usershader)](https://central.sonatype.com/artifact/io.github.lindevhard/media3-usershader)
 
-## Add to an Android module
+Run mpv/libplacebo-style `.glsl` and `.hook` shaders on Android. Apply a
+multi-pass chain as a single Media3 `GlEffect` in ExoPlayer, or use the same
+chain to process a `Bitmap` offscreen. You supply the shader text. The AAR
+contains no native libraries or bundled shader packs.
 
-Use `google()` and `mavenCentral()` in your dependency repositories.
-The published 0.1.1 example below uses GPL v3. For the Apache-2.0
-build (0.1.2), run `./gradlew publishToMavenLocal` and use version `0.1.2`
-with a module-scoped Maven Local repository.
+**Requirements** · Android 8.0 (API 26) or newer · OpenGL ES 3.0 with renderable
+RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
+
+[Installation](#installation) · [Video](#video) · [Bitmaps](#bitmaps) · [Shader chains](#shader-chains) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
+
+## Installation
+
+Choose the artifact by **version and license**. The repository license changed
+after the last published release.
+
+| Version | Source | License | Media3 baseline |
+| --- | --- | --- | --- |
+| [0.1.1](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.1) | Maven Central | [GPL v3](https://github.com/LinDevHard/media3-usershader/blob/v0.1.1/LICENSE) | 1.11.1 |
+| 0.1.2 (unreleased) | Build from `main` | [Apache-2.0](LICENSE) | 1.11.2 |
+
+### Maven Central
+
+Enable `google()` and `mavenCentral()` in your settings. In the app module:
 
 ```kotlin
 dependencies {
     implementation("io.github.lindevhard:media3-usershader:0.1.1")
-    implementation("androidx.media3:media3-exoplayer:1.11.2") // if the consumer creates an ExoPlayer
+    implementation("androidx.media3:media3-exoplayer:1.11.1") // video only
 }
 ```
 
-The library exports `media3-common` and `media3-effect`. Use the same Media3
-version throughout the application. The API package is
-`com.rinwave.media3.usershader`.
+The library exports `media3-common` and `media3-effect`. Keep Media3 versions
+aligned throughout your app. Bitmap processing does not require ExoPlayer.
 
-## Minimal video example
+### Apache-2.0 build from source
 
-Given an existing `ExoPlayer` and shader text loaded by the application:
+With JDK 21 and Android SDK 37 installed, run:
+
+```bash
+git clone https://github.com/LinDevHard/media3-usershader.git
+cd media3-usershader
+./gradlew publishToMavenLocal
+```
+
+In the consuming project's `settings.gradle.kts`, add the filtered local
+repository to the existing `dependencyResolutionManagement.repositories` block:
 
 ```kotlin
+mavenLocal {
+    content { includeModule("io.github.lindevhard", "media3-usershader") }
+}
+```
+
+Use `implementation("io.github.lindevhard:media3-usershader:0.1.2")` and
+Media3 `1.11.2`. Each build machine needs the local artifact until this
+version is published.
+
+## Video
+
+Try a grayscale pass first. The change is easy to see, and the shader
+needs no external textures. The example uses a trusted, inline shader.
+
+```kotlin
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.rinwave.media3.usershader.MpvUserShaderParser
-import com.rinwave.media3.usershader.ShaderCheck
 import com.rinwave.media3.usershader.UserShaderGlEffect
-import com.rinwave.media3.usershader.UserShaderValidator
+
+private val grayscale = MpvUserShaderParser.parse(
+    """
+    //!DESC Grayscale
+    //!HOOK MAIN
+    //!BIND HOOKED
+    vec4 hook() {
+        vec4 color = HOOKED_tex(HOOKED_pos);
+        float gray = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+        return vec4(vec3(gray), color.a);
+    }
+    """.trimIndent(),
+)
 
 @UnstableApi
-fun applyUserShader(player: ExoPlayer, source: String) {
-    val document = MpvUserShaderParser.parse(source)
-    when (val check = UserShaderValidator.check(document)) {
-        ShaderCheck.Ok -> player.setVideoEffects(listOf(UserShaderGlEffect(document)))
-        is ShaderCheck.Invalid -> error(check.reason)
-        is ShaderCheck.Unsupported -> error(check.reason)
+fun enableGrayscale(player: ExoPlayer) {
+    val effect = UserShaderGlEffect(grayscale) { stats ->
+        stats.degradedReason?.let { Log.w("UserShader", it) }
     }
+    player.setVideoEffects(listOf(effect))
 }
 ```
 
-For example, `source` can be read from an asset containing this copy pass:
+Call `enableGrayscale(player)` on the player's application thread **before
+the first `player.prepare()`**. To start without a shader, call
+`player.setVideoEffects(emptyList())` before preparing. You can then replace
+the effects during playback. Each call replaces the entire list, so include
+any other effects you want to keep. See [ExoPlayer.setVideoEffects](https://developer.android.com/reference/androidx/media3/exoplayer/ExoPlayer#setVideoEffects(java.util.List)).
 
-```glsl
-//!DESC copy
-//!HOOK MAIN
-//!BIND HOOKED
-vec4 hook() { return HOOKED_tex(HOOKED_pos); }
+## Bitmaps
+
+Pass the same `grayscale` document to this function on a worker thread.
+The result contains a new `bitmap` and the graph's `stats`.
+
+```kotlin
+import android.graphics.Bitmap
+import androidx.media3.common.util.UnstableApi
+import com.rinwave.media3.usershader.ShaderDocument
+import com.rinwave.media3.usershader.UserShaderImageProcessor
+import com.rinwave.media3.usershader.UserShaderImageResult
+
+@UnstableApi
+fun processImage(input: Bitmap, shader: ShaderDocument): UserShaderImageResult =
+    UserShaderImageProcessor(shader).use { it.process(input) }
 ```
 
-`check(document)` validates the shader against the runtime's full ES 3.1
-capability set; it does **not** verify the current device. To check a device,
-call `GpuCapabilities.probe()` off the main thread and pass the result to
-`check(document, gpu)`. A null probe result means an ES 3 context could not be
-created. Inspect `ShaderCheck.Invalid` and `ShaderCheck.Unsupported` separately:
-the former is a malformed or unplannable graph, while the latter needs GPU
-features this device lacks.
+For a batch, create one processor outside the loop and close it after the
+last image. Processing blocks until GPU readback finishes. Output is opaque
+sRGB, so transparent inputs can have dark edges.
 
-## Public API
+## Shader chains
 
-| API | Purpose |
+Parse each file separately. Merge in the intended order and supply one
+parameter map per file. This example assumes the second shader declares
+`//!PARAM SHARPENING`.
+
+```kotlin
+import com.rinwave.media3.usershader.MpvUserShaderParser
+import com.rinwave.media3.usershader.ShaderDocument
+
+fun buildChain(denoise: String, sharpen: String): ShaderDocument =
+    ShaderDocument.merge(
+        documents = listOf(
+            MpvUserShaderParser.parse(denoise),
+            MpvUserShaderParser.parse(sharpen),
+        ),
+        parameterValues = listOf(emptyMap(), mapOf("SHARPENING" to 0.6f)),
+    )
+```
+
+Pass the merged document to either processor. Passes fire in pipeline
+hook order, preserving file order within each hook. Inspect `document.params`
+for parameter names, defaults and bounds. Recreate the effect or processor
+to change parameters or `targetSize`.
+
+For conditional upscaling, supply the actual display size using
+`androidx.media3.common.util.Size`. This gives `//!WHEN` the intended
+`OUTPUT` dimensions. The shader's `//!WIDTH` and `//!HEIGHT` determine the
+result size. Without a target, the planner assumes 4× input for these gates.
+
+## Troubleshooting
+
+For imported files, call `UserShaderValidator.check(source, gpu)` before
+parsing, or check the merged document before playback. Obtain `gpu` with
+`GpuCapabilities.probe()` on a worker thread. A null result leaves device
+support unknown. Catch `UserShaderException` when parsing malformed files.
+
+| Symptom | What to check |
 | --- | --- |
-| `MpvUserShaderParser.parse(source)` | Parse one shader file into a `ShaderDocument`; throws `UserShaderException` for malformed input. |
-| `ShaderDocument.merge(documents, parameterValues)` | Concatenate files in order; optional per-file parameter overrides are index-aligned. `EMPTY`, `params`, `passCount` and `isEmpty` are also public. |
-| `UserShaderValidator.validate(source)` | Return an error string for an invalid graph, or `null`; does not check device support. |
-| `UserShaderValidator.check(source/document, gpu)` | Return `ShaderCheck.Ok`, `Invalid(reason)` or `Unsupported(reason)`. |
-| `GpuCapabilities.probe()` | Inspect ES version and FP16 framebuffer support in an offscreen context; may return `null`. |
-| `UserShaderGlEffect(document, paramValues, targetSize, onConfigured)` | Supply one Media3 `GlEffect` for a complete chain. `onConfigured` receives `ShaderGraphRuntimeStats` on the Media3 GL thread. |
-| `UserShaderImageProcessor(document, paramValues, targetSize)` | Process a `Bitmap` without a player; `process(input)` returns a `UserShaderImageResult` with the output bitmap and graph stats. Close the processor after use. |
+| `ShaderCheck.Invalid` | Inspect `reason` for malformed directives, missing bindings or hooks that never fire. |
+| `ShaderCheck.Unsupported` | The probe found missing GPU features. Try a fragment-only chain on ES 3.0. |
+| `ShaderCheck.Ok` but unchanged output | Validation plans at a nominal size. Check actual `targetSize`, conditional passes and `stats.degradedReason`. |
+| Output is a plain copy | A non-null `degradedReason` indicates fallback during graph setup. Inspect `adb logcat -s UserShader` for driver or shader errors. |
+| Upscaling fails on large inputs | Check intermediate sizes as well as the final output against `GL_MAX_TEXTURE_SIZE`. |
 
-`ShaderDocument` is created through parsing or merging, not through its
-constructor. `ShaderParam` exposes parameter metadata and `effective(override)`.
-`ShaderGraphRuntimeStats` reports output size, executed passes and an optional
-`degradedReason`; a non-null reason means the graph fell back to a plain copy.
-
-Parameter overrides (`Map<String, Float>`) and `targetSize` are fixed for an
-effect's lifetime. Build a new effect to change them. `targetSize` is Media3's
-display size for `OUTPUT` and `target_size` expressions, **not** a final resize
-operation. When omitted, `OUTPUT` is assumed to be 4× the input so upscale
-conditions remain open. Pass a positive `Size` when the display size is known.
+`onConfigured` runs on the Media3 GL thread. Keep it short and dispatch UI
+updates to the main thread. `stats.passes` lists planned passes and their
+dimensions. It does not measure GPU time.
 
 ## Supported shader format
 
@@ -104,8 +188,8 @@ followed by GLSL. The runtime supports:
   `//!MINIMUM`, `//!MAXIMUM` and a default value.
 - `//!COMPUTE` passes and `//!BUFFER` blocks with `//!VAR` and optional
   `//!STORAGE` on ES 3.1. Use two positive block dimensions, optionally
-  followed by two positive local workgroup dimensions. The runtime checks
-  hardware limits when configuring the graph on the active GL context.
+  followed by two positive local workgroup dimensions. Starting with 0.1.2,
+  the runtime checks workgroup and resource limits on the active GL context.
   Use unique texture and buffer names across all merged files.
 
 See the [runtime plan](https://github.com/LinDevHard/sakuro/blob/b0a3b08f33e1f2d25f22cebba3c9197796310e27/docs/plans/user-shader-runtime-plan.md)
@@ -113,30 +197,35 @@ for the full feature matrix and implementation details.
 
 ## Known limits
 
-- Android OpenGL ES 3.0 with renderable FP16 targets is the minimum. Compute,
-  storage images, SSBOs and texture gather require ES 3.1. A chain that cannot
-  run on the current GPU falls back to a plain copy; inspect
-  `ShaderGraphRuntimeStats.degradedReason` and device logs.
+- The runtime uses a fixed color conversion for virtual planes. It does not
+  select a transfer function based on Media3's `useHdr` flag. Verify HDR
+  output independently before shipping a chain.
 - 3D `//!TEXTURE` data is unsupported. Hooks targeting only `RGB`, `XYZ` or
-  `ALPHA` are skipped. Virtual luma/chroma planes are reconstructed from Media3's RGB frames, so chroma
-  processing can differ from mpv's decoder-plane hooks.
-- The image processor treats input as sRGB and returns opaque output: alpha is
-  lost. Run its blocking `process()` off the main thread, keep input/output
-  within `GL_MAX_TEXTURE_SIZE`, and close it when finished.
-- Broad physical-device performance and mpv image-parity validation remain
-  open. See [remaining work](https://github.com/LinDevHard/sakuro/blob/b0a3b08f33e1f2d25f22cebba3c9197796310e27/docs/plans/user-shader-runtime-plan.md).
+  `ALPHA` are skipped. Virtual luma and chroma planes are reconstructed from
+  Media3's RGB frames, so results can differ from mpv's decoder-plane hooks.
+- Passing the reference tests does not guarantee pixel parity for every
+  shader or real-time playback at 4K. Measure your chain on target devices.
 
-## Checks
+## Development and tests
 
-From the repository root:
+The [device tests](src/androidTest/kotlin/com/rinwave/media3/usershader/)
+cover bitmap processing, fallback and EGL state. The [oracle cases](src/androidTest/assets/oracle-cases.txt)
+specify which shaders are checked against libplacebo reference images and
+which are checked for geometry. To regenerate the references, see
+[make-fixtures.sh](tools/shader-oracle/make-fixtures.sh).
+
+Run these commands from the repository root.
 
 ```bash
-./gradlew testDebugUnitTest
+./gradlew testDebugUnitTest lintRelease
 ./gradlew connectedDebugAndroidTest
 ```
 
 The second command needs a connected Android device or emulator and covers
 the actual GL path.
+
+<details>
+<summary>Maintainers · versioning and publishing</summary>
 
 ## Versioning
 
@@ -183,6 +272,8 @@ private key into `SIGNING_KEY` and its passphrase into `SIGNING_PASSWORD` via a
 secret manager. Run `./gradlew clean testDebugUnitTest centralBundle`, then upload
 `build/central.zip` at https://central.sonatype.com/publishing/deployments and
 publish after validation. Never commit credentials.
+
+</details>
 
 ## License
 
