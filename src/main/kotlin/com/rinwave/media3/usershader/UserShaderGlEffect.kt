@@ -14,15 +14,14 @@ import androidx.media3.effect.GlShaderProgram
  * in order, e.g. Clamp→Denoise→Restore→Upscale for Anime4K). An empty document
  * makes the effect a no-op.
  *
- * [paramValues] — `//!PARAM` overrides by name, fixed for the effect's lifetime
- * (baked into the generated GLSL); changing a value means building a new effect.
+ * [paramValues] — `//!PARAM` initial overrides by name. Use [parameters] for live updates.
  *
  * [targetSize] — the size the video is finally shown at (mpv's target/display
  * rect). It is the `OUTPUT` pseudo-texture for `//!WHEN`/`//!WIDTH` expressions
  * and the `target_size` uniform, so upscalers gated on "output larger than
  * the source" skip themselves when the screen is not bigger. Null means
  * unknown: `OUTPUT` is then assumed 4× the input, which keeps every upscale
- * gate open. Like the params, it is fixed for the effect's lifetime.
+ * gate open. It is fixed for the effect's lifetime.
  *
  * [onConfigured] runs on the Media3 GL thread each time the graph is (re)built.
  */
@@ -34,6 +33,9 @@ public class UserShaderGlEffect(
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : GlEffect {
 
+    /** Shared by all programs and comparison views created from this effect. */
+    public val parameters: DynamicShaderParameters = DynamicShaderParameters(document)
+
     init {
         require(targetSize == null || (targetSize.width > 0 && targetSize.height > 0)) {
             "targetSize must be positive, was $targetSize"
@@ -41,7 +43,7 @@ public class UserShaderGlEffect(
     }
 
     public override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        UserShaderProgram(document, targetSize = targetSize, paramValues = paramValues, onConfigured = onConfigured)
+        UserShaderProgram(document, targetSize = targetSize, paramValues = paramValues, parameters = parameters, onConfigured = onConfigured)
 
     /**
      * Shows the original on the left and the processed frame on the right.
@@ -51,7 +53,7 @@ public class UserShaderGlEffect(
      */
     public fun withComparison(position: () -> Float): GlEffect = object : GlEffect {
         override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-            UserShaderProgram(document, targetSize, paramValues, position, onConfigured)
+            UserShaderProgram(document, targetSize, paramValues, position, parameters, onConfigured)
 
         override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
     }

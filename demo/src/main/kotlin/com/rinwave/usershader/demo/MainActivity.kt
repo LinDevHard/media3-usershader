@@ -28,6 +28,8 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var status: TextView
     private lateinit var restore: TextView
     private val cards = mutableListOf<View>()
+    private lateinit var effect: UserShaderGlEffect
+    private var strength = 1000
     private var look = Look.entries.first()
     private var player: ExoPlayer? = null
     private var position = 0L
@@ -131,6 +133,18 @@ class MainActivity : Activity(), Player.Listener {
                 put(card, 0, left = if (item.ordinal == 0) 0 else 10)
             }
         }, top = 12)
+        strength = state?.getInt("strength", 1000) ?: 1000
+        val amount = label("${strength / 10}%", 16, mint)
+        body.put(group().apply {
+            put(label("Intensity", 19), 0)
+            put(amount, -2)
+        }, top = 20)
+        body.put(slider("Intensity") { value ->
+            strength = value
+            amount.text = "${value / 10}%"
+            effect.parameters["strength"] = value / 1000f
+            refreshPaused()
+        }.apply { progress = strength }, h = 48)
         val percent = label("", 16, mint)
         val split = slider("Split position") { preview.onDrag(it / 1000f) }
         preview.onDrag = {
@@ -143,7 +157,7 @@ class MainActivity : Activity(), Player.Listener {
         body.put(group().apply {
             put(label("Split position", 19), 0)
             put(percent, -2)
-        }, top = 28)
+        }, top = 8)
         body.put(split, h = 48)
         body.put(label("Drag the divider to compare. Tap here to center.", 14, muted).apply {
             setOnClickListener { preview.onDrag(.5f) }
@@ -163,9 +177,10 @@ class MainActivity : Activity(), Player.Listener {
             card.isSelected = index == look.ordinal
             card.background = box(panel, 16, if (card.isSelected) mint else Color.TRANSPARENT)
         }
-        val effect = UserShaderGlEffect(UserShaderParser.parse(look.source)) { stats ->
+        effect = UserShaderGlEffect(UserShaderParser.parse(look.source)) { stats ->
             stats.degradedReason?.let { runOnUiThread { status.text = it } }
         }
+        effect.parameters["strength"] = strength / 1000f
         player?.setVideoEffects(listOf(effect.withComparison { preview.fraction }))
     }
 
@@ -235,6 +250,7 @@ class MainActivity : Activity(), Player.Listener {
         out.putString("uri", uri.toString())
         out.putLong("position", player?.currentPosition ?: position)
         out.putBoolean("play", player?.playWhenReady ?: autoplay)
+        out.putInt("strength", strength)
         out.putFloat("split", preview.fraction)
         out.putInt("look", look.ordinal)
     }

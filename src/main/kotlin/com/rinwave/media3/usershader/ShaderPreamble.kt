@@ -69,11 +69,7 @@ void main() {
      * Assembles the full fragment shader for pass [pass].
      * [hook] — the hook point the pass actually fired on (its `HOOKED`); a pass
      * with several `//!HOOK`s builds a separate program per firing.
-     * The document's `//!PARAM` blocks are injected as compile-time
-     * constants/defines with their effective values: [paramValues] overrides
-     * clamped to the params' bounds, defaults otherwise. Values are fixed per
-     * program — changing one rebuilds the effect, like mpv recompiles on a
-     * `glsl-shader-opts` change.
+     * Live parameters become uniforms. Fixed parameters use [paramValues] or defaults.
      * [caps] — gather symbols and `#version 310 es` are emitted only when available.
      * [isFinal] — the last pass of the graph: we write into the Media3 output texture
      * with alpha=1 (intermediate passes keep all 4 channels as-is).
@@ -93,7 +89,7 @@ void main() {
         appendLine("in vec2 v_texcoord;")
         appendLine("out vec4 frag_out;")
         appendGlobals()
-        appendParams(pass.parameters ?: document.params, paramValues + pass.parameterValues)
+        appendParams(pass, document, paramValues + pass.parameterValues)
         val binds = pass.binds.distinct()
         for (bind in binds) {
             appendBind(bind, document, pass.body, posExpression = "v_texcoord", gather = caps.gather)
@@ -133,7 +129,7 @@ void main() {
         )
         appendLine("layout(rgba16f, binding = 0) uniform writeonly highp image2D out_image;")
         appendGlobals()
-        appendParams(pass.parameters ?: document.params, paramValues + pass.parameterValues)
+        appendParams(pass, document, paramValues + pass.parameterValues)
         val binds = pass.binds.distinct()
         for (bind in binds) {
             appendBind(
@@ -171,8 +167,16 @@ void main() {
     }
 
     /** `//!PARAM` blocks as compile-time constants/defines with their effective values. */
-    private fun StringBuilder.appendParams(params: List<ShaderParam>, values: Map<String, Float>) {
-        for (param in params) {
+    private fun StringBuilder.appendParams(
+        pass: UserShaderPass,
+        document: ShaderDocument,
+        values: Map<String, Float>,
+    ) {
+        for (param in pass.parameters ?: document.params) {
+            if (param.name in document.dynamicNames && param.name !in pass.parameterValues) {
+                appendLine("uniform highp ${param.scalarType} ${param.name};")
+                continue
+            }
             val override = values[param.name]
             // ENUM params carry int semantics even without an explicit type token.
             val typeToken = if (param.enum && param.type.isEmpty()) "int" else param.type

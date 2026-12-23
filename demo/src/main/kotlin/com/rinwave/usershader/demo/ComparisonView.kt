@@ -111,13 +111,18 @@ internal enum class Look(val label: String, val code: String, val sky: Int, val 
     FILM("Amber", "mix(vec3(0.20,0.035,0.04), vec3(1.0,0.84,0.44), luma)", 0xffffb451.toInt(), 0xff812e28.toInt());
 
     val source get() = """
+        //!PARAM strength
+        //!TYPE DYNAMIC float
+        //!MINIMUM 0
+        //!MAXIMUM 1
+        1.0
         //!DESC $label
         //!HOOK MAIN
         //!BIND HOOKED
         vec4 hook() {
             vec4 c = HOOKED_tex(HOOKED_pos);
             float luma = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-            return vec4($code, c.a);
+            return vec4(mix(c.rgb, $code, strength), c.a);
         }
     """.trimIndent()
 }

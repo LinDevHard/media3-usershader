@@ -21,6 +21,8 @@ import kotlin.math.max
  */
 internal class RpnExpression private constructor(private val tokens: List<String>) {
 
+    fun references(name: String): Boolean = name in tokens
+
     /**
      * Evaluates the expression. [resolve] returns the value of a variable such as `MAIN.w`
      * or a parameter name; for an unknown variable it must throw (a bug in the shader/graph).

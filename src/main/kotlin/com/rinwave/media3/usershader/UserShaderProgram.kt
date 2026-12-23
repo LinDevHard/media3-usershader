@@ -46,14 +46,9 @@ internal class UserShaderProgram(
     private val document: ShaderDocument,
     /** Display/target size for `OUTPUT` and `target_size`; null → [OUTPUT_GATE_SCALE]× the input. */
     private val targetSize: Size? = null,
-    /**
-     * `//!PARAM` overrides by name (clamped to the params' bounds). Fixed for the
-     * program's lifetime: they are baked into the generated GLSL and the plan,
-     * so a value change means a new effect — like mpv recompiling on a
-     * `glsl-shader-opts` change.
-     */
     private val paramValues: Map<String, Float> = emptyMap(),
     private val comparison: (() -> Float)? = null,
+    private val parameters: DynamicShaderParameters = DynamicShaderParameters(document),
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, TEXTURE_POOL_CAPACITY) {
 
@@ -75,6 +70,7 @@ internal class UserShaderProgram(
     private val outputFbo = IntArray(1)
     private lateinit var input: TexRef
     private lateinit var presented: TexRef
+    private var frameValues: Map<String, Float> = emptyMap()
     private var draws: Array<() -> Unit> = emptyArray()
     private var storageImages: Map<String, TexRef> = emptyMap()
     private var bufferObjects: List<BoundBuffer> = emptyList()
@@ -212,6 +208,7 @@ internal class UserShaderProgram(
                 val buffer = bufferObjects[i]
                 GLES30.glBindBufferBase(buffer.target, buffer.binding, buffer.id)
             }
+            frameValues = parameters.snapshot
             for (draw in draws) draw()
             GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
             GLES20.glUseProgram(presentProgram.id)
@@ -252,6 +249,27 @@ internal class UserShaderProgram(
         GlUtil.checkGlError()
     }
 
+    private fun prepareParameters(id: Int, pass: UserShaderPass): Array<() -> Unit> {
+        val uploads = mutableListOf<() -> Unit>()
+        for (param in pass.parameters ?: document.params) {
+            val name = param.name
+            if (name !in parameters.names || name in pass.parameterValues) continue
+            val location = GLES20.glGetUniformLocation(id, name)
+            if (location < 0) continue
+            val initial = paramValues[name]
+            val type = param.scalarType
+            uploads.add {
+                val value = param.effective(frameValues[name] ?: initial)
+                when (type) {
+                    "int" -> GLES20.glUniform1i(location, value.toInt())
+                    "uint" -> GLES30.glUniform1ui(location, value.toUInt().toInt())
+                    else -> GLES20.glUniform1f(location, value)
+                }
+            }
+        }
+        return uploads.toTypedArray()
+    }
+
     private fun preparePass(
         step: PlannedPass,
         program: PassProgram,
@@ -263,6 +281,8 @@ internal class UserShaderProgram(
             is PassProgram.Compute -> program.programId
         }
         GLES20.glUseProgram(id)
+        val dynamic = prepareParameters(id, step.pass)
+        var applied: Map<String, Float>? = null
         val bindings = prepareBindings(id, step, current)
         val frame = GLES20.glGetUniformLocation(id, ShaderPreamble.UNIFORM_FRAME)
         val random = GLES20.glGetUniformLocation(id, ShaderPreamble.UNIFORM_RANDOM)
@@ -274,6 +294,10 @@ internal class UserShaderProgram(
         setVec2IfActive(id, ShaderPreamble.UNIFORM_TEX_OFFSET, 0f, 0f)
         return {
             GLES20.glUseProgram(id)
+            if (applied !== frameValues) {
+                for (upload in dynamic) upload()
+                applied = frameValues
+            }
             for (bind in bindings) bind()
             if (frame >= 0) GLES20.glUniform1i(frame, frameIndex)
             if (random >= 0) GLES20.glUniform1f(random, Random.nextFloat())

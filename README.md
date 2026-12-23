@@ -52,7 +52,7 @@ adb shell am start -n com.rinwave.usershader.demo/.MainActivity
 ```
 
 Drag the divider across the looping sample or choose **Open video** to try
-a local file. Switch between Moonlight, Mono and Amber. Both halves use the
+a local file. Switch between Moonlight, Mono and Amber and adjust **Intensity** during playback. Both halves use the
 same decoded frame. The [sample generator](tools/sample.py), clip and presets
 stay outside the published AAR.
 
@@ -174,7 +174,47 @@ fun buildChain(denoise: String, sharpen: String): ShaderDocument =
 Pass the merged document to either processor. Passes fire in pipeline
 hook order, preserving file order within each hook. Inspect `document.params`
 for parameter names, defaults and bounds. Recreate the effect or processor
-to change parameters or `targetSize`.
+to change fixed parameters or `targetSize`.
+
+## Live parameters (0.2.0)
+
+Use `DYNAMIC` for scalar values that can change while rendering. The same API
+works with `UserShaderGlEffect` and `UserShaderImageProcessor`.
+
+```kotlin
+val document = UserShaderParser.parse("""
+    //!PARAM strength
+    //!TYPE DYNAMIC float
+    //!MINIMUM 0
+    //!MAXIMUM 1
+    1.0
+    //!HOOK MAIN
+    //!BIND HOOKED
+    vec4 hook() {
+        vec4 c = HOOKED_tex(HOOKED_pos);
+        float y = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+        return vec4(mix(c.rgb, vec3(y), strength), c.a);
+    }
+""".trimIndent())
+val effect = UserShaderGlEffect(document)
+player.setVideoEffects(listOf(effect))
+
+// From the slider callback, without replacing the effect
+effect.parameters["strength"] = 0.65f
+```
+
+- Read `effect.parameters.names` for available controls. The GL thread takes
+  one snapshot per frame. Changes update uniforms without recompiling fragment
+  or compute programs. Paused video needs another frame to show the change.
+- Use `parameters.update(mapOf(...))` to change several values together.
+  Unknown names, fixed names and non-finite values reject the entire update.
+  `parameters.reset()` restores constructor overrides or shader defaults.
+- Use numeric defaults for `DYNAMIC float`, `DYNAMIC int` and `DYNAMIC uint`.
+  Overrides respect each declaration's bounds. Integer uniforms truncate fractions.
+- Plain parameters, `DEFINE`, `CONSTANT` and values used in `WIDTH`, `HEIGHT` or
+  `WHEN` stay fixed. In merged chains, per-file overrides stay pinned.
+  Other declarations sharing a name must all support live updates.
+  Use a fixed parameter wherever GLSL requires a compile-time constant.
 
 For conditional upscaling, supply the actual display size using
 `androidx.media3.common.util.Size`. This gives `//!WHEN` the intended

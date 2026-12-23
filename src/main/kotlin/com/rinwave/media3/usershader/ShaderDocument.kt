@@ -15,6 +15,8 @@ public data class ShaderDocument internal constructor(
     /** Tunable `//!PARAM` blocks of every merged file, in order. */
     public val params: List<ShaderParam>,
 ) {
+    internal val dynamicNames: Set<String> by lazy { findDynamicNames() }
+
     /** Number of hook passes; an empty document makes [UserShaderGlEffect] a no-op. */
     public val passCount: Int get() = passes.size
 
