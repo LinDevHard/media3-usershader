@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 class UserShaderImageProcessorTest {
 
-    private val copyShader = MpvUserShaderParser.parse(
+    private val copyShader = UserShaderParser.parse(
         """
         //!DESC copy
         //!HOOK MAIN
@@ -29,7 +29,7 @@ class UserShaderImageProcessorTest {
         """.trimIndent(),
     )
 
-    private val doubleShader = MpvUserShaderParser.parse(
+    private val doubleShader = UserShaderParser.parse(
         """
         //!DESC double
         //!HOOK MAIN
@@ -42,7 +42,7 @@ class UserShaderImageProcessorTest {
 
     private fun fixture(name: String): ShaderDocument {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
-        return MpvUserShaderParser.parse(assets.open("usershader/$name").bufferedReader().use { it.readText() })
+        return UserShaderParser.parse(assets.open("usershader/$name").bufferedReader().use { it.readText() })
     }
 
     /** Four solid quadrants — any flip or channel swap moves a colour to the wrong corner. */
@@ -164,7 +164,7 @@ class UserShaderImageProcessorTest {
 
     @Test
     fun oversizedIntermediateFallsBackBeforeAllocation() {
-        val shader = MpvUserShaderParser.parse(
+        val shader = UserShaderParser.parse(
             """
             //!HOOK MAIN
             //!BIND HOOKED
@@ -183,7 +183,7 @@ class UserShaderImageProcessorTest {
     @Test
     fun repeatedFramesKeepSavedTextureAliveAcrossReusedTargets() {
         val copy = "//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook(){return HOOKED_tex(HOOKED_pos); }\n"
-        val shader = MpvUserShaderParser.parse(
+        val shader = UserShaderParser.parse(
             "//!HOOK MAIN\n//!BIND MAIN\n//!SAVE original\nvec4 hook(){return MAIN_tex(MAIN_pos); }\n" +
                 "//!HOOK MAIN\nvec4 hook(){return vec4(0.0); }\n" + copy.repeat(4) +
                 "//!HOOK MAIN\n//!BIND original\nvec4 hook(){return original_tex(original_pos); }",
@@ -200,7 +200,7 @@ class UserShaderImageProcessorTest {
 
     @Test
     fun cachedBindingsStillFollowInputAndFrameCounter() {
-        val shader = MpvUserShaderParser.parse(
+        val shader = UserShaderParser.parse(
             """
             //!HOOK MAIN
             //!BIND HOOKED
@@ -237,7 +237,7 @@ class UserShaderImageProcessorTest {
     @Test
     fun unsupportedWorkgroupFallsBackBeforeCompilation() {
         org.junit.Assume.assumeTrue(GpuCapabilities.probe()?.es31 == true)
-        val shader = MpvUserShaderParser.parse(
+        val shader = UserShaderParser.parse(
             "//!HOOK MAIN\n//!COMPUTE 16 16 65536 65536\nvoid hook() {}",
         )
         UserShaderImageProcessor(shader).use { processor ->

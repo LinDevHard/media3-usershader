@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  */
 class TargetSizeTest {
 
-    private val upscale = MpvUserShaderParser.parse(engineAsset("anime4k/Anime4K_Upscale_CNN_x2_S.glsl").readText())
+    private val upscale = UserShaderParser.parse(engineAsset("anime4k/Anime4K_Upscale_CNN_x2_S.glsl").readText())
 
     private fun plan(inputWidth: Int, inputHeight: Int, target: Size?): GraphPlan {
         val resolved = resolveTargetSize(inputWidth, inputHeight, target)

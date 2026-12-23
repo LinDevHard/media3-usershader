@@ -14,7 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import com.rinwave.media3.usershader.MpvUserShaderParser
+import com.rinwave.media3.usershader.UserShaderParser
 import com.rinwave.media3.usershader.UserShaderGlEffect
 
 @UnstableApi
@@ -163,7 +163,7 @@ class MainActivity : Activity(), Player.Listener {
             card.isSelected = index == look.ordinal
             card.background = box(panel, 16, if (card.isSelected) mint else Color.TRANSPARENT)
         }
-        val effect = UserShaderGlEffect(MpvUserShaderParser.parse(look.source)) { stats ->
+        val effect = UserShaderGlEffect(UserShaderParser.parse(look.source)) { stats ->
             stats.degradedReason?.let { runOnUiThread { status.text = it } }
         }
         player?.setVideoEffects(listOf(effect.withComparison { preview.fraction }))

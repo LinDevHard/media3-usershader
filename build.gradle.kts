@@ -77,7 +77,7 @@ val release = publishing.publications.register<MavenPublication>("release") {
     afterEvaluate { from(components["release"]) }
     pom {
         name.set("Media3 UserShader")
-        description.set("Multi-pass mpv user shaders for AndroidX Media3 and Android bitmaps")
+        description.set("Multi-pass shaders for AndroidX Media3 and Android bitmaps with mpv/libplacebo format support")
         url.set("https://github.com/LinDevHard/media3-usershader")
         licenses {
             license {

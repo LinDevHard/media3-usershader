@@ -84,7 +84,7 @@ internal object ShaderGraphPlanner {
         fun declare(name: String) {
             if (!resourceName.matches(name)) throw UserShaderException("invalid texture/buffer name '$name'")
             if (!names.add(name) || ShaderStages.isHookable(name) ||
-                name == MpvUserShaderParser.HOOKED || name == ShaderStages.NATIVE_CROPPED_REF
+                name == UserShaderParser.HOOKED || name == ShaderStages.NATIVE_CROPPED_REF
             ) {
                 throw UserShaderException("duplicate or reserved texture/buffer name '$name'")
             }
@@ -461,7 +461,7 @@ internal object ShaderGraphPlanner {
      * frame slot (`PREKERNEL`→`MAIN`, `SCALED`→`POSTKERNEL`); other names are kept as-is.
      */
     internal fun canonicalStage(name: String, hook: String): String {
-        val resolved = if (name == MpvUserShaderParser.HOOKED) hook else name
+        val resolved = if (name == UserShaderParser.HOOKED) hook else name
         return ShaderStages.canonicalOrSelf(resolved)
     }
 

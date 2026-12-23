@@ -48,7 +48,7 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
     } ?: error("cannot decode $path")
 
     private fun shader(name: String): ShaderDocument =
-        MpvUserShaderParser.parse(assets.open("usershader/$name").bufferedReader().use { it.readText() })
+        UserShaderParser.parse(assets.open("usershader/$name").bufferedReader().use { it.readText() })
 
     /** Runs [shader] on `oracle/input-[input].png` with the `OUTPUT` size [target]. */
     private fun run(shader: String, input: String, target: Size): Bitmap {

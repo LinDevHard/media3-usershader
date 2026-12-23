@@ -17,8 +17,8 @@ class ShaderSafetyTest {
 
     @Test
     fun resourceNamesCannotCollideAcrossFiles() {
-        val lut = MpvUserShaderParser.parse("//!TEXTURE cache\n//!SIZE 1\n//!FORMAT r8\nff\n$copy")
-        val buffer = MpvUserShaderParser.parse("//!BUFFER cache\n//!VAR uint x\n$copy")
+        val lut = UserShaderParser.parse("//!TEXTURE cache\n//!SIZE 1\n//!FORMAT r8\nff\n$copy")
+        val buffer = UserShaderParser.parse("//!BUFFER cache\n//!VAR uint x\n$copy")
         for (files in listOf(listOf(lut, lut), listOf(buffer, buffer), listOf(lut, buffer))) {
             val error = UserShaderValidator.check(ShaderDocument.merge(files))
             assertTrue(assertIs<ShaderCheck.Invalid>(error).reason.contains("cache"))

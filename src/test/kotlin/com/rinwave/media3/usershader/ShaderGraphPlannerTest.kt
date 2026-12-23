@@ -88,7 +88,7 @@ class ShaderGraphPlannerTest {
             // and its in-place resize lands on the shared MAIN slot.
             pass(
                 "clamp", hooks = listOf("PREKERNEL"), binds = listOf("HOOKED"),
-                save = MpvUserShaderParser.HOOKED, width = "HOOKED.w 2 *", height = "HOOKED.h",
+                save = UserShaderParser.HOOKED, width = "HOOKED.w 2 *", height = "HOOKED.h",
             ),
             pass(
                 "read-main", hooks = listOf("MAIN"), binds = listOf("MAIN"),
@@ -108,7 +108,7 @@ class ShaderGraphPlannerTest {
         val clamp = listOf(
             pass(
                 "clamp", hooks = listOf("MAIN"), binds = listOf("HOOKED"),
-                save = MpvUserShaderParser.HOOKED, width = "HOOKED.w", height = "HOOKED.h",
+                save = UserShaderParser.HOOKED, width = "HOOKED.w", height = "HOOKED.h",
             ),
         )
         val plan = plan(clamp, 800, 450, 1920, 1080)

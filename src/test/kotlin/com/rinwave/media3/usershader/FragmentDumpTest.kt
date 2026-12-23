@@ -36,7 +36,7 @@ class FragmentDumpTest {
         for (fixture in fixtures) {
             val source = javaClass.getResourceAsStream("/usershader/$fixture")!!
                 .bufferedReader().use { it.readText() }
-            val document = MpvUserShaderParser.parse(source)
+            val document = UserShaderParser.parse(source)
             val plan = ShaderGraphPlanner.plan(document, 640, 360, 640 * 4, 360 * 4, caps)
             plan.passes.forEachIndexed { i, planned ->
                 val name = fixture.substringBeforeLast('.') + "_$i" +

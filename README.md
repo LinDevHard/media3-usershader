@@ -82,6 +82,14 @@ mavenLocal {
 }
 ```
 
+## Migrating to 0.2.0
+
+The examples below use `UserShaderParser` from the 0.2.0 source build.
+**On 0.1.x**, use `MpvUserShaderParser` in both imports and calls.
+When upgrading, rename the import and replace `MpvUserShaderParser.parse(source)`
+with `UserShaderParser.parse(source)`. The deprecated entry point remains
+available for existing binaries. Shader files and parsing behavior are unchanged.
+
 ## Video
 
 Try a grayscale pass first. The change is easy to see, and the shader
@@ -91,10 +99,10 @@ needs no external textures. The example uses a trusted, inline shader.
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import com.rinwave.media3.usershader.MpvUserShaderParser
+import com.rinwave.media3.usershader.UserShaderParser
 import com.rinwave.media3.usershader.UserShaderGlEffect
 
-private val grayscale = MpvUserShaderParser.parse(
+private val grayscale = UserShaderParser.parse(
     """
     //!DESC Grayscale
     //!HOOK MAIN
@@ -150,14 +158,14 @@ parameter map per file. This example assumes the second shader declares
 `//!PARAM SHARPENING`.
 
 ```kotlin
-import com.rinwave.media3.usershader.MpvUserShaderParser
+import com.rinwave.media3.usershader.UserShaderParser
 import com.rinwave.media3.usershader.ShaderDocument
 
 fun buildChain(denoise: String, sharpen: String): ShaderDocument =
     ShaderDocument.merge(
         documents = listOf(
-            MpvUserShaderParser.parse(denoise),
-            MpvUserShaderParser.parse(sharpen),
+            UserShaderParser.parse(denoise),
+            UserShaderParser.parse(sharpen),
         ),
         parameterValues = listOf(emptyMap(), mapOf("SHARPENING" to 0.6f)),
     )

@@ -2,6 +2,7 @@
 
 ## 0.2.0
 
+- Rename `MpvUserShaderParser` to `UserShaderParser`. Keep the deprecated entry point for source and binary compatibility.
 - Add `UserShaderGlEffect.withComparison` for a live split between the original and processed frame.
 - Add an Android demo with a bundled clip, local video picker and draggable comparison divider.
 

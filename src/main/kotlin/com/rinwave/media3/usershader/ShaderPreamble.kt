@@ -98,7 +98,7 @@ void main() {
         for (bind in binds) {
             appendBind(bind, document, pass.body, posExpression = "v_texcoord", gather = caps.gather)
         }
-        appendStageAlias(binds, MpvUserShaderParser.HOOKED, hook, gather = caps.gather)
+        appendStageAlias(binds, UserShaderParser.HOOKED, hook, gather = caps.gather)
         appendLine()
         appendLine(pass.body)
         appendLine()
@@ -144,7 +144,7 @@ void main() {
                 gather = true,
             )
         }
-        appendStageAlias(binds, MpvUserShaderParser.HOOKED, hook, gather = true)
+        appendStageAlias(binds, UserShaderParser.HOOKED, hook, gather = true)
         appendLine()
         appendLine(pass.body)
         appendLine()

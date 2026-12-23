@@ -3,7 +3,7 @@ package com.rinwave.media3.usershader
 /**
  * A single mpv user-shader pass — the `hook()` body plus the parsed directives
  * `//!HOOK/BIND/SAVE/WIDTH/HEIGHT/COMPONENTS/WHEN/OFFSET/COMPUTE`
- * (see [MpvUserShaderParser]).
+ * (see [UserShaderParser]).
  *
  * The [hooks]/[save] names may be pipeline "stages" (`MAIN`, `PREKERNEL`,
  * `HOOKED`) or named intermediates (`conv2d_tf`); the runtime resolves them

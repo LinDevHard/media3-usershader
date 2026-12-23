@@ -15,7 +15,7 @@ class BundledShaderAssetTest {
 
     private fun document(name: String): ShaderDocument {
         val file = engineAsset("shaders_bundled/$name")
-        return MpvUserShaderParser.parse(file.readText())
+        return UserShaderParser.parse(file.readText())
     }
 
     @Test

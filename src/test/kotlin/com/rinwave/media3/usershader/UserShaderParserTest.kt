@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class MpvUserShaderParserTest {
+class UserShaderParserTest {
 
     // A trimmed but structurally accurate Upscale_CNN_x2_S: two conv passes and
     // a final depth-to-space with a multi-bind of MAIN + conv2d_last_tf.
@@ -48,7 +48,7 @@ class MpvUserShaderParserTest {
 
     @Test
     fun `three passes are recognized with their directives`() {
-        val passes = MpvUserShaderParser.parse(upscaleS).passes
+        val passes = UserShaderParser.parse(upscaleS).passes
         assertEquals(3, passes.size)
 
         val first = passes[0]
@@ -62,13 +62,13 @@ class MpvUserShaderParserTest {
 
     @Test
     fun `the license header before the first pass is discarded`() {
-        val passes = MpvUserShaderParser.parse(upscaleS).passes
+        val passes = UserShaderParser.parse(upscaleS).passes
         assertTrue(passes.none { it.body.contains("MIT License") })
     }
 
     @Test
     fun `a depth-to-space multi-bind keeps both inputs in order`() {
-        val last = MpvUserShaderParser.parse(upscaleS).passes.last()
+        val last = UserShaderParser.parse(upscaleS).passes.last()
         assertEquals(listOf("MAIN", "conv2d_last_tf"), last.binds)
         assertEquals("MAIN", last.save)
     }
@@ -81,8 +81,8 @@ class MpvUserShaderParserTest {
             //!BIND HOOKED
             vec4 hook() { return HOOKED_tex(HOOKED_pos); }
         """.trimIndent()
-        val pass = MpvUserShaderParser.parse(src).passes.single()
-        assertEquals(MpvUserShaderParser.HOOKED, pass.save)
+        val pass = UserShaderParser.parse(src).passes.single()
+        assertEquals(UserShaderParser.HOOKED, pass.save)
         assertEquals(listOf("HOOKED"), pass.binds)
     }
 
@@ -100,7 +100,7 @@ class MpvUserShaderParserTest {
             //!DESC mapping
             vec4 hook() { return FEATURE_tex(FEATURE_pos); }
         """.trimIndent()
-        val passes = MpvUserShaderParser.parse(src).passes
+        val passes = UserShaderParser.parse(src).passes
         assertEquals(2, passes.size)
         assertEquals("feature map (first layer)", passes[0].desc)
         assertEquals("FEATURE", passes[0].save)
@@ -115,7 +115,7 @@ class MpvUserShaderParserTest {
             //!BIND HOOKED
             vec4 hook() { return HOOKED_tex(HOOKED_pos); }
         """.trimIndent()
-        val pass = MpvUserShaderParser.parse(src).passes.single()
+        val pass = UserShaderParser.parse(src).passes.single()
         assertEquals(listOf("LUMA", "RGB"), pass.hooks)
     }
 
@@ -130,7 +130,7 @@ class MpvUserShaderParserTest {
             //!OFFSET ALIGN
             vec4 hook() { return vec4(0.0); }
         """.trimIndent()
-        val passes = MpvUserShaderParser.parse(src).passes
+        val passes = UserShaderParser.parse(src).passes
         assertEquals(PassOffset(-0.5f, 1.25f, align = false), passes[0].offset)
         assertEquals(PassOffset(0f, 0f, align = true), passes[1].offset)
         assertFalse(passes[0].offset!!.isZero)
@@ -147,7 +147,7 @@ class MpvUserShaderParserTest {
             //!COMPUTE 32 8 16 4
             void hook() { }
         """.trimIndent()
-        val passes = MpvUserShaderParser.parse(src).passes
+        val passes = UserShaderParser.parse(src).passes
         assertEquals(ComputeLayout(32, 8, 32, 8), passes[0].compute)
         assertEquals(ComputeLayout(32, 8, 16, 4), passes[1].compute)
     }
@@ -166,7 +166,7 @@ class MpvUserShaderParserTest {
             //!BIND WEIGHTS
             vec4 hook() { return WEIGHTS_tex(vec2(0.5)); }
         """.trimIndent()
-        val document = MpvUserShaderParser.parse(src)
+        val document = UserShaderParser.parse(src)
         val texture = document.textures.single()
         assertEquals("WEIGHTS", texture.name)
         assertEquals(2, texture.width)
@@ -190,7 +190,7 @@ class MpvUserShaderParserTest {
             //!HOOK MAIN
             vec4 hook() { return vec4(0.0); }
         """.trimIndent()
-        val document = MpvUserShaderParser.parse(src)
+        val document = UserShaderParser.parse(src)
         val texture = document.textures.single()
         assertTrue(texture.storage)
         assertNull(texture.data)
@@ -211,7 +211,7 @@ class MpvUserShaderParserTest {
             //!DESC sharpen
             vec4 hook() { return vec4(intensity); }
         """.trimIndent()
-        val document = MpvUserShaderParser.parse(src)
+        val document = UserShaderParser.parse(src)
         val param = document.params.single()
         assertEquals("intensity", param.name)
         assertEquals("Sharpening intensity", param.desc)
@@ -235,7 +235,7 @@ class MpvUserShaderParserTest {
             //!TYPE CONSTANT int
             3
         """.trimIndent()
-        val params = MpvUserShaderParser.parse(src).params
+        val params = UserShaderParser.parse(src).params
         assertTrue(params[0].enum)
         assertTrue(params[0].define)
         assertEquals("first", params[0].default)
@@ -254,7 +254,7 @@ class MpvUserShaderParserTest {
             //!HOOK MAIN
             vec4 hook() { return vec4(0.0); }
         """.trimIndent()
-        val document = MpvUserShaderParser.parse(src)
+        val document = UserShaderParser.parse(src)
         val buffer = document.buffers.single()
         assertEquals("stats", buffer.name)
         assertTrue(buffer.storage)
@@ -264,8 +264,8 @@ class MpvUserShaderParserTest {
 
     @Test
     fun `merged documents concatenate in order`() {
-        val one = MpvUserShaderParser.parse("//!HOOK MAIN\nvec4 hook() { return vec4(1.0); }")
-        val two = MpvUserShaderParser.parse("//!HOOK MAIN\nvec4 hook() { return vec4(2.0); }")
+        val one = UserShaderParser.parse("//!HOOK MAIN\nvec4 hook() { return vec4(1.0); }")
+        val two = UserShaderParser.parse("//!HOOK MAIN\nvec4 hook() { return vec4(2.0); }")
         val merged = ShaderDocument.merge(listOf(one, two))
         assertEquals(2, merged.passes.size)
         assertTrue(merged.passes[0].body.contains("1.0"))

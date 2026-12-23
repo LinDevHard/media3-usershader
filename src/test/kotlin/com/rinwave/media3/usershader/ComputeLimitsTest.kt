@@ -8,7 +8,7 @@ class ComputeLimitsTest {
     private val limits = ComputeLimits(256, 128, 256, 32, 16)
     private fun pass(size: String, width: Int = 512, height: Int = 256): PlannedPass {
         val source = "//!HOOK MAIN\n//!COMPUTE $size\nvoid hook() {}"
-        return PlannedPass(MpvUserShaderParser.parse(source).passes.single(), "MAIN", "MAIN", width, height)
+        return PlannedPass(UserShaderParser.parse(source).passes.single(), "MAIN", "MAIN", width, height)
     }
 
     @Test

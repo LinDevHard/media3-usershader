@@ -7,7 +7,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 
 class TargetAllocationTest {
-    private val copy = MpvUserShaderParser.parse(
+    private val copy = UserShaderParser.parse(
         "//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() { return HOOKED_tex(HOOKED_pos); }",
     ).passes.single()
 

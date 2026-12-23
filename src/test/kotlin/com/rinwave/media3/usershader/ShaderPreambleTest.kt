@@ -123,7 +123,7 @@ class ShaderPreambleTest {
         // Mismatched versions fail to link on ES 3.1 devices ("Fragment shader
         // version does not match other shader versions") and the whole chain
         // falls back to passthrough.
-        val pass = MpvUserShaderParser.parse(
+        val pass = UserShaderParser.parse(
             """
             //!HOOK MAIN
             //!BIND HOOKED

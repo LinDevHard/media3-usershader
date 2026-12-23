@@ -20,7 +20,7 @@ class ThirdPartyShaderTest {
     private fun document(resource: String): ShaderDocument {
         val stream = javaClass.getResourceAsStream("/usershader/$resource")
             ?: fail("test resource /usershader/$resource not found")
-        return MpvUserShaderParser.parse(stream.bufferedReader().use { it.readText() })
+        return UserShaderParser.parse(stream.bufferedReader().use { it.readText() })
     }
 
     @Test

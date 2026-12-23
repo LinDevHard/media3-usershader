@@ -37,7 +37,7 @@ public object UserShaderValidator {
      */
     public fun check(source: String, gpu: GpuCapabilities? = null): ShaderCheck {
         val document = try {
-            MpvUserShaderParser.parse(source)
+            UserShaderParser.parse(source)
         } catch (e: UserShaderException) {
             return ShaderCheck.Invalid(e.message.orEmpty())
         }

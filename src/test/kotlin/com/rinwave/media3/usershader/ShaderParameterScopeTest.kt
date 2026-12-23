@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ShaderParameterScopeTest {
-    private fun document(value: Float) = MpvUserShaderParser.parse(
+    private fun document(value: Float) = UserShaderParser.parse(
         """
         //!PARAM scale
         //!TYPE float
@@ -55,7 +55,7 @@ class ShaderParameterScopeTest {
 
     @Test
     fun `compute and DEFINE parameters also stay local`() {
-        fun compute(default: Int) = MpvUserShaderParser.parse(
+        fun compute(default: Int) = UserShaderParser.parse(
             """
             //!PARAM MODE
             //!TYPE DEFINE
@@ -75,7 +75,7 @@ class ShaderParameterScopeTest {
 
     @Test
     fun `file without parameters does not inherit declarations from another file`() {
-        val plain = MpvUserShaderParser.parse(
+        val plain = UserShaderParser.parse(
             "//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() { float scale = 0.5; return vec4(scale); }",
         )
         val merged = ShaderDocument.merge(listOf(document(2f), plain))

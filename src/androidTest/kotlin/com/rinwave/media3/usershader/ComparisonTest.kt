@@ -13,7 +13,7 @@ class ComparisonTest {
         val egl = checkNotNull(OffscreenEgl.create())
         try {
             check(egl.makeCurrent())
-            val shader = MpvUserShaderParser.parse("""
+            val shader = UserShaderParser.parse("""
                 //!HOOK MAIN
                 //!BIND HOOKED
                 vec4 hook() { return vec4(0., 1., 0., 1.); }

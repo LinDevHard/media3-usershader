@@ -19,7 +19,7 @@ class RealShaderGraphTest {
     private val assetsDir: File = engineAsset("anime4k")
 
     private fun document(file: String): ShaderDocument =
-        MpvUserShaderParser.parse(File(assetsDir, file).readText())
+        UserShaderParser.parse(File(assetsDir, file).readText())
 
     private val allShaders = listOf(
         "Anime4K_Clamp_Highlights.glsl",
