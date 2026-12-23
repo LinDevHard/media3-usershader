@@ -1,3 +1,5 @@
+import java.math.BigInteger
+
 buildscript { dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21") } }
 
 plugins {
@@ -98,3 +100,38 @@ tasks.register<Zip>("centralBundle") {
         check(!System.getenv("SIGNING_KEY").isNullOrBlank()) { "Central requires SIGNING_KEY" }
     }
 }
+
+// Central releases use the stable subset of SemVer. The "v" belongs to Git only.
+val releaseVersion = version.toString()
+val releaseTag = providers.gradleProperty("releaseTag")
+val releaseNotes = layout.projectDirectory.file("CHANGELOG.md")
+val verifyReleaseVersion by tasks.registering {
+    group = "verification"
+    description = "Verify the stable Maven version, changelog and optional Git tag."
+    inputs.property("version", releaseVersion)
+    inputs.property("tag", releaseTag.orElse(""))
+    inputs.file(releaseNotes)
+    doLast {
+        val number = "(0|[1-9][0-9]*)"
+        val stable = Regex("$number\\.$number\\.$number")
+        check(stable.matches(releaseVersion)) { "Expected MAJOR.MINOR.PATCH, got $releaseVersion" }
+        releaseTag.orNull?.let { tag ->
+            check(tag == "v$releaseVersion") { "Expected v$releaseVersion, got $tag" }
+        }
+        val versions = releaseNotes.asFile.readLines()
+            .filter { it.startsWith("## ") && it != "## Unreleased" }
+            .map { it.removePrefix("## ") }
+        check(versions.firstOrNull() == releaseVersion) { "First release heading must be ## $releaseVersion" }
+        val numbers = versions.map { entry ->
+            check(stable.matches(entry)) { "Invalid release heading: $entry" }
+            entry.split('.').map { it.toBigInteger() }
+        }
+        val order = compareBy<List<BigInteger>>({ it[0] }, { it[1] }, { it[2] })
+        check(numbers.zipWithNext().all { (newer, older) -> order.compare(newer, older) > 0 }) {
+            "List each release once in descending version order"
+        }
+    }
+}
+
+tasks.named("check") { dependsOn(verifyReleaseVersion) }
+tasks.named("centralBundle") { dependsOn(verifyReleaseVersion) }

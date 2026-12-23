@@ -8,9 +8,8 @@ offscreen GL context. Requires Android API 26 or later.
 ## Add to an Android module
 
 Use `google()` and `mavenCentral()` in your dependency repositories.
-For an unpublished build of 0.1.1, run `./gradlew publishToMavenLocal`,
-add `mavenLocal { content { includeModule("io.github.lindevhard", "media3-usershader") } }`
-and change the library version below to `0.1.1`.
+For a local build, run `./gradlew publishToMavenLocal` and use the version
+declared in `build.gradle.kts` with a module-scoped Maven Local repository.
 
 ```kotlin
 dependencies {
@@ -134,6 +133,28 @@ From the repository root:
 
 The second command needs a connected Android device or emulator and covers
 the actual GL path.
+
+## Versioning
+
+We follow [Semantic Versioning 2.0.0](https://semver.org/) for the public Kotlin
+API and documented shader behavior. The library and Sakuro version independently.
+The Maven version is `MAJOR.MINOR.PATCH`. Annotated Git tags add a leading `v`.
+
+| Change | Next version from 0.1.1 |
+| --- | --- |
+| Compatible fix or internal optimization | 0.1.2 |
+| Compatible API addition or deprecation | 0.2.0 |
+| Breaking change during initial development | 0.2.0 with migration notes |
+
+Version 1.0.0 marks a stable public API. From then on, breaking changes require
+a major increment. Reset lower components to zero when increasing a major or
+minor component. Never move a published tag or replace an artifact.
+
+Collect pending changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+For a release, set the Gradle version, rename that section to the exact version
+and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.1.1` with the intended tag.
+The Central workflow accepts stable numeric versions only. Verify the tagged
+commit and publish the GitHub release after Central accepts the upload.
 
 ## Publishing
 
