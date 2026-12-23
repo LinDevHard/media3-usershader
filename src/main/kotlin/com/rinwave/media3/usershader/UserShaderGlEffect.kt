@@ -43,5 +43,18 @@ public class UserShaderGlEffect(
     public override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         UserShaderProgram(document, targetSize = targetSize, paramValues = paramValues, onConfigured = onConfigured)
 
+    /**
+     * Shows the original on the left and the processed frame on the right.
+     * [position] runs on the GL thread once per rendered frame. Return a thread-safe
+     * fraction (0 = all processed, 1 = all original). Changing it does not rebuild
+     * the graph. Both sides share the planned output dimensions.
+     */
+    public fun withComparison(position: () -> Float): GlEffect = object : GlEffect {
+        override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
+            UserShaderProgram(document, targetSize, paramValues, position, onConfigured)
+
+        override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
+    }
+
     public override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
 }

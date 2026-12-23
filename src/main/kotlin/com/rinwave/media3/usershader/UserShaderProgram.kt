@@ -53,6 +53,7 @@ internal class UserShaderProgram(
      * `glsl-shader-opts` change.
      */
     private val paramValues: Map<String, Float> = emptyMap(),
+    private val comparison: (() -> Float)? = null,
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, TEXTURE_POOL_CAPACITY) {
 
@@ -79,6 +80,7 @@ internal class UserShaderProgram(
     private var bufferObjects: List<BoundBuffer> = emptyList()
     private val bufferNames = document.buffers.map { it.name }.toSet()
     private val storageNames = document.textures.filter { it.storage }.map { it.name }.toSet()
+    private var splitLocation = -1
     private lateinit var presentProgram: FragmentProgram
 
     private var inputWidth = 0
@@ -100,7 +102,9 @@ internal class UserShaderProgram(
         presenterResources.release()
         // A presenter must exist even when graph construction falls back to passthrough.
         presentProgram = FragmentProgram(
-            ShaderPreamble.VERTEX_SHADER, PRESENT_FRAGMENT, presenterResources,
+            ShaderPreamble.VERTEX_SHADER,
+            if (comparison == null) PRESENT_FRAGMENT else COMPARE_FRAGMENT,
+            presenterResources,
         )
         input = TexRef(0, inputWidth, inputHeight)
         presented = input
@@ -161,6 +165,10 @@ internal class UserShaderProgram(
         if (degraded) presented = input
         GLES20.glUseProgram(presentProgram.id)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(presentProgram.id, PRESENT_SAMPLER), 0)
+        if (comparison != null) {
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(presentProgram.id, "uOriginal"), 1)
+            splitLocation = GLES20.glGetUniformLocation(presentProgram.id, "uSplit")
+        }
         setVec2IfActive(
             presentProgram.id, PRESENT_OFFSET,
             if (degraded) 0f else plan.offsetX / presented.width,
@@ -207,6 +215,12 @@ internal class UserShaderProgram(
             for (draw in draws) draw()
             GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
             GLES20.glUseProgram(presentProgram.id)
+            if (comparison != null) {
+                val split = comparison()
+                GLES20.glUniform1f(splitLocation, if (split.isFinite()) split.coerceIn(0f, 1f) else 0.5f)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inputTexId)
+            }
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, presented.texId)
             presentProgram.draw()
@@ -490,6 +504,21 @@ internal class UserShaderProgram(
         const val PRESENT_OFFSET = "uOffset"
 
         const val DEFAULT_UNPACK_ALIGNMENT = 4
+
+        const val COMPARE_FRAGMENT = """#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform sampler2D uOriginal;
+uniform vec2 uOffset;
+uniform float uSplit;
+in vec2 v_texcoord;
+out vec4 frag_out;
+void main() {
+  vec3 original = texture(uOriginal, v_texcoord).rgb;
+  vec3 processed = texture(uTex, v_texcoord + uOffset).rgb;
+  frag_out = vec4(mix(original, processed, step(uSplit, v_texcoord.x)), 1.0);
+}
+"""
 
         const val PRESENT_FRAGMENT = """#version 300 es
 precision highp float;

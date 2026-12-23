@@ -35,7 +35,7 @@ jobs:
             args+=("-PreleaseTag=$GITHUB_REF_NAME")
           fi
           ./gradlew --no-daemon "${args[@]}" verifyReleaseVersion testDebugUnitTest lintRelease \
-            assembleDebugAndroidTest publishReleasePublicationToStagingRepository
+            :demo:assembleDebug :assembleDebugAndroidTest publishReleasePublicationToStagingRepository
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.release && startsWith(github.ref, 'refs/tags/v')

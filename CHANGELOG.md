@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Add `UserShaderGlEffect.withComparison` for a live split between the original and processed frame.
+- Add an Android demo with a bundled clip, local video picker and draggable comparison divider.
+
 ## 0.1.2
 
 - License the original Media3 UserShader code under Apache-2.0. Include the license and attribution in the distribution and update Maven metadata.

@@ -11,17 +11,17 @@ contains no native libraries or bundled shader packs.
 **Requirements** · Android 8.0 (API 26) or newer · OpenGL ES 3.0 with renderable
 RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
 
-[Installation](#installation) · [Video](#video) · [Bitmaps](#bitmaps) · [Shader chains](#shader-chains) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
+[Before/After demo](#beforeafter-demo) · [Installation](#installation) · [Video](#video) · [Bitmaps](#bitmaps) · [Shader chains](#shader-chains) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
 
 ## Installation
 
-Choose the artifact by **version and license**. The repository license changed
-after the last published release.
+Apache-2.0 applies from 0.1.2 onward. If Central is still syncing, build
+the matching tag locally with `git checkout v0.1.2` and `./gradlew publishToMavenLocal`.
 
 | Version | Source | License | Media3 baseline |
 | --- | --- | --- | --- |
 | [0.1.1](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.1) | Maven Central | [GPL v3](https://github.com/LinDevHard/media3-usershader/blob/v0.1.1/LICENSE) | 1.11.1 |
-| 0.1.2 (unreleased) | Build from `main` | [Apache-2.0](LICENSE) | 1.11.2 |
+| [0.1.2](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.2) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 
 ### Maven Central
 
@@ -29,36 +29,58 @@ Enable `google()` and `mavenCentral()` in your settings. In the app module:
 
 ```kotlin
 dependencies {
-    implementation("io.github.lindevhard:media3-usershader:0.1.1")
-    implementation("androidx.media3:media3-exoplayer:1.11.1") // video only
+    implementation("io.github.lindevhard:media3-usershader:0.1.2")
+    implementation("androidx.media3:media3-exoplayer:1.11.2") // video only
 }
 ```
 
 The library exports `media3-common` and `media3-effect`. Keep Media3 versions
 aligned throughout your app. Bitmap processing does not require ExoPlayer.
 
-### Apache-2.0 build from source
+## Before/After demo
 
-With JDK 21 and Android SDK 37 installed, run:
+<img src="docs/demo.png" width="280" alt="Shader Lab showing the original sunset on the left and Moonlight on the right">
+
+**0.2.0 in development** · Build [Shader Lab](demo) from `main` with JDK 21,
+Android SDK 37 and a connected device or emulator.
 
 ```bash
 git clone https://github.com/LinDevHard/media3-usershader.git
 cd media3-usershader
-./gradlew publishToMavenLocal
+./gradlew :demo:installDebug
+adb shell am start -n com.rinwave.usershader.demo/.MainActivity
 ```
 
-In the consuming project's `settings.gradle.kts`, add the filtered local
-repository to the existing `dependencyResolutionManagement.repositories` block:
+Drag the divider across the looping sample or choose **Open video** to try
+a local file. Switch between Moonlight, Mono and Amber. Both halves use the
+same decoded frame. The [sample generator](tools/sample.py), clip and presets
+stay outside the published AAR.
+
+The comparison API requires the 0.2.0 source build. Given a
+`UserShaderGlEffect` named `effect`, set it before preparing the player.
+
+```kotlin
+val split = java.util.concurrent.atomic.AtomicInteger(50)
+player.setVideoEffects(listOf(effect.withComparison { split.get() / 100f }))
+// In a slider callback, change the percentage of the original frame.
+split.set(30)
+```
+
+The GL thread reads the fraction on each rendered frame without rebuilding
+the graph. Zero shows only the processed frame, one shows only the original.
+A paused player needs a new frame to display changes.
+
+### Local Maven build
+
+Run `./gradlew publishToMavenLocal` from the desired checkout. Use the version
+in its `build.gradle.kts` and add this to the consuming project's
+`dependencyResolutionManagement.repositories` block in `settings.gradle.kts`.
 
 ```kotlin
 mavenLocal {
     content { includeModule("io.github.lindevhard", "media3-usershader") }
 }
 ```
-
-Use `implementation("io.github.lindevhard:media3-usershader:0.1.2")` and
-Media3 `1.11.2`. Each build machine needs the local artifact until this
-version is published.
 
 ## Video
 
@@ -245,7 +267,7 @@ minor component. Never move a published tag or replace an artifact.
 
 Collect pending changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 For a release, set the Gradle version, rename that section to the exact version
-and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.1.2` with the intended tag.
+and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.2.0` with the intended tag.
 The Central workflow accepts stable numeric versions only. Verify the tagged
 commit and publish the GitHub release after Central accepts the upload.
 
@@ -259,7 +281,7 @@ For automated publishing, configure the `maven-central` GitHub environment with
 `SIGNING_KEY` (ASCII-armored private key), `SIGNING_PASSWORD`, `CENTRAL_USERNAME`
 and `CENTRAL_PASSWORD` (the two fields of a Central Portal user token).
 Restrict the environment to trusted release tags. Trigger the workflow manually
-on the matching tag, e.g. `gh workflow run android.yml --ref v0.1.2 -f release=true`.
+on the matching tag, e.g. `gh workflow run android.yml --ref v0.2.0 -f release=true`.
 This requests **automatic, permanent publication** after validation.
 A successful upload records a deployment ID in the job summary. Check the
 Central Portal for the final publication status before retrying.
