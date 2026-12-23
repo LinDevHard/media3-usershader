@@ -13,72 +13,31 @@ import java.nio.FloatBuffer
 /**
  * Fragment program with explicit construction ownership. Media3's GlProgram constructor
  * does not release its program/shader IDs on compilation failure, so imported GLSL uses
- * our exception-safe compiler. This wrapper binds the vertex attribute and uniforms used
+ * our exception-safe compiler. This wrapper binds the vertex attribute used
  * by the user-shader preamble and presenter; [owner] owns the linked program immediately.
  */
 internal class FragmentProgram(vertex: String, fragment: String, owner: ResourceScope) {
-    private val id = owner.own(
+    val id = owner.own(
         compileShaderProgram(listOf(GLES20.GL_VERTEX_SHADER to vertex, GLES20.GL_FRAGMENT_SHADER to fragment)),
     ) { GLES20.glDeleteProgram(it) }
 
-    private data class Attribute(val location: Int, val buffer: FloatBuffer, val size: Int)
-
-    private val attributes = mutableMapOf<String, Attribute>()
-    private val uniforms = mutableMapOf<String, () -> Unit>()
-    private val locations = mutableMapOf<String, Int>()
-
-    fun use() {
-        GLES20.glUseProgram(id)
-        GlUtil.checkGlError()
+    private val position = GLES20.glGetAttribLocation(id, "a_position")
+    private val vertices: FloatBuffer = GlUtil.getNormalizedCoordinateBounds().let { values ->
+        ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+                put(values)
+                position(0)
+            }
     }
 
-    fun setBufferAttribute(name: String, values: FloatArray, size: Int) {
-        val buffer = ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES)
-            .order(ByteOrder.nativeOrder()).asFloatBuffer()
-        buffer.put(values).position(0)
-        attributes[name] = Attribute(GLES20.glGetAttribLocation(id, name), buffer, size)
-    }
-
-    fun setSamplerTexIdUniform(name: String, texture: Int, unit: Int) {
-        val location = location(name)
-        uniforms[name] = {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
-            GLES20.glUniform1i(location, unit)
-        }
-    }
-
-    fun setIntUniform(name: String, value: Int) {
-        val location = location(name)
-        uniforms[name] = { GLES20.glUniform1i(location, value) }
-    }
-
-    fun setFloatUniform(name: String, value: Float) {
-        val location = location(name)
-        uniforms[name] = { GLES20.glUniform1f(location, value) }
-    }
-
-    fun setFloatsUniform(name: String, values: FloatArray) {
-        val location = location(name)
-        // The preamble and presenter expose only vec2 float uniforms.
-        require(values.size == 2) { "expected vec2 uniform '$name'" }
-        uniforms[name] = { GLES20.glUniform2fv(location, 1, values, 0) }
-    }
-
-    fun bindAttributesAndUniforms() {
+    fun draw() {
         // Media3 shares this context: FloatBuffer attributes require client-memory mode.
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        attributes.values.forEach { attribute ->
-            if (attribute.location >= 0) {
-                GLES20.glEnableVertexAttribArray(attribute.location)
-                GLES20.glVertexAttribPointer(
-                    attribute.location, attribute.size, GLES20.GL_FLOAT, false, 0, attribute.buffer,
-                )
-            }
+        if (position >= 0) {
+            GLES20.glEnableVertexAttribArray(position)
+            GLES20.glVertexAttribPointer(position, 4, GLES20.GL_FLOAT, false, 0, vertices)
         }
-        uniforms.values.forEach { it() }
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GlUtil.checkGlError()
     }
-
-    private fun location(name: String): Int = locations.getOrPut(name) { GLES20.glGetUniformLocation(id, name) }
 }

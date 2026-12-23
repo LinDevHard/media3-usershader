@@ -8,13 +8,14 @@ offscreen GL context. Requires Android API 26 or later.
 ## Add to an Android module
 
 Use `google()` and `mavenCentral()` in your dependency repositories.
-The published 0.1.1 example below uses GPL v3. For the Apache-2.0 build (0.1.2), run `./gradlew publishToMavenLocal` and use the version
-declared in `build.gradle.kts` with a module-scoped Maven Local repository.
+The published 0.1.1 example below uses GPL v3. For the Apache-2.0
+build (0.1.2), run `./gradlew publishToMavenLocal` and use version `0.1.2`
+with a module-scoped Maven Local repository.
 
 ```kotlin
 dependencies {
     implementation("io.github.lindevhard:media3-usershader:0.1.1")
-    implementation("androidx.media3:media3-exoplayer:1.11.1") // if the consumer creates an ExoPlayer
+    implementation("androidx.media3:media3-exoplayer:1.11.2") // if the consumer creates an ExoPlayer
 }
 ```
 
@@ -93,16 +94,19 @@ followed by GLSL. The runtime supports:
 - Pass directives `//!DESC`, `//!HOOK` (including several hooks per pass),
   `//!BIND`, `//!SAVE`, `//!WIDTH`, `//!HEIGHT`, `//!WHEN`, `//!COMPONENTS` and
   `//!OFFSET` (coordinates or `ALIGN`). Size and condition expressions use
-  the supported RPN operators `+ - * / % > < = !`.
-- Frame hooks and virtual `RGB`, `LUMA`, `CHROMA`, `ALPHA` planes, including
-  scaled variants. Per-bind texture helpers and the common frame, size and
-  colour conversion globals are available; texture gather needs ES 3.1.
+  the supported RPN operators `+ - * / % > < >= <= = !`.
+- Frame hooks and virtual `LUMA`, `CHROMA` and `CHROMA_SCALED` planes.
+  Per-bind texture helpers and the common frame, size and colour conversion
+  globals are available. Texture gather needs ES 3.1.
 - `//!TEXTURE` blocks with `//!SIZE`, `//!FORMAT`, `//!FILTER`, `//!BORDER` and
   hex texel data for 1D/2D textures; `//!STORAGE` images need ES 3.1.
 - `//!PARAM` blocks with `//!TYPE` (`ENUM`, `DYNAMIC`, `CONSTANT`, `DEFINE`),
   `//!MINIMUM`, `//!MAXIMUM` and a default value.
 - `//!COMPUTE` passes and `//!BUFFER` blocks with `//!VAR` and optional
-  `//!STORAGE` on ES 3.1.
+  `//!STORAGE` on ES 3.1. Use two positive block dimensions, optionally
+  followed by two positive local workgroup dimensions. The runtime checks
+  hardware limits when configuring the graph on the active GL context.
+  Use unique texture and buffer names across all merged files.
 
 See the [runtime plan](https://github.com/LinDevHard/sakuro/blob/b0a3b08f33e1f2d25f22cebba3c9197796310e27/docs/plans/user-shader-runtime-plan.md)
 for the full feature matrix and implementation details.
@@ -113,8 +117,8 @@ for the full feature matrix and implementation details.
   storage images, SSBOs and texture gather require ES 3.1. A chain that cannot
   run on the current GPU falls back to a plain copy; inspect
   `ShaderGraphRuntimeStats.degradedReason` and device logs.
-- 3D `//!TEXTURE` data is unsupported. `XYZ`-only hooks are skipped. Virtual
-  luma/chroma planes are reconstructed from Media3's RGB frames, so chroma
+- 3D `//!TEXTURE` data is unsupported. Hooks targeting only `RGB`, `XYZ` or
+  `ALPHA` are skipped. Virtual luma/chroma planes are reconstructed from Media3's RGB frames, so chroma
   processing can differ from mpv's decoder-plane hooks.
 - The image processor treats input as sRGB and returns opaque output: alpha is
   lost. Run its blocking `process()` off the main thread, keep input/output

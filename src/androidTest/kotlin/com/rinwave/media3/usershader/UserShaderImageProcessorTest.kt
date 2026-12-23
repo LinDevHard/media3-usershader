@@ -197,4 +197,53 @@ class UserShaderImageProcessorTest {
             }
         }
     }
+
+    @Test
+    fun cachedBindingsStillFollowInputAndFrameCounter() {
+        val shader = MpvUserShaderParser.parse(
+            """
+            //!HOOK MAIN
+            //!BIND HOOKED
+            vec4 hook() {
+                vec4 pixel = HOOKED_tex(HOOKED_pos);
+                return frame == 0 ? pixel : pixel.bgra;
+            }
+            """.trimIndent(),
+        )
+        UserShaderImageProcessor(shader).use { processor ->
+            assertQuadrants(processor.process(quadrants()).bitmap)
+            val next = quadrants().copy(Bitmap.Config.ARGB_8888, true)
+            next.eraseColor(Color.BLUE)
+            val result = processor.process(next)
+            assertNull(result.stats.degradedReason)
+            assertColor(Color.RED, result.bitmap, 0.75f, 0.75f)
+        }
+    }
+
+    @Test
+    fun computeAndStorageBindingsSurviveInputChanges() {
+        org.junit.Assume.assumeTrue(GpuCapabilities.probe()?.es31 == true)
+        UserShaderImageProcessor(fixture("synthetic-stats.hook")).use { processor ->
+            val bitmap = quadrants().copy(Bitmap.Config.ARGB_8888, true)
+            for (color in listOf(Color.RED, Color.BLUE)) {
+                bitmap.eraseColor(color)
+                val result = processor.process(bitmap)
+                assertNull(result.stats.degradedReason)
+                assertColor(color, result.bitmap, 0.5f, 0.5f)
+            }
+        }
+    }
+
+    @Test
+    fun unsupportedWorkgroupFallsBackBeforeCompilation() {
+        org.junit.Assume.assumeTrue(GpuCapabilities.probe()?.es31 == true)
+        val shader = MpvUserShaderParser.parse(
+            "//!HOOK MAIN\n//!COMPUTE 16 16 65536 65536\nvoid hook() {}",
+        )
+        UserShaderImageProcessor(shader).use { processor ->
+            val result = processor.process(quadrants())
+            assertTrue(result.stats.degradedReason.orEmpty().contains("workgroup"))
+            assertQuadrants(result.bitmap)
+        }
+    }
 }

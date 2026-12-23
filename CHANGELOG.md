@@ -3,7 +3,12 @@
 ## 0.1.2
 
 - License the original Media3 UserShader code under Apache-2.0. Include the license and attribution in the distribution and update Maven metadata.
-- Versions 0.1.0 and 0.1.1 retain their original GPL v3 terms. No runtime or public API changes.
+- Versions 0.1.0 and 0.1.1 retain their original GPL v3 terms.
+- Reject malformed parameter ranges, resource name collisions, invalid compute dimensions and oversized buffer arrays.
+- Check active compute passes against GPU workgroup, dispatch, image and buffer limits before compiling or allocating the graph.
+- Resolve shader bindings and constant uniforms at configuration time. Keep the input texture, frame counter and random values dynamic.
+- Improve diagnostics for unsupported hooks and clarify RGB and alpha limitations.
+- Update Media3 to 1.11.2. No public API changes.
 
 ## 0.1.1
 

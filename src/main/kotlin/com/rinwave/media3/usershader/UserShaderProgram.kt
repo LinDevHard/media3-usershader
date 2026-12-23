@@ -56,7 +56,7 @@ internal class UserShaderProgram(
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, TEXTURE_POOL_CAPACITY) {
 
-    private data class TexRef(val texId: Int, val width: Int, val height: Int)
+    private class TexRef(var texId: Int, val width: Int, val height: Int)
     private data class Target(val texId: Int, val fbo: Int, val width: Int, val height: Int)
 
     /** A compiled pass: an ordinary fragment program or a compute program. */
@@ -71,9 +71,10 @@ internal class UserShaderProgram(
     private val presenterResources = ResourceScope()
 
     private var plan: GraphPlan = GraphPlan(emptyList(), 0, 0, emptyList())
-    private var passPrograms: List<PassProgram> = emptyList()
-    private var targets: List<Target> = emptyList()
-    private var lutTextures: Map<String, TexRef> = emptyMap()
+    private val outputFbo = IntArray(1)
+    private lateinit var input: TexRef
+    private lateinit var presented: TexRef
+    private var draws: Array<() -> Unit> = emptyArray()
     private var storageImages: Map<String, TexRef> = emptyMap()
     private var bufferObjects: List<BoundBuffer> = emptyList()
     private val bufferNames = document.buffers.map { it.name }.toSet()
@@ -100,9 +101,9 @@ internal class UserShaderProgram(
         // A presenter must exist even when graph construction falls back to passthrough.
         presentProgram = FragmentProgram(
             ShaderPreamble.VERTEX_SHADER, PRESENT_FRAGMENT, presenterResources,
-        ).apply {
-            setBufferAttribute(POSITION_ATTR, GlUtil.getNormalizedCoordinateBounds(), COORD_SIZE)
-        }
+        )
+        input = TexRef(0, inputWidth, inputHeight)
+        presented = input
         try {
             val caps = RuntimeCapabilities.probe()
             plan = ShaderGraphPlanner.plan(
@@ -118,9 +119,10 @@ internal class UserShaderProgram(
             GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, limit, 0)
             val bound = boundNames()
             plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound })
+            plan.checkComputeResources(document)
             val slots = plan.targetSlots()
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
-            passPrograms = plan.passes.map { planned ->
+            val programs = plan.passes.map { planned ->
                 val compute = planned.pass.compute
                 if (compute != null) {
                     val source = ShaderPreamble.computeShader(planned.pass, planned.hook, document, paramValues)
@@ -135,19 +137,18 @@ internal class UserShaderProgram(
                         planned.pass, planned.hook, document, caps, paramValues = paramValues,
                     )
                     PassProgram.Fragment(
-                        FragmentProgram(ShaderPreamble.vertexShader(caps), fragment, graphResources).apply {
-                            setBufferAttribute(POSITION_ATTR, GlUtil.getNormalizedCoordinateBounds(), COORD_SIZE)
-                        },
+                        FragmentProgram(ShaderPreamble.vertexShader(caps), fragment, graphResources),
                     )
                 }
             }
             val allocated = mutableMapOf<Int, Target>()
-            targets = plan.passes.mapIndexed { index, pass ->
+            val targets = plan.passes.mapIndexed { index, pass ->
                 allocated.getOrPut(slots[index]) { createFp16Target(pass.outWidth, pass.outHeight) }
             }
-            lutTextures = uploadLutTextures()
+            val lutTextures = uploadLutTextures()
             storageImages = createStorageImages()
             bufferObjects = createBuffers()
+            prepareDraws(programs, targets, lutTextures)
             degraded = false
             degradedReason = null
         } catch (e: GlUtil.GlException) {
@@ -156,6 +157,15 @@ internal class UserShaderProgram(
             degradeToPassthrough(e)
         }
 
+        // The presenter also handles fallback and must never retain a failed graph's texture.
+        if (degraded) presented = input
+        GLES20.glUseProgram(presentProgram.id)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(presentProgram.id, PRESENT_SAMPLER), 0)
+        setVec2IfActive(
+            presentProgram.id, PRESENT_OFFSET,
+            if (degraded) 0f else plan.offsetX / presented.width,
+            if (degraded) 0f else plan.offsetY / presented.height,
+        )
         return reportConfiguration(inputWidth, inputHeight)
     }
 
@@ -188,12 +198,19 @@ internal class UserShaderProgram(
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
-            if (degraded) {
-                blitInput(inputTexId, inputWidth, inputHeight)
-                return
+            input.texId = inputTexId
+            GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, outputFbo, 0)
+            for (i in bufferObjects.indices) {
+                val buffer = bufferObjects[i]
+                GLES30.glBindBufferBase(buffer.target, buffer.binding, buffer.id)
             }
-            runGraph(inputTexId)
-            frameIndex++
+            for (draw in draws) draw()
+            GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
+            GLES20.glUseProgram(presentProgram.id)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, presented.texId)
+            presentProgram.draw()
+            if (!degraded) frameIndex++
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         } catch (e: UserShaderException) {
@@ -201,151 +218,115 @@ internal class UserShaderProgram(
         }
     }
 
-    private fun runGraph(inputTexId: Int) {
-        // The Media3 output-texture FBO, bound by the base class before drawFrame.
-        val outputFbo = IntArray(1)
-        GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, outputFbo, 0)
-
-        // Frame stages PREKERNEL/NATIVE are canonicalized to MAIN (see the planner),
-        // so the map holds a single frame slot. Custom //!TEXTURE LUTs are static inputs.
-        val current = HashMap<String, TexRef>()
-        current.putAll(lutTextures)
-        current[MAIN] = TexRef(inputTexId, inputWidth, inputHeight)
-
-        // //!BUFFER blocks live at fixed binding points for the whole graph.
-        bufferObjects.forEach { GLES30.glBindBufferBase(it.target, it.binding, it.id) }
-
-        plan.passes.forEachIndexed { i, planned ->
-            // The post-scale slot starts as the final MAIN (our kernel is the identity).
-            if (planned.stage == ShaderStages.POST && ShaderStages.POST !in current) {
-                current[ShaderStages.POST] = current.getValue(MAIN)
-            }
-            val target = targets[i]
-            when (val program = passPrograms[i]) {
-                is PassProgram.Fragment -> runFragmentPass(planned, program.program, target, current)
-                is PassProgram.Compute -> runComputePass(planned, program, target, current)
-            }
-            val saved = ShaderGraphPlanner.canonicalStage(planned.pass.save, planned.stage)
+    /**
+     * Resolve each SAVE version once. Only the input texture ID changes between frames.
+     * Each draw captures its own references before a subsequent SAVE replaces a name.
+     */
+    private fun prepareDraws(programs: List<PassProgram>, targets: List<Target>, luts: Map<String, TexRef>) {
+        val current = luts.toMutableMap()
+        current[MAIN] = input
+        draws = Array(programs.size) { index ->
+            val step = plan.passes[index]
+            if (step.stage == ShaderStages.POST) current.putIfAbsent(ShaderStages.POST, current.getValue(MAIN))
+            val target = targets[index]
+            val draw = preparePass(step, programs[index], target, current)
+            val saved = ShaderGraphPlanner.canonicalStage(step.pass.save, step.stage)
             current[saved] = TexRef(target.texId, target.width, target.height)
+            draw
         }
+        presented = current[plan.presentSlot] ?: current.getValue(MAIN)
+        GlUtil.checkGlError()
+    }
 
-        // Presentation: the final frame slot → the Media3 output texture, alpha is
-        // forced to 1 and the accumulated //!OFFSET is compensated by shifting sampling.
-        val frame = current[plan.presentSlot] ?: current.getValue(MAIN)
-        GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], plan.outputWidth, plan.outputHeight)
-        presentProgram.use()
-        presentProgram.setSamplerTexIdUniform(PRESENT_SAMPLER, frame.texId, 0)
-        presentProgram.setFloatsUniform(
-            PRESENT_OFFSET,
-            floatArrayOf(plan.offsetX / frame.width, plan.offsetY / frame.height),
+    private fun preparePass(
+        step: PlannedPass,
+        program: PassProgram,
+        target: Target,
+        current: Map<String, TexRef>,
+    ): () -> Unit {
+        val id = when (program) {
+            is PassProgram.Fragment -> program.program.id
+            is PassProgram.Compute -> program.programId
+        }
+        GLES20.glUseProgram(id)
+        val bindings = prepareBindings(id, step, current)
+        val frame = GLES20.glGetUniformLocation(id, ShaderPreamble.UNIFORM_FRAME)
+        val random = GLES20.glGetUniformLocation(id, ShaderPreamble.UNIFORM_RANDOM)
+        setVec2IfActive(id, ShaderPreamble.UNIFORM_INPUT_SIZE, inputWidth.toFloat(), inputHeight.toFloat())
+        setVec2IfActive(
+            id, ShaderPreamble.UNIFORM_TARGET_SIZE,
+            targetSizeUniformWidth().toFloat(), targetSizeUniformHeight().toFloat(),
         )
-        presentProgram.bindAttributesAndUniforms()
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
-    }
-
-    private fun runFragmentPass(
-        planned: PlannedPass,
-        program: FragmentProgram,
-        target: Target,
-        current: Map<String, TexRef>,
-    ) {
-        GlUtil.focusFramebufferUsingCurrentContext(target.fbo, target.width, target.height)
-        program.use()
-        // The current program id — so we set only the ACTIVE uniforms:
-        // the GLSL compiler drops unused ones (e.g. _size is only needed by
-        // depth-to-space), unused locations need no updates;
-        // keep the per-frame uniform updates limited to active locations
-        // and let FragmentProgram bind the resulting values together.
-        val programId = IntArray(1)
-        GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, programId, 0)
-        val sampled = planned.pass.binds.distinct().filterNot {
-            val name = ShaderGraphPlanner.canonicalStage(it, planned.stage)
-            name in bufferNames || name in storageNames
-        }
-        sampled.forEachIndexed { unit, bind ->
-            val ref = resolveBind(planned, bind, current)
-            val sampler = ShaderPreamble.samplerUniform(bind)
-            if (isActive(programId[0], sampler)) program.setSamplerTexIdUniform(sampler, ref.texId, unit)
-            val sizeName = ShaderPreamble.sizeUniform(bind)
-            if (isActive(programId[0], sizeName)) {
-                program.setFloatsUniform(sizeName, floatArrayOf(ref.width.toFloat(), ref.height.toFloat()))
-            }
-            val ptName = ShaderPreamble.pointUniform(bind)
-            if (isActive(programId[0], ptName)) {
-                program.setFloatsUniform(ptName, floatArrayOf(1f / ref.width, 1f / ref.height))
+        setVec2IfActive(id, ShaderPreamble.UNIFORM_TEX_OFFSET, 0f, 0f)
+        return {
+            GLES20.glUseProgram(id)
+            for (bind in bindings) bind()
+            if (frame >= 0) GLES20.glUniform1i(frame, frameIndex)
+            if (random >= 0) GLES20.glUniform1f(random, Random.nextFloat())
+            when (program) {
+                is PassProgram.Fragment -> {
+                    GlUtil.focusFramebufferUsingCurrentContext(target.fbo, target.width, target.height)
+                    program.program.draw()
+                }
+                is PassProgram.Compute -> runComputePass(program, target)
             }
         }
-        setGlobalUniforms(program, programId[0])
-        program.bindAttributesAndUniforms()
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
     }
 
-    /** Dispatches a `//!COMPUTE` pass writing into the target via `out_image`. */
-    private fun runComputePass(
-        planned: PlannedPass,
-        program: PassProgram.Compute,
-        target: Target,
-        current: Map<String, TexRef>,
-    ) {
-        GLES31.glUseProgram(program.programId)
-        var unit = 0
-        planned.pass.binds.distinct().forEach { bind ->
-            val name = ShaderGraphPlanner.canonicalStage(bind, planned.stage)
-            when {
-                name in bufferNames -> Unit // bound via glBindBufferBase for the whole graph
-                name in storageNames -> bindStorageImage(program.programId, planned, name)
-                else -> {
-                    val ref = resolveBind(planned, bind, current)
-                    val sampler =
-                        GLES31.glGetUniformLocation(program.programId, ShaderPreamble.samplerUniform(bind))
-                    if (sampler >= 0) {
-                        GLES31.glActiveTexture(GLES31.GL_TEXTURE0 + unit)
-                        GLES31.glBindTexture(GLES31.GL_TEXTURE_2D, ref.texId)
-                        GLES31.glUniform1i(sampler, unit)
+    /** Uniform values persist on the linked program. Texture/image bindings are shared GL state. */
+    private fun prepareBindings(id: Int, step: PlannedPass, current: Map<String, TexRef>): Array<() -> Unit> {
+        val bindings = mutableListOf<() -> Unit>()
+        var nextUnit = 0
+        for (bind in step.pass.binds.distinct()) {
+            val name = ShaderGraphPlanner.canonicalStage(bind, step.stage)
+            if (name in bufferNames) continue
+            val ref = if (name in storageNames) storageImages.getValue(name) else resolveBind(step, bind, current)
+            if (name in storageNames) {
+                bindings.add(storageBinding(step, name, ref))
+            } else {
+                val location = GLES20.glGetUniformLocation(id, ShaderPreamble.samplerUniform(bind))
+                if (location >= 0) {
+                    val unit = nextUnit++
+                    GLES20.glUniform1i(location, unit)
+                    bindings.add {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ref.texId)
                     }
-                    setVec2IfActive(
-                        program.programId, ShaderPreamble.sizeUniform(bind),
-                        ref.width.toFloat(), ref.height.toFloat(),
-                    )
-                    setVec2IfActive(
-                        program.programId, ShaderPreamble.pointUniform(bind),
-                        1f / ref.width, 1f / ref.height,
-                    )
-                    unit++
                 }
             }
+            setVec2IfActive(id, ShaderPreamble.sizeUniform(bind), ref.width.toFloat(), ref.height.toFloat())
+            setVec2IfActive(id, ShaderPreamble.pointUniform(bind), 1f / ref.width, 1f / ref.height)
         }
-        setComputeGlobals(program.programId)
+        return bindings.toTypedArray()
+    }
+
+    private fun runComputePass(program: PassProgram.Compute, target: Target) {
         GLES31.glBindImageTexture(
             0, target.texId, 0, false, 0, GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F,
         )
-        val groupsX = (target.width + program.layout.blockWidth - 1) / program.layout.blockWidth
-        val groupsY = (target.height + program.layout.blockHeight - 1) / program.layout.blockHeight
+        val groupsX = groupCount(target.width, program.layout.blockWidth)
+        val groupsY = groupCount(target.height, program.layout.blockHeight)
         GLES31.glDispatchCompute(groupsX, groupsY, 1)
         // The written image is sampled by the next pass (or presented).
         GLES31.glMemoryBarrier(
             GLES31.GL_TEXTURE_FETCH_BARRIER_BIT or
                 GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
-                GLES31.GL_FRAMEBUFFER_BARRIER_BIT,
+                GLES31.GL_FRAMEBUFFER_BARRIER_BIT or GLES31.GL_SHADER_STORAGE_BARRIER_BIT,
         )
         GLES31.glActiveTexture(GLES31.GL_TEXTURE0)
         GlUtil.checkGlError()
     }
 
     /** Binds a `//!TEXTURE … STORAGE` image with the access mode its body uses. */
-    private fun bindStorageImage(programId: Int, planned: PlannedPass, name: String) {
-        val ref = storageImages.getValue(name)
+    private fun storageBinding(planned: PlannedPass, name: String, ref: TexRef): () -> Unit {
         val access = when (ShaderBindings.imageAccess(planned.pass.body, name)) {
             ShaderBindings.ImageAccess.READ -> GLES31.GL_READ_ONLY
             ShaderBindings.ImageAccess.WRITE -> GLES31.GL_WRITE_ONLY
             ShaderBindings.ImageAccess.READ_WRITE -> GLES31.GL_READ_WRITE
         }
-        GLES31.glBindImageTexture(
-            ShaderBindings.imageUnit(document, name), ref.texId, 0, false, 0,
-            access, storageFormat(name),
-        )
-        setVec2IfActive(programId, ShaderPreamble.sizeUniform(name), ref.width.toFloat(), ref.height.toFloat())
-        setVec2IfActive(programId, ShaderPreamble.pointUniform(name), 1f / ref.width, 1f / ref.height)
+        val unit = ShaderBindings.imageUnit(document, name)
+        val format = storageFormat(name)
+        return { GLES31.glBindImageTexture(unit, ref.texId, 0, false, 0, access, format) }
     }
 
     /** GL internal format of a storage image, mirroring the preamble's layout qualifier. */
@@ -359,8 +340,8 @@ internal class UserShaderProgram(
             ?: throw UserShaderException("'${planned.pass.desc}' binds a missing texture '$bind'")
 
     private fun setVec2IfActive(programId: Int, name: String, x: Float, y: Float) {
-        val location = GLES31.glGetUniformLocation(programId, name)
-        if (location >= 0) GLES31.glUniform2f(location, x, y)
+        val location = GLES20.glGetUniformLocation(programId, name)
+        if (location >= 0) GLES20.glUniform2f(location, x, y)
     }
 
     // `target_size` is the real target when the caller knows it; otherwise the
@@ -368,62 +349,11 @@ internal class UserShaderProgram(
     private fun targetSizeUniformWidth(): Int = if (targetSize != null) targetWidth else plan.outputWidth
     private fun targetSizeUniformHeight(): Int = if (targetSize != null) targetHeight else plan.outputHeight
 
-    /** The spec globals for a compute pass, set with raw GL calls when active. */
-    private fun setComputeGlobals(programId: Int) {
-        val frame = GLES31.glGetUniformLocation(programId, ShaderPreamble.UNIFORM_FRAME)
-        if (frame >= 0) GLES31.glUniform1i(frame, frameIndex)
-        val random = GLES31.glGetUniformLocation(programId, ShaderPreamble.UNIFORM_RANDOM)
-        if (random >= 0) GLES31.glUniform1f(random, Random.nextFloat())
-        setVec2IfActive(programId, ShaderPreamble.UNIFORM_INPUT_SIZE, inputWidth.toFloat(), inputHeight.toFloat())
-        setVec2IfActive(
-            programId, ShaderPreamble.UNIFORM_TARGET_SIZE,
-            targetSizeUniformWidth().toFloat(), targetSizeUniformHeight().toFloat(),
-        )
-        setVec2IfActive(programId, ShaderPreamble.UNIFORM_TEX_OFFSET, 0f, 0f)
-    }
-
     /** Compiles and links a compute program; failures degrade the chain. */
     private fun compileComputeProgram(desc: String, source: String): Int = try {
         compileShaderProgram(listOf(GLES31.GL_COMPUTE_SHADER to source))
     } catch (failure: UserShaderException) {
         throw UserShaderException("compute pass '$desc': ${failure.message}", failure)
-    }
-
-    /** The spec globals (`frame`, `random`, sizes) — set only when the pass uses them. */
-    private fun setGlobalUniforms(program: FragmentProgram, programId: Int) {
-        if (isActive(programId, ShaderPreamble.UNIFORM_FRAME)) {
-            program.setIntUniform(ShaderPreamble.UNIFORM_FRAME, frameIndex)
-        }
-        if (isActive(programId, ShaderPreamble.UNIFORM_RANDOM)) {
-            program.setFloatUniform(ShaderPreamble.UNIFORM_RANDOM, Random.nextFloat())
-        }
-        if (isActive(programId, ShaderPreamble.UNIFORM_INPUT_SIZE)) {
-            program.setFloatsUniform(
-                ShaderPreamble.UNIFORM_INPUT_SIZE,
-                floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()),
-            )
-        }
-        if (isActive(programId, ShaderPreamble.UNIFORM_TARGET_SIZE)) {
-            program.setFloatsUniform(
-                ShaderPreamble.UNIFORM_TARGET_SIZE,
-                floatArrayOf(targetSizeUniformWidth().toFloat(), targetSizeUniformHeight().toFloat()),
-            )
-        }
-        if (isActive(programId, ShaderPreamble.UNIFORM_TEX_OFFSET)) {
-            program.setFloatsUniform(ShaderPreamble.UNIFORM_TEX_OFFSET, floatArrayOf(0f, 0f))
-        }
-    }
-
-    /** Passthrough on degradation: copy the input into the Media3 output texture. */
-    private fun blitInput(inputTexId: Int, width: Int, height: Int) {
-        val outputFbo = IntArray(1)
-        GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, outputFbo, 0)
-        GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], width, height)
-        presentProgram.use()
-        presentProgram.setSamplerTexIdUniform(PRESENT_SAMPLER, inputTexId, 0)
-        presentProgram.setFloatsUniform(PRESENT_OFFSET, floatArrayOf(0f, 0f))
-        presentProgram.bindAttributesAndUniforms()
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
     }
 
     override fun release() {
@@ -437,9 +367,7 @@ internal class UserShaderProgram(
 
     private fun releaseGraph() {
         graphResources.release()
-        passPrograms = emptyList()
-        targets = emptyList()
-        lutTextures = emptyMap()
+        draws = emptyArray()
         storageImages = emptyMap()
         bufferObjects = emptyList()
     }
@@ -524,10 +452,6 @@ internal class UserShaderProgram(
         return TexRef(tex[0], texture.width, height)
     }
 
-    /** Whether a uniform is active in the program (otherwise the GLSL compiler dropped it). */
-    private fun isActive(programId: Int, name: String): Boolean =
-        GLES20.glGetUniformLocation(programId, name) >= 0
-
     private fun createFp16Target(width: Int, height: Int): Target {
         val texture = IntArray(1)
         GLES30.glGenTextures(1, texture, 0)
@@ -562,10 +486,8 @@ internal class UserShaderProgram(
         const val HIGH_PRECISION = true
         const val TEXTURE_POOL_CAPACITY = 1
         const val MAIN = "MAIN"
-        const val POSITION_ATTR = "a_position"
         const val PRESENT_SAMPLER = "uTex"
         const val PRESENT_OFFSET = "uOffset"
-        const val COORD_SIZE = 4
 
         const val DEFAULT_UNPACK_ALIGNMENT = 4
 

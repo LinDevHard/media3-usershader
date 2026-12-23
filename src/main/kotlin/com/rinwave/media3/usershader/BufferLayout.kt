@@ -39,7 +39,8 @@ internal object BufferLayout {
         var maxAlign = 0
         for (variable in buffer.vars) {
             val match = ARRAY.find(variable.name)
-            val count = match?.groupValues?.get(2)?.toInt() ?: 1
+            val count = if (match == null) 1 else match.groupValues[2].toIntOrNull()?.takeIf { it > 0 }
+                ?: throw UserShaderException("//!BUFFER ${buffer.name}: invalid array size in ${variable.name}")
             val scalar = TYPES[variable.type]
                 ?: throw UserShaderException("//!BUFFER ${buffer.name}: unsupported //!VAR type '${variable.type}'")
             // std140 rounds array strides (and their alignment) up to 16 bytes.
@@ -54,7 +55,11 @@ internal object BufferLayout {
                 else -> scalar.align
             }
             offset = align(offset, alignment)
-            offset += if (match != null) stride * count else scalar.size
+            val end = offset + stride.toLong() * count
+            if (end > Int.MAX_VALUE - (VEC4_ALIGN - 1)) {
+                throw UserShaderException("//!BUFFER ${buffer.name}: layout too large")
+            }
+            offset = end.toInt()
             maxAlign = maxOf(maxAlign, alignment)
         }
         return align(offset, maxOf(maxAlign, VEC4_ALIGN))

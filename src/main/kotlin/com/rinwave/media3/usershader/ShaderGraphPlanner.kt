@@ -67,12 +67,33 @@ internal object ShaderGraphPlanner {
         caps: RuntimeCapabilities = RuntimeCapabilities.BASELINE,
         paramValues: Map<String, Float> = emptyMap(),
     ): GraphPlan {
+        validateResourceNames(document)
         val builder = Builder(document, inputWidth, inputHeight, outputWidth, outputHeight, caps, paramValues)
         val skipped = mutableListOf<String>()
         for (firing in expandFirings(document.passes, skipped, caps)) {
             builder.add(firing)
         }
         return builder.build(skipped)
+    }
+
+    private val resourceName = Regex("[A-Za-z_][A-Za-z0-9_]*")
+
+    // Check before associateBy would silently keep only the last declaration.
+    private fun validateResourceNames(document: ShaderDocument) {
+        val names = mutableSetOf<String>()
+        fun declare(name: String) {
+            if (!resourceName.matches(name)) throw UserShaderException("invalid texture/buffer name '$name'")
+            if (!names.add(name) || ShaderStages.isHookable(name) ||
+                name == MpvUserShaderParser.HOOKED || name == ShaderStages.NATIVE_CROPPED_REF
+            ) {
+                throw UserShaderException("duplicate or reserved texture/buffer name '$name'")
+            }
+        }
+        document.textures.forEach { declare(it.name) }
+        document.buffers.forEach { declare(it.name) }
+        for (pass in document.passes) {
+            if (pass.save in names) throw UserShaderException("//!SAVE '${pass.save}' conflicts with a resource")
+        }
     }
 
     private data class Firing(val pass: UserShaderPass, val hook: String)
@@ -91,7 +112,7 @@ internal object ShaderGraphPlanner {
         for (pass in passes) {
             requireSupported(pass, caps)
             val hooks = pass.hooks.distinct().filter { ShaderStages.isHookable(it) }
-            if (hooks.isEmpty()) skipped += pass.desc
+            if (hooks.isEmpty()) skipped += pass.desc.ifBlank { pass.hooks.joinToString() }
             hooks.forEach { firings += Firing(pass, it) }
         }
         return firings.sortedBy { ShaderStages.firingOrder(it.hook) } // stable sort

@@ -119,8 +119,8 @@ public object MpvUserShaderParser {
     }
 
     private fun parseCompute(value: String): ComputeLayout {
-        val parts = value.split(WHITESPACE).mapNotNull { it.toIntOrNull() }
-        if (parts.size < 2) throw UserShaderException("//!COMPUTE: cannot parse '$value'")
+        val parts = positiveDimensions("COMPUTE", value)
+        if (parts.size != 2 && parts.size != 4) throw UserShaderException("//!COMPUTE: expected 2 or 4 sizes")
         return ComputeLayout(
             blockWidth = parts[0],
             blockHeight = parts[1],
@@ -129,11 +129,17 @@ public object MpvUserShaderParser {
         )
     }
 
+    private fun positiveDimensions(directive: String, value: String): List<Int> =
+        value.split(WHITESPACE).map { token ->
+            token.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw UserShaderException("//!$directive: expected positive dimensions, got '$value'")
+        }
+
     private fun texture(block: Block, body: String): ShaderTexture {
         val name = block.single("TEXTURE").takeUnless { it.isNullOrEmpty() }
             ?: throw UserShaderException("//!TEXTURE: missing name")
-        val size = block.single("SIZE").orEmpty().split(WHITESPACE).mapNotNull { it.toIntOrNull() }
-        if (size.isEmpty()) throw UserShaderException("//!TEXTURE $name: missing //!SIZE")
+        val size = positiveDimensions("SIZE", block.single("SIZE").orEmpty())
+        if (size.size > 3) throw UserShaderException("//!TEXTURE $name: too many dimensions")
         val storage = block.flag("STORAGE")
         val hex = body.filterNot { it.isWhitespace() }
         return ShaderTexture(
@@ -175,6 +181,15 @@ public object MpvUserShaderParser {
             ?: throw UserShaderException("//!PARAM: missing name")
         val typeTokens = block.single("TYPE").orEmpty().split(WHITESPACE).filter { it.isNotEmpty() }
         val modifiers = setOf("ENUM", "DEFINE", "DYNAMIC", "CONSTANT")
+        fun bound(key: String): Float? = block.single(key)?.let { raw ->
+            raw.toFloatOrNull()?.takeIf { it.isFinite() }
+                ?: throw UserShaderException("//!PARAM $name: invalid $key '$raw'")
+        }
+        val minimum = bound("MINIMUM")
+        val maximum = bound("MAXIMUM")
+        if (minimum != null && maximum != null && minimum > maximum) {
+            throw UserShaderException("//!PARAM $name: MINIMUM $minimum exceeds MAXIMUM $maximum")
+        }
         return ShaderParam(
             name = name,
             desc = block.single("DESC").orEmpty(),
@@ -183,8 +198,8 @@ public object MpvUserShaderParser {
             dynamic = "DYNAMIC" in typeTokens,
             constant = "CONSTANT" in typeTokens,
             enum = "ENUM" in typeTokens,
-            minimum = block.single("MINIMUM")?.toFloatOrNull(),
-            maximum = block.single("MAXIMUM")?.toFloatOrNull(),
+            minimum = minimum,
+            maximum = maximum,
             default = body.trim(),
         )
     }
