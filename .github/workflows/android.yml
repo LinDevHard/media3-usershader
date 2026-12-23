@@ -1,0 +1,68 @@
+name: Android library
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish the selected version tag to Maven Central permanently
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test, lint and build Android artifacts
+        run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleDebugAndroidTest publishReleasePublicationToStagingRepository
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.release && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: maven-central
+    concurrency: maven-central
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check release tag
+        run: |
+          version=$(./gradlew --no-daemon -q properties --property version | sed -n 's/^version: //p')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]]
+      - name: Sign release
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: ./gradlew --no-daemon centralBundle
+      - name: Submit signed bundle to Central
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: |
+          : "${CENTRAL_USERNAME:?Missing token username}" "${CENTRAL_PASSWORD:?Missing token password}"
+          token=$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)
+          echo "::add-mask::$token"
+          id=$(curl --fail-with-body --silent --show-error --header "Authorization: Bearer $token" \
+            --form bundle=@build/central.zip \
+            "https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC&name=media3-usershader-$GITHUB_REF_NAME")
+          echo "Submitted deployment $id. Check https://central.sonatype.com/publishing/deployments" >> "$GITHUB_STEP_SUMMARY"

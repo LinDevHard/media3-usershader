@@ -39,8 +39,7 @@ public class UserShaderImageProcessor(
     targetSize: Size? = null,
 ) : Closeable {
 
-    private val egl = OffscreenEgl.create()
-        ?: throw UserShaderException("no OpenGL ES 3 context is available on this device")
+    private val egl: OffscreenEgl
     private var stats: ShaderGraphRuntimeStats? = null
     private val program: UserShaderProgram
     private var configuredSize: Size? = null
@@ -51,6 +50,8 @@ public class UserShaderImageProcessor(
         require(targetSize == null || (targetSize.width > 0 && targetSize.height > 0)) {
             "targetSize must be positive, was $targetSize"
         }
+        egl = OffscreenEgl.create()
+            ?: throw UserShaderException("no OpenGL ES 3 context is available on this device")
         program = UserShaderProgram(document, targetSize, paramValues) { stats = it }
     }
 
@@ -63,26 +64,28 @@ public class UserShaderImageProcessor(
     public fun process(input: Bitmap): UserShaderImageResult {
         check(!closed) { "processor is closed" }
         bindContext()
+        var converted: Bitmap? = null
         try {
+            checkTextureSize(input.width, input.height)
             val source = if (input.config == Bitmap.Config.ARGB_8888) {
                 input
             } else {
-                input.copy(Bitmap.Config.ARGB_8888, false)
+                input.copy(Bitmap.Config.ARGB_8888, false)?.also { converted = it }
+                    ?: throw UserShaderException("bitmap conversion failed")
             }
-            checkTextureSize(source.width, source.height)
             if (configuredSize != Size(source.width, source.height)) {
                 outputSize = program.configure(source.width, source.height)
                 configuredSize = Size(source.width, source.height)
             }
             checkTextureSize(outputSize.width, outputSize.height)
             val output = render(source)
-            if (source !== input) source.recycle()
             return UserShaderImageResult(output, checkNotNull(stats))
         } catch (e: VideoFrameProcessingException) {
             throw UserShaderException("shader graph failed: ${e.message}", e)
         } catch (e: GlUtil.GlException) {
             throw UserShaderException("GL setup failed: ${e.message}", e)
         } finally {
+            converted?.recycle()
             egl.releaseCurrent()
         }
     }

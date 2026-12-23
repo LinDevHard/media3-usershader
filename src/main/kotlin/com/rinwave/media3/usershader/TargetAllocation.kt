@@ -1,0 +1,48 @@
+package com.rinwave.media3.usershader
+
+/** Validate the entire graph before allocating any of its GL objects. */
+internal fun GraphPlan.checkTextureSizes(limit: Int, textures: List<ShaderTexture>) {
+    fun checkSize(name: String, width: Int, height: Int) {
+        if (width !in 1..limit || height !in 1..limit) {
+            throw UserShaderException("$name: ${width}x$height exceeds GL_MAX_TEXTURE_SIZE ($limit)")
+        }
+    }
+    checkSize("output", outputWidth, outputHeight)
+    for (pass in passes) checkSize(pass.pass.desc, pass.outWidth, pass.outHeight)
+    for (texture in textures) checkSize(texture.name, texture.width, texture.height ?: 1)
+}
+
+/** Track each write separately, including overwrites of the same SAVE name. */
+internal fun GraphPlan.targetSlots(): IntArray {
+    val lastUse = IntArray(passes.size) { it }
+    val writers = mutableMapOf<String, Int>()
+    for ((index, step) in passes.withIndex()) {
+        // Mirror runGraph's identity scale before the first post-scale hook.
+        if (step.stage == ShaderStages.POST && ShaderStages.POST !in writers) {
+            writers[ShaderStages.MAIN]?.let { writers[ShaderStages.POST] = it }
+        }
+        for (bind in step.pass.binds) {
+            writers[ShaderGraphPlanner.canonicalStage(bind, step.stage)]?.let { lastUse[it] = index }
+        }
+        writers[ShaderGraphPlanner.canonicalStage(step.pass.save, step.stage)] = index
+    }
+    (writers[presentSlot] ?: writers[ShaderStages.MAIN])?.let { lastUse[it] = passes.size }
+
+    // A read and write in the same draw must never alias. Partial writes
+    // also need dedicated targets across frames.
+    val slots = IntArray(passes.size)
+    val retired = List(passes.size + 1) { mutableListOf<Int>() }
+    val free = mutableMapOf<Pair<Int, Int>, ArrayDeque<Int>>()
+    for ((index, step) in passes.withIndex()) {
+        for (prior in retired[index]) {
+            val old = passes[prior]
+            free.getOrPut(old.outWidth to old.outHeight) { ArrayDeque() }.addLast(slots[prior])
+        }
+        val reusable = step.pass.compute == null && "discard" !in step.pass.body
+        slots[index] = if (reusable) {
+            if (lastUse[index] < passes.size) retired[lastUse[index] + 1].add(index)
+            free[step.outWidth to step.outHeight]?.removeLastOrNull() ?: index
+        } else index
+    }
+    return slots
+}

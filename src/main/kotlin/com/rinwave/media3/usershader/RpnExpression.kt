@@ -31,18 +31,21 @@ internal class RpnExpression private constructor(private val tokens: List<String
             val binary = BINARY_OPERATORS[token]
             when {
                 binary != null -> {
-                    val b = stack.removeLastOrNull() ?: error("RPN: not enough operands for '$token' in $tokens")
-                    val a = stack.removeLastOrNull() ?: error("RPN: not enough operands for '$token' in $tokens")
+                    val b = stack.removeLast()
+                    val a = stack.removeLast()
                     stack.addLast(binary(a, b))
                 }
                 token == NOT -> {
-                    val a = stack.removeLastOrNull() ?: error("RPN: not enough operands for '$token' in $tokens")
+                    val a = stack.removeLast()
                     stack.addLast(if (a == 0f) 1f else 0f)
                 }
                 else -> stack.addLast(token.toFloatOrNull() ?: resolve(token))
             }
+            if (!stack.last().isFinite()) {
+                throw UserShaderException("RPN: non-finite value at '$token' in $tokens")
+            }
         }
-        return stack.singleOrNull() ?: error("RPN: expression did not reduce to a single value: $tokens")
+        return stack.single()
     }
 
     /** True if the result is non-zero (the mpv convention for `//!WHEN`). */
@@ -73,7 +76,19 @@ internal class RpnExpression private constructor(private val tokens: List<String
         /** Splits a directive string on whitespace into RPN tokens. */
         fun parse(expression: String): RpnExpression {
             val tokens = expression.trim().split(WHITESPACE).filter { it.isNotEmpty() }
-            require(tokens.isNotEmpty()) { "RPN: empty expression" }
+            if (tokens.isEmpty()) throw UserShaderException("RPN: empty expression")
+            // Check arity even if a WHEN gate skips this pass at the probe size.
+            var depth = 0
+            for (token in tokens) {
+                val operands = when {
+                    token in BINARY_OPERATORS -> 2
+                    token == NOT -> 1
+                    else -> 0
+                }
+                if (depth < operands) throw UserShaderException("RPN: not enough operands for '$token' in $tokens")
+                depth += 1 - operands
+            }
+            if (depth != 1) throw UserShaderException("RPN: expected a single result in $tokens")
             return RpnExpression(tokens)
         }
 

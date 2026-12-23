@@ -44,15 +44,17 @@ public data class GpuCapabilities(
          */
         @Suppress("TooGenericExceptionCaught")
         public fun probe(): GpuCapabilities? {
-            val egl = OffscreenEgl.create() ?: return null
-            // Vendor drivers fail in creative ways; a broken probe must never crash the app.
+            // Include context creation and restoration in the best-effort probe.
             return try {
-                if (egl.makeCurrent()) readCapabilities() else null
+                val egl = OffscreenEgl.create() ?: return null
+                try {
+                    if (egl.makeCurrent()) readCapabilities() else null
+                } finally {
+                    egl.destroy()
+                }
             } catch (e: RuntimeException) {
                 Log.w(TAG, "GPU probe failed", e)
                 null
-            } finally {
-                egl.destroy()
             }
         }
 

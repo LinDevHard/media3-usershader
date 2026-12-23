@@ -2,6 +2,7 @@ package com.rinwave.media3.usershader
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.opengl.EGL14
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -132,5 +133,68 @@ class UserShaderImageProcessorTest {
         val processor = UserShaderImageProcessor(copyShader)
         processor.close()
         assertFailsWith<IllegalStateException> { processor.process(quadrants()) }
+    }
+
+    @Test
+    fun probeProcessAndCloseRestoreCallerBinding() {
+        val caller = checkNotNull(OffscreenEgl.create())
+        try {
+            check(caller.makeCurrent())
+            val display = EGL14.eglGetCurrentDisplay()
+            val context = EGL14.eglGetCurrentContext()
+            val read = EGL14.eglGetCurrentSurface(EGL14.EGL_READ)
+            val draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)
+            fun assertRestored() {
+                assertEquals(display, EGL14.eglGetCurrentDisplay())
+                assertEquals(context, EGL14.eglGetCurrentContext())
+                assertEquals(read, EGL14.eglGetCurrentSurface(EGL14.EGL_READ))
+                assertEquals(draw, EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW))
+            }
+            GpuCapabilities.probe()
+            assertRestored()
+            UserShaderImageProcessor(copyShader).use {
+                it.process(quadrants())
+                assertRestored()
+            }
+            assertRestored()
+        } finally {
+            caller.destroy()
+        }
+    }
+
+    @Test
+    fun oversizedIntermediateFallsBackBeforeAllocation() {
+        val shader = MpvUserShaderParser.parse(
+            """
+            //!HOOK MAIN
+            //!BIND HOOKED
+            //!SAVE temp
+            //!WIDTH 100000000
+            vec4 hook() { return HOOKED_tex(HOOKED_pos); }
+            """.trimIndent(),
+        )
+        UserShaderImageProcessor(shader).use {
+            val result = it.process(quadrants())
+            assertTrue(result.stats.degradedReason.orEmpty().contains("GL_MAX_TEXTURE_SIZE"))
+            assertEquals(64, result.bitmap.width)
+        }
+    }
+
+    @Test
+    fun repeatedFramesKeepSavedTextureAliveAcrossReusedTargets() {
+        val copy = "//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook(){return HOOKED_tex(HOOKED_pos); }\n"
+        val shader = MpvUserShaderParser.parse(
+            "//!HOOK MAIN\n//!BIND MAIN\n//!SAVE original\nvec4 hook(){return MAIN_tex(MAIN_pos); }\n" +
+                "//!HOOK MAIN\nvec4 hook(){return vec4(0.0); }\n" + copy.repeat(4) +
+                "//!HOOK MAIN\n//!BIND original\nvec4 hook(){return original_tex(original_pos); }",
+        )
+        UserShaderImageProcessor(shader).use { processor ->
+            repeat(2) {
+                val result = processor.process(quadrants())
+                assertNull(result.stats.degradedReason)
+                assertEquals(7, result.stats.passes.size)
+                assertQuadrants(result.bitmap)
+            }
+        }
     }
 }

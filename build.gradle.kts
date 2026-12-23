@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "io.github.lindevhard"
-version = "0.1.0"
+version = "0.1.1"
 
 android {
     compileSdk = 37

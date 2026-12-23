@@ -114,6 +114,11 @@ internal class UserShaderProgram(
                 caps,
                 paramValues,
             )
+            val limit = IntArray(1)
+            GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, limit, 0)
+            val bound = boundNames()
+            plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound })
+            val slots = plan.targetSlots()
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
             passPrograms = plan.passes.map { planned ->
                 val compute = planned.pass.compute
@@ -136,7 +141,10 @@ internal class UserShaderProgram(
                     )
                 }
             }
-            targets = plan.passes.map { createFp16Target(it.outWidth, it.outHeight) }
+            val allocated = mutableMapOf<Int, Target>()
+            targets = plan.passes.mapIndexed { index, pass ->
+                allocated.getOrPut(slots[index]) { createFp16Target(pass.outWidth, pass.outHeight) }
+            }
             lutTextures = uploadLutTextures()
             storageImages = createStorageImages()
             bufferObjects = createBuffers()

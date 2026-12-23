@@ -7,9 +7,10 @@ offscreen GL context. Requires Android API 26 or later.
 
 ## Add to an Android module
 
-Until the first Maven Central release, clone this repository and run
-`./gradlew publishToMavenLocal`. Add `mavenLocal { content { includeGroup("io.github.lindevhard") } }`
-alongside `google()` and `mavenCentral()` in the consumer's dependency repositories.
+Use `google()` and `mavenCentral()` in your dependency repositories.
+For an unpublished build of 0.1.1, run `./gradlew publishToMavenLocal`,
+add `mavenLocal { content { includeModule("io.github.lindevhard", "media3-usershader") } }`
+and change the library version below to `0.1.1`.
 
 ```kotlin
 dependencies {
@@ -135,6 +136,21 @@ The second command needs a connected Android device or emulator and covers
 the actual GL path.
 
 ## Publishing
+
+The [Android library workflow](.github/workflows/android.yml) checks pull requests,
+main and version tags. It runs JVM tests and release lint, builds the instrumentation
+APK and stages the Maven publication. Run the GL tests on a device before release.
+
+For automated publishing, configure the `maven-central` GitHub environment with
+`SIGNING_KEY` (ASCII-armored private key), `SIGNING_PASSWORD`, `CENTRAL_USERNAME`
+and `CENTRAL_PASSWORD` (the two fields of a Central Portal user token).
+Restrict the environment to trusted release tags. Trigger the workflow manually
+on the matching tag, e.g. `gh workflow run android.yml --ref v0.1.1 -f release=true`.
+This requests **automatic, permanent publication** after validation.
+A successful upload records a deployment ID in the job summary. Check the
+Central Portal for the final publication status before retrying.
+
+### Local alternative
 
 Verify the namespace `io.github.lindevhard` in the [Central Portal](https://central.sonatype.com/publishing/namespaces).
 Publish the OpenPGP public key to a supported keyserver. Load the ASCII-armored

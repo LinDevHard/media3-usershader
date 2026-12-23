@@ -68,12 +68,12 @@ class RpnExpressionTest {
 
     @Test
     fun `an empty expression does not parse`() {
-        assertFailsWith<IllegalArgumentException> { RpnExpression.parse("   ") }
+        assertFailsWith<UserShaderException> { RpnExpression.parse("   ") }
     }
 
     @Test
     fun `too few operands is an error`() {
-        assertFailsWith<IllegalStateException> { RpnExpression.parse("2 *").eval { it.toFloat() } }
-        assertFailsWith<IllegalStateException> { RpnExpression.parse("!").eval { it.toFloat() } }
+        assertFailsWith<UserShaderException> { RpnExpression.parse("2 *").eval { it.toFloat() } }
+        assertFailsWith<UserShaderException> { RpnExpression.parse("!").eval { it.toFloat() } }
     }
 }

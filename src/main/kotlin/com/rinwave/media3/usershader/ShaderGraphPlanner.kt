@@ -320,8 +320,15 @@ internal object ShaderGraphPlanner {
             validateBinds(pass, slot)
 
             val hookSize = sizes.getValue(slot)
-            val outW = pass.width?.eval(resolve)?.roundToInt() ?: hookSize.first
-            val outH = pass.height?.eval(resolve)?.roundToInt() ?: hookSize.second
+            fun dimension(expression: RpnExpression?, fallback: Int): Int {
+                val value = expression?.eval(resolve) ?: return fallback
+                if (value >= Int.MAX_VALUE.toFloat()) {
+                    throw UserShaderException("dimension out of range for '${pass.desc}': $value")
+                }
+                return value.roundToInt()
+            }
+            val outW = dimension(pass.width, hookSize.first)
+            val outH = dimension(pass.height, hookSize.second)
             if (outW <= 0 || outH <= 0) {
                 throw UserShaderException("non-positive size ${outW}x$outH for '${pass.desc}'")
             }

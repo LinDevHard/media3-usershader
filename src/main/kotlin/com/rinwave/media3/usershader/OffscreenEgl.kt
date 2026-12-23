@@ -20,18 +20,41 @@ internal class OffscreenEgl private constructor(
     private val surface: EGLSurface,
 ) {
 
-    /** Makes the context current on the calling thread; false if the driver refuses. */
-    fun makeCurrent(): Boolean = EGL14.eglMakeCurrent(display, surface, surface, context)
+    private class Binding(
+        val display: EGLDisplay = EGL14.eglGetCurrentDisplay(),
+        val draw: EGLSurface = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW),
+        val read: EGLSurface = EGL14.eglGetCurrentSurface(EGL14.EGL_READ),
+        val context: EGLContext = EGL14.eglGetCurrentContext(),
+    )
 
-    /** Detaches the context from the calling thread so another thread may use it. */
+    private var previous: Binding? = null
+
+    fun makeCurrent(): Boolean {
+        check(previous == null) { "offscreen context already bound" }
+        val saved = Binding()
+        if (!EGL14.eglMakeCurrent(display, surface, surface, context)) return false
+        previous = saved
+        return true
+    }
+
     fun releaseCurrent() {
-        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        val saved = previous ?: return
+        previous = null
+        val restoreDisplay = if (saved.display == EGL14.EGL_NO_DISPLAY) display else saved.display
+        if (!EGL14.eglMakeCurrent(restoreDisplay, saved.draw, saved.read, saved.context)) {
+            val error = EGL14.eglGetError()
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            throw UserShaderException("could not restore the caller's EGL binding: $error")
+        }
     }
 
     fun destroy() {
-        releaseCurrent()
-        EGL14.eglDestroySurface(display, surface)
-        EGL14.eglDestroyContext(display, context)
+        try {
+            releaseCurrent()
+        } finally {
+            EGL14.eglDestroySurface(display, surface)
+            EGL14.eglDestroyContext(display, context)
+        }
     }
 
     companion object {

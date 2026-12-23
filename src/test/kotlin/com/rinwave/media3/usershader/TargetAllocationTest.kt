@@ -1,0 +1,67 @@
+package com.rinwave.media3.usershader
+
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+
+class TargetAllocationTest {
+    private val copy = MpvUserShaderParser.parse(
+        "//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() { return HOOKED_tex(HOOKED_pos); }",
+    ).passes.single()
+
+    private fun step(
+        save: String = "HOOKED",
+        binds: List<String> = listOf("HOOKED"),
+        stage: String = "MAIN",
+        width: Int = 64,
+        pass: UserShaderPass = copy,
+    ) = PlannedPass(pass.copy(save = save, binds = binds), stage, stage, width, 32)
+
+    private fun plan(vararg steps: PlannedPass) = GraphPlan(steps.toList(), 64, 32, emptyList())
+
+    @Test
+    fun linearChainPingPongsEvenWhenMainIsOverwritten() {
+        val slots = plan(step(), step(), step(), step(), step()).targetSlots()
+        assertContentEquals(intArrayOf(0, 1, 0, 1, 0), slots)
+    }
+
+    @Test
+    fun namedInputLivesThroughItsLastReader() {
+        val slots = plan(step("branch"), step(), step(), step(binds = listOf("branch", "MAIN"))).targetSlots()
+        assertEquals(3, slots.toSet().size)
+        assertNotEquals(slots[0], slots[2])
+        assertNotEquals(slots[0], slots[3])
+        assertNotEquals(slots[2], slots[3])
+    }
+
+    @Test
+    fun presentationKeepsThePostScaleAliasAlive() {
+        val chain = plan(step(), step("tmp", stage = ShaderStages.POST), step("tmp2", stage = ShaderStages.POST))
+        val slots = chain.copy(presentSlot = ShaderStages.POST).targetSlots()
+        assertNotEquals(slots[0], slots[1])
+        assertNotEquals(slots[0], slots[2])
+    }
+
+    @Test
+    fun dimensionsAndPartialWritesRequireSeparateTargets() {
+        val slots = plan(
+            step(), step(), step(width = 128), step(pass = copy.copy(body = "discard;")),
+            step(pass = copy.copy(compute = ComputeLayout(8, 8, 8, 8))), step(), step(),
+        ).targetSlots()
+        assertEquals(5, slots.toSet().size)
+        for (i in 2..4) assertEquals(1, slots.count { it == slots[i] })
+    }
+
+    @Test
+    fun validatesIntermediateAndStorageSizesBeforeAllocation() {
+        val texture = ShaderTexture("image", 64, 129, null, "rgba16f", false, "CLAMP", true, null)
+        plan(step(width = 128)).checkTextureSizes(128, emptyList())
+        assertFailsWith<UserShaderException> { plan(step(width = 129)).checkTextureSizes(128, emptyList()) }
+        assertFailsWith<UserShaderException> { plan(step()).checkTextureSizes(128, listOf(texture)) }
+        assertFailsWith<UserShaderException> {
+            ShaderTextureFormats.validate(texture.copy(width = 65536, height = 65536, storage = false, data = byteArrayOf()))
+        }
+    }
+}
