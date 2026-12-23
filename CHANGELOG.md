@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- License the original Media3 UserShader code under Apache-2.0. Include the license and attribution in the distribution and update Maven metadata.
+- Versions 0.1.0 and 0.1.1 retain their original GPL v3 terms. No runtime or public API changes.
+
 ## 0.1.1
 
 - Reject malformed RPN, non-finite arithmetic and out-of-range dimensions through the shader validation API.

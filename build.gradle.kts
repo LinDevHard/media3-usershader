@@ -9,7 +9,29 @@ plugins {
 }
 
 group = "io.github.lindevhard"
-version = "0.1.1"
+version = "0.1.2"
+
+abstract class PrepareLicenseFiles : DefaultTask() {
+    @get:InputFiles abstract val notices: ConfigurableFileCollection
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction fun copyNotices() {
+        val dir = output.dir("META-INF/media3-usershader").get().asFile
+        dir.mkdirs()
+        notices.forEach { it.copyTo(dir.resolve(it.name), overwrite = true) }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val prepare = tasks.register<PrepareLicenseFiles>("${variant.name}LicenseFiles") {
+        notices.from("LICENSE", "NOTICE")
+    }
+    variant.sources.resources?.addGeneratedSourceDirectory(prepare, PrepareLicenseFiles::output)
+}
+
+tasks.withType<Jar>().configureEach {
+    from(files("LICENSE", "NOTICE")) { into("META-INF/media3-usershader") }
+}
 
 android {
     compileSdk = 37
@@ -59,8 +81,8 @@ val release = publishing.publications.register<MavenPublication>("release") {
         url.set("https://github.com/LinDevHard/media3-usershader")
         licenses {
             license {
-                name.set("GNU General Public License v3.0")
-                url.set("https://www.gnu.org/licenses/gpl-3.0.html")
+                name.set("Apache License, Version 2.0")
+                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
             }
         }
         developers {

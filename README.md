@@ -8,12 +8,12 @@ offscreen GL context. Requires Android API 26 or later.
 ## Add to an Android module
 
 Use `google()` and `mavenCentral()` in your dependency repositories.
-For a local build, run `./gradlew publishToMavenLocal` and use the version
+The published 0.1.1 example below uses GPL v3. For the Apache-2.0 build (0.1.2), run `./gradlew publishToMavenLocal` and use the version
 declared in `build.gradle.kts` with a module-scoped Maven Local repository.
 
 ```kotlin
 dependencies {
-    implementation("io.github.lindevhard:media3-usershader:0.1.0")
+    implementation("io.github.lindevhard:media3-usershader:0.1.1")
     implementation("androidx.media3:media3-exoplayer:1.11.1") // if the consumer creates an ExoPlayer
 }
 ```
@@ -140,9 +140,9 @@ We follow [Semantic Versioning 2.0.0](https://semver.org/) for the public Kotlin
 API and documented shader behavior. The library and Sakuro version independently.
 The Maven version is `MAJOR.MINOR.PATCH`. Annotated Git tags add a leading `v`.
 
-| Change | Next version from 0.1.1 |
+| Change | Next version from 0.1.2 |
 | --- | --- |
-| Compatible fix or internal optimization | 0.1.2 |
+| Compatible fix or internal optimization | 0.1.3 |
 | Compatible API addition or deprecation | 0.2.0 |
 | Breaking change during initial development | 0.2.0 with migration notes |
 
@@ -152,7 +152,7 @@ minor component. Never move a published tag or replace an artifact.
 
 Collect pending changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 For a release, set the Gradle version, rename that section to the exact version
-and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.1.1` with the intended tag.
+and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.1.2` with the intended tag.
 The Central workflow accepts stable numeric versions only. Verify the tagged
 commit and publish the GitHub release after Central accepts the upload.
 
@@ -166,7 +166,7 @@ For automated publishing, configure the `maven-central` GitHub environment with
 `SIGNING_KEY` (ASCII-armored private key), `SIGNING_PASSWORD`, `CENTRAL_USERNAME`
 and `CENTRAL_PASSWORD` (the two fields of a Central Portal user token).
 Restrict the environment to trusted release tags. Trigger the workflow manually
-on the matching tag, e.g. `gh workflow run android.yml --ref v0.1.1 -f release=true`.
+on the matching tag, e.g. `gh workflow run android.yml --ref v0.1.2 -f release=true`.
 This requests **automatic, permanent publication** after validation.
 A successful upload records a deployment ID in the job summary. Check the
 Central Portal for the final publication status before retrying.
@@ -182,5 +182,14 @@ publish after validation. Never commit credentials.
 
 ## License
 
-GPL v3. Extracted from [Sakuro](https://github.com/LinDevHard/sakuro).
-Test shaders retain their original notices and licenses. They are excluded from the AAR.
+Starting with 0.1.2, the original code in this repository is licensed under
+the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+
+The [0.1.0](https://github.com/LinDevHard/media3-usershader/blob/v0.1.0/LICENSE)
+and [0.1.1](https://github.com/LinDevHard/media3-usershader/blob/v0.1.1/LICENSE)
+releases remain under GPL v3. [Sakuro](https://github.com/LinDevHard/sakuro)
+retains its own license.
+
+Third-party materials retain their respective licenses and notices. See
+[licenses](licenses/) and the headers in [test resources](src/test/resources/).
+The library AAR excludes the test shaders and reference images.
