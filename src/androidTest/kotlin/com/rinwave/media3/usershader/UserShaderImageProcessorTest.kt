@@ -259,4 +259,31 @@ class UserShaderImageProcessorTest {
             assertEquals(Color.RED, output.bitmap.getPixel(0, 0))
         }
     }
+
+    @Test fun computePositionsUseOutputCentersAndOffsetsKeepInputSize() {
+        val doc = UserShaderParser.parse("""
+            //!HOOK MAIN
+            //!BIND HOOKED
+            //!WIDTH HOOKED.w 2 *
+            //!HEIGHT HOOKED.h 3 *
+            //!COMPUTE 1 1
+            #extension all : warn
+            void hook() {
+                imageStore(out_image, ivec2(gl_GlobalInvocationID.xy), vec4(HOOKED_pos, HOOKED_pt.x, 1.0));
+            }
+        """.trimIndent())
+        UserShaderImageProcessor(doc, targetSize = Size(20, 20)).use { processor ->
+            val result = processor.process(Bitmap.createBitmap(4, 2, Bitmap.Config.ARGB_8888))
+            assertNull(result.stats.degradedReason)
+            val bitmap = result.bitmap
+            assertEquals(8, bitmap.width)
+            assertEquals(6, bitmap.height)
+            for (y in 0 until 6) for (x in 0 until 8) {
+                val pixel = bitmap.getPixel(x, y)
+                assertTrue(abs(Color.red(pixel) - (x + .5f) * 255 / 8) <= 1)
+                assertTrue(abs(Color.green(pixel) - (y + .5f) * 255 / 6) <= 1)
+                assertEquals(64, Color.blue(pixel))
+            }
+        }
+    }
 }

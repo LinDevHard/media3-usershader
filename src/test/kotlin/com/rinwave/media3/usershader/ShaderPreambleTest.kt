@@ -168,7 +168,7 @@ class ShaderPreambleTest {
         assertTrue(source.startsWith("#version 310 es"))
         assertTrue(source.contains("layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;"))
         assertTrue(source.contains("writeonly highp image2D out_image;"))
-        assertTrue(source.contains("#define HOOKED_pos (HOOKED_map(ivec2(gl_GlobalInvocationID.xy)))"))
+        assertTrue(source.contains("#define HOOKED_pos ((vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(imageSize(out_image)))"))
         assertTrue(!source.contains("frag_out"))
         assertTrue(!source.contains("v_texcoord"))
         assertTrue(source.contains("void main() {\n  hook();\n}"))
@@ -181,5 +181,35 @@ class ShaderPreambleTest {
             isFinal = true,
         )
         assertTrue(fragment.contains("frag_out = vec4(hook().rgb, 1.0);"))
+    }
+
+    @Test fun extensionsPrecedeDeclarationsInBothStages() {
+        val header = "// note\n#extension GL_EXT_a : enable\n/* comment */\n# extension GL_EXT_b : require"
+        val shader = pass("$header\nvoid hook() {}")
+        val compute = shader.copy(compute = ComputeLayout(1, 1, 1, 1))
+        for (source in listOf(ShaderPreamble.computeShader(compute), ShaderPreamble.fragmentShader(shader))) {
+            assertTrue(source.substringAfter('\n').startsWith(header))
+            assertEquals(source.indexOf("GL_EXT_a"), source.lastIndexOf("GL_EXT_a"))
+            assertTrue(source.indexOf("GL_EXT_b") < source.indexOf("precision highp float"))
+        }
+    }
+
+    @Test fun tiledComputeUsesSignedIndicesAndPreservesGlobalConstants() {
+        val shader = pass("""
+            const ivec2 wg_size = ivec2(gl_WorkGroupSize);
+            shared F inp[1][4][4];
+            void hook() {
+                const uvec2 local_xy = gl_LocalInvocationID.xy;
+                for (uint x = local_xy.x; x < wg_size.x; x += wg_size.x) {
+                    const F inp_0_0_0 = inp[0][local_xy.y][x];
+                }
+            }
+        """.trimIndent(), binds = listOf("in")).copy(compute = ComputeLayout(1, 1, 1, 1))
+        val source = ShaderPreamble.computeShader(shader)
+        assertTrue("const ivec2 wg_size" in source)
+        assertTrue("ivec2 local_xy = ivec2(gl_LocalInvocationID.xy)" in source)
+        assertTrue("for (int x" in source && "const F inp_" !in source)
+        assertTrue("#define in_raw us_sampler_in" in source)
+        assertTrue("uniform sampler2D us_sampler_in;" in source)
     }
 }

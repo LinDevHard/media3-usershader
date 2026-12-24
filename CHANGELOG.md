@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+- Emit leading GLSL extension directives before declarations. Normalize compute `*_pos` by the current pass output dimensions while keeping `*_pt` in input texels.
+- Adapt ArtCNN tiled compute indexing to GLSL ES and escape reserved sampler names used by CuNNy.
 - Add asynchronous GPU timings, a configurable graph memory budget and on-device 720p, 1080p and 4K benchmarks.
 - Update dynamic shader parameters without rebuilding video or bitmap programs. Try the Intensity slider in Shader Lab.
 - Rename `MpvUserShaderParser` to `UserShaderParser`. Keep the deprecated entry point for source and binary compatibility.

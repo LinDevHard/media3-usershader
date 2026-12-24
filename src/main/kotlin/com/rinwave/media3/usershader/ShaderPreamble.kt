@@ -50,7 +50,7 @@ void main() {
      * mpv: custom `//!TEXTURE` LUTs are sampled directly by name
      * (ravu: `texture(ravu_lut3, …)`), and `<bind>_raw` aliases it.
      */
-    fun samplerUniform(bind: String): String = bind
+    fun samplerUniform(bind: String): String = if (bind == "in" || bind == "out") "us_sampler_$bind" else bind
 
     /** Uniform name of the size (in texels) for input [bind]. */
     fun sizeUniform(bind: String): String = "${bind}_size"
@@ -84,6 +84,7 @@ void main() {
         paramValues: Map<String, Float> = emptyMap(),
     ): String = buildString {
         appendLine(glslVersion(caps))
+        val body = appendExtensionHeader(pass.body)
         appendLine("precision highp float;")
         appendLine("precision highp sampler2D;")
         appendLine("in vec2 v_texcoord;")
@@ -96,7 +97,7 @@ void main() {
         }
         appendStageAlias(binds, UserShaderParser.HOOKED, hook, gather = caps.gather)
         appendLine()
-        appendLine(pass.body)
+        appendLine(body)
         appendLine()
         appendLine("void main() {")
         if (isFinal) {
@@ -120,6 +121,7 @@ void main() {
     ): String = buildString {
         val layout = requireNotNull(pass.compute) { "not a compute pass: '${pass.desc}'" }
         appendLine("#version 310 es")
+        val body = appendExtensionHeader(pass.body)
         appendLine("precision highp float;")
         appendLine("precision highp sampler2D;")
         appendLine("precision highp image2D;")
@@ -136,17 +138,47 @@ void main() {
                 bind,
                 document,
                 pass.body,
-                posExpression = "${bind}_map(ivec2(gl_GlobalInvocationID.xy))",
+                posExpression = "(vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(imageSize(out_image))",
                 gather = true,
             )
         }
         appendStageAlias(binds, UserShaderParser.HOOKED, hook, gather = true)
         appendLine()
-        appendLine(pass.body)
+        appendLine(esComputeBody(body))
         appendLine()
         appendLine("void main() {")
         appendLine("  hook();")
         appendLine("}")
+    }
+
+    // ArtCNN tiled kernels use desktop GLSL runtime const initializers and
+    // unsigned invocation IDs with signed array offsets and loop bounds.
+    private val tileValue = Regex("""\bconst (?=ivec2 (?:input|output)_base\b|(?:F|V4) inp_\d+_\d+_\d+\b)""")
+
+    private fun esComputeBody(body: String): String {
+        val local = "const uvec2 local_xy = gl_LocalInvocationID.xy;"
+        if (local !in body || "shared " !in body || "wg_size" !in body) return body
+        return body.replace(local, "ivec2 local_xy = ivec2(gl_LocalInvocationID.xy);")
+            .replace("uint y = local_xy.y", "int y = local_xy.y")
+            .replace("uint x = local_xy.x", "int x = local_xy.x")
+            .replace(tileValue, "")
+    }
+
+    // Preserve comments and directive order. Never pull directives out of conditional blocks.
+    private val headerToken = Regex("""\s+|//[^\n]*|/\*[\s\S]*?\*/|#[ \t]*extension\b[^\n]*""")
+
+    private fun StringBuilder.appendExtensionHeader(source: String): String {
+        if ("extension" !in source) return source
+        var offset = 0
+        var end = 0
+        while (offset < source.length) {
+            val token = headerToken.matchAt(source, offset) ?: break
+            offset = token.range.last + 1
+            if (source[token.range.first] == '#') end = offset
+        }
+        if (end == 0) return source
+        appendLine(source.substring(0, end))
+        return source.substring(end)
     }
 
     /** Spec globals available to every pass (unused ones are dropped by the compiler). */
