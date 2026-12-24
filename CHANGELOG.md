@@ -10,6 +10,12 @@
 - Add `UserShaderGlEffect.withComparison` for a live split between the original and processed frame.
 - Add an Android demo with a bundled clip, local video picker and draggable comparison divider.
 
+## 0.1.3
+
+- Emit leading GLSL extension directives before declarations. Normalize compute `*_pos` by the current pass output dimensions while keeping `*_pt` in input texels.
+- Adapt ArtCNN tiled compute indexing to GLSL ES and escape reserved sampler names used by CuNNy.
+- Keep the 0.1.x public API and Media3 1.11.2.
+
 ## 0.1.2
 
 - License the original Media3 UserShader code under Apache-2.0. Include the license and attribution in the distribution and update Maven metadata.

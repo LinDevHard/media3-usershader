@@ -16,12 +16,14 @@ RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
 ## Installation
 
 Apache-2.0 applies from 0.1.2 onward. If Central is still syncing, build
-the matching tag locally with `git checkout v0.1.2` and `./gradlew publishToMavenLocal`.
+the matching tag locally with `git checkout v0.2.0` and `./gradlew publishToMavenLocal`.
 
 | Version | Source | License | Media3 baseline |
 | --- | --- | --- | --- |
-| [0.1.1](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.1) | Maven Central | [GPL v3](https://github.com/LinDevHard/media3-usershader/blob/v0.1.1/LICENSE) | 1.11.1 |
+| [0.2.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.2.0) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
+| [0.1.3](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.3) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 | [0.1.2](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.2) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
+| [0.1.1](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.1) | Maven Central | [GPL v3](https://github.com/LinDevHard/media3-usershader/blob/v0.1.1/LICENSE) | 1.11.1 |
 
 ### Maven Central
 
@@ -29,7 +31,7 @@ Enable `google()` and `mavenCentral()` in your settings. In the app module:
 
 ```kotlin
 dependencies {
-    implementation("io.github.lindevhard:media3-usershader:0.1.2")
+    implementation("io.github.lindevhard:media3-usershader:0.2.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2") // video only
 }
 ```
@@ -41,11 +43,11 @@ aligned throughout your app. Bitmap processing does not require ExoPlayer.
 
 <img src="docs/demo.png" width="280" alt="Shader Lab showing the original sunset on the left and Moonlight on the right">
 
-**0.2.0 in development** · Build [Shader Lab](demo) from `main` with JDK 21,
+**0.2.0** · Build [Shader Lab](demo) from `v0.2.0` with JDK 21,
 Android SDK 37 and a connected device or emulator.
 
 ```bash
-git clone https://github.com/LinDevHard/media3-usershader.git
+git clone --branch v0.2.0 https://github.com/LinDevHard/media3-usershader.git
 cd media3-usershader
 ./gradlew :demo:installDebug
 adb shell am start -n com.rinwave.usershader.demo/.MainActivity
@@ -56,7 +58,7 @@ a local file. Switch between Moonlight, Mono and Amber and adjust **Intensity** 
 same decoded frame. The [sample generator](tools/sample.py), clip and presets
 stay outside the published AAR.
 
-The comparison API requires the 0.2.0 source build. Given a
+The comparison API requires 0.2.0. Given a
 `UserShaderGlEffect` named `effect`, set it before preparing the player.
 
 ```kotlin
@@ -84,7 +86,7 @@ mavenLocal {
 
 ## Migrating to 0.2.0
 
-The examples below use `UserShaderParser` from the 0.2.0 source build.
+The examples below use `UserShaderParser` from 0.2.0.
 **On 0.1.x**, use `MpvUserShaderParser` in both imports and calls.
 When upgrading, rename the import and replace `MpvUserShaderParser.parse(source)`
 with `UserShaderParser.parse(source)`. The deprecated entry point remains
@@ -373,11 +375,11 @@ We follow [Semantic Versioning 2.0.0](https://semver.org/) for the public Kotlin
 API and documented shader behavior. The library and Sakuro version independently.
 The Maven version is `MAJOR.MINOR.PATCH`. Annotated Git tags add a leading `v`.
 
-| Change | Next version from 0.1.2 |
+| Change | Next version from 0.2.0 |
 | --- | --- |
-| Compatible fix or internal optimization | 0.1.3 |
-| Compatible API addition or deprecation | 0.2.0 |
-| Breaking change during initial development | 0.2.0 with migration notes |
+| Compatible fix or internal optimization | 0.2.1 |
+| Compatible API addition or deprecation | 0.3.0 |
+| Breaking change during initial development | 0.3.0 with migration notes |
 
 Version 1.0.0 marks a stable public API. From then on, breaking changes require
 a major increment. Reset lower components to zero when increasing a major or
