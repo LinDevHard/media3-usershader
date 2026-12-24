@@ -15,13 +15,13 @@ RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
 
 ## Installation
 
-Choose the artifact by **version and license**. The repository license changed
-after the last published release.
+Apache-2.0 applies from 0.1.2 onward.
 
 | Version | Source | License | Media3 baseline |
 | --- | --- | --- | --- |
+| [0.1.3](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.3) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
+| 0.1.2 | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 | [0.1.1](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.1) | Maven Central | [GPL v3](https://github.com/LinDevHard/media3-usershader/blob/v0.1.1/LICENSE) | 1.11.1 |
-| 0.1.2 (unreleased) | Build from `main` | [Apache-2.0](LICENSE) | 1.11.2 |
 
 ### Maven Central
 
@@ -29,36 +29,15 @@ Enable `google()` and `mavenCentral()` in your settings. In the app module:
 
 ```kotlin
 dependencies {
-    implementation("io.github.lindevhard:media3-usershader:0.1.1")
-    implementation("androidx.media3:media3-exoplayer:1.11.1") // video only
+    implementation("io.github.lindevhard:media3-usershader:0.1.3")
+    implementation("androidx.media3:media3-exoplayer:1.11.2") // video only
 }
 ```
 
 The library exports `media3-common` and `media3-effect`. Keep Media3 versions
 aligned throughout your app. Bitmap processing does not require ExoPlayer.
 
-### Apache-2.0 build from source
-
-With JDK 21 and Android SDK 37 installed, run:
-
-```bash
-git clone https://github.com/LinDevHard/media3-usershader.git
-cd media3-usershader
-./gradlew publishToMavenLocal
-```
-
-In the consuming project's `settings.gradle.kts`, add the filtered local
-repository to the existing `dependencyResolutionManagement.repositories` block:
-
-```kotlin
-mavenLocal {
-    content { includeModule("io.github.lindevhard", "media3-usershader") }
-}
-```
-
-Use `implementation("io.github.lindevhard:media3-usershader:0.1.2")` and
-Media3 `1.11.2`. Each build machine needs the local artifact until this
-version is published.
+For a local build, check out `v0.1.3` and run `./gradlew publishToMavenLocal`.
 
 ## Video
 
@@ -233,9 +212,9 @@ We follow [Semantic Versioning 2.0.0](https://semver.org/) for the public Kotlin
 API and documented shader behavior. The library and Sakuro version independently.
 The Maven version is `MAJOR.MINOR.PATCH`. Annotated Git tags add a leading `v`.
 
-| Change | Next version from 0.1.2 |
+| Change | Next version from 0.1.3 |
 | --- | --- |
-| Compatible fix or internal optimization | 0.1.3 |
+| Compatible fix or internal optimization | 0.1.4 |
 | Compatible API addition or deprecation | 0.2.0 |
 | Breaking change during initial development | 0.2.0 with migration notes |
 
@@ -245,7 +224,7 @@ minor component. Never move a published tag or replace an artifact.
 
 Collect pending changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 For a release, set the Gradle version, rename that section to the exact version
-and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.1.2` with the intended tag.
+and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.1.3` with the intended tag.
 The Central workflow accepts stable numeric versions only. Verify the tagged
 commit and publish the GitHub release after Central accepts the upload.
 
@@ -259,7 +238,7 @@ For automated publishing, configure the `maven-central` GitHub environment with
 `SIGNING_KEY` (ASCII-armored private key), `SIGNING_PASSWORD`, `CENTRAL_USERNAME`
 and `CENTRAL_PASSWORD` (the two fields of a Central Portal user token).
 Restrict the environment to trusted release tags. Trigger the workflow manually
-on the matching tag, e.g. `gh workflow run android.yml --ref v0.1.2 -f release=true`.
+on the matching tag, e.g. `gh workflow run android.yml --ref v0.1.3 -f release=true`.
 This requests **automatic, permanent publication** after validation.
 A successful upload records a deployment ID in the job summary. Check the
 Central Portal for the final publication status before retrying.
