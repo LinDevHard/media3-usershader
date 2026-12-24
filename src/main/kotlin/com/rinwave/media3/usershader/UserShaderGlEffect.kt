@@ -36,6 +36,8 @@ public class UserShaderGlEffect(
     /** Shared by all programs and comparison views created from this effect. */
     public val parameters: DynamicShaderParameters = DynamicShaderParameters(document)
 
+    public val diagnostics: ShaderDiagnostics = ShaderDiagnostics()
+
     init {
         require(targetSize == null || (targetSize.width > 0 && targetSize.height > 0)) {
             "targetSize must be positive, was $targetSize"
@@ -43,7 +45,7 @@ public class UserShaderGlEffect(
     }
 
     public override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        UserShaderProgram(document, targetSize = targetSize, paramValues = paramValues, parameters = parameters, onConfigured = onConfigured)
+        UserShaderProgram(document, targetSize = targetSize, paramValues = paramValues, parameters = parameters, diagnostics = diagnostics, onConfigured = onConfigured)
 
     /**
      * Shows the original on the left and the processed frame on the right.
@@ -53,7 +55,7 @@ public class UserShaderGlEffect(
      */
     public fun withComparison(position: () -> Float): GlEffect = object : GlEffect {
         override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-            UserShaderProgram(document, targetSize, paramValues, position, parameters, onConfigured)
+            UserShaderProgram(document, targetSize, paramValues, position, parameters, diagnostics, onConfigured)
 
         override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
     }

@@ -246,4 +246,17 @@ class UserShaderImageProcessorTest {
             assertQuadrants(result.bitmap)
         }
     }
+
+    @Test fun overBudgetGraphPreservesInput() {
+        val input = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        input.eraseColor(Color.RED)
+        UserShaderImageProcessor(doubleShader).use { processor ->
+            processor.diagnostics.maxGraphBytes = 1
+            val output = processor.process(input)
+            assertTrue(output.stats.degradedReason.orEmpty().contains("budget"))
+            assertTrue(checkNotNull(processor.diagnostics.plannedMemory).totalBytes > 1)
+            assertEquals(8, output.bitmap.width)
+            assertEquals(Color.RED, output.bitmap.getPixel(0, 0))
+        }
+    }
 }

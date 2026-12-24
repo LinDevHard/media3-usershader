@@ -221,6 +221,64 @@ For conditional upscaling, supply the actual display size using
 `OUTPUT` dimensions. The shader's `//!WIDTH` and `//!HEIGHT` determine the
 result size. Without a target, the planner assumes 4× input for these gates.
 
+## GPU profiling and memory budget (0.2.0)
+
+Set options before preparing the player or processing the first bitmap.
+Both `UserShaderGlEffect` and `UserShaderImageProcessor` expose `diagnostics`.
+
+```kotlin
+val effect = UserShaderGlEffect(document)
+val diagnostics = effect.diagnostics
+diagnostics.maxGraphBytes = 128L * 1024 * 1024
+diagnostics.profilingEnabled = true
+player.setVideoEffects(listOf(effect))
+
+// Read later, during playback
+val plannedBytes = diagnostics.plannedMemory?.totalBytes
+val lastGpuMs = diagnostics.gpuTimeNs?.div(1_000_000.0)
+```
+
+The budget defaults to unlimited. At configuration time the runtime counts
+unique FP16 targets after reuse, bound LUTs, storage images and buffers.
+The estimate excludes input and output frames, decoder surfaces, driver
+overhead and CPU memory. If the plan exceeds the cap, the runtime skips
+graph allocation, reports `degradedReason` and passes through the original
+frame. The rejected estimate stays available in `plannedMemory`.
+
+Profiling defaults to off. With `GL_EXT_disjoint_timer_query`, the runtime
+polls completed queries without blocking. The latest GPU time includes the
+presentation pass and may lag playback. It remains null on unsupported devices
+or until a valid sample arrives. A timing discontinuity discards pending samples.
+
+### Pixel 9 Pro XL benchmark
+
+Android 17, Mali-G715, debug build. A separable blur samples three texels per
+pass, first horizontally and then vertically, followed by presentation.
+Each size uses a solid RGBA8 input, 12 warm-up frames and 60 measured frames.
+Only the benchmark calls `glFinish()` after each frame. Wall time includes CPU
+submission and the wait for GPU completion. These short offscreen measurements
+exclude compilation, decoding, display and readback. Sustained playback and
+more complex shader chains can have different costs.
+
+| Resolution | GPU p50 / p95 (ms) | Wall p50 / p95 (ms) | Graph (MiB) | GPU samples |
+| --- | ---: | ---: | ---: | ---: |
+| 1280×720 | 0.446 / 0.624 | 1.049 / 3.586 | 14.06 | 53 |
+| 1920×1080 | 0.831 / 0.886 | 1.723 / 2.381 | 31.64 | 58 |
+| 3840×2160 | 4.255 / 5.267 | 5.860 / 7.327 | 126.56 | 41 |
+
+Wall percentiles cover all 60 frames. GPU percentiles use only fresh, valid
+results available at the post-frame poll. Late or invalid samples can bias
+the distribution. Repeat the test on your target devices.
+
+Run on a connected device and inspect the `ShaderBench` log lines.
+
+```bash
+./gradlew :connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.benchmark=true \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.rinwave.media3.usershader.ShaderBenchmark
+grep -h 'ShaderBench: ' build/outputs/androidTest-results/connected/debug/*/*Benchmark*.txt
+```
+
 ## Troubleshooting
 
 For imported files, call `UserShaderValidator.check(source, gpu)` before

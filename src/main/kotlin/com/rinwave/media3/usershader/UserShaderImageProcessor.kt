@@ -42,6 +42,8 @@ public class UserShaderImageProcessor(
     /** Live changes apply on the next call to [process]. */
     public val parameters: DynamicShaderParameters = DynamicShaderParameters(document)
 
+    public val diagnostics: ShaderDiagnostics = ShaderDiagnostics()
+
     private val egl: OffscreenEgl
     private var stats: ShaderGraphRuntimeStats? = null
     private val program: UserShaderProgram
@@ -55,7 +57,7 @@ public class UserShaderImageProcessor(
         }
         egl = OffscreenEgl.create()
             ?: throw UserShaderException("no OpenGL ES 3 context is available on this device")
-        program = UserShaderProgram(document, targetSize, paramValues, parameters = parameters) { stats = it }
+        program = UserShaderProgram(document, targetSize, paramValues, parameters = parameters, diagnostics = diagnostics) { stats = it }
     }
 
     /**

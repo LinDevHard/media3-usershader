@@ -2,6 +2,7 @@
 
 ## 0.2.0
 
+- Add asynchronous GPU timings, a configurable graph memory budget and on-device 720p, 1080p and 4K benchmarks.
 - Update dynamic shader parameters without rebuilding video or bitmap programs. Try the Intensity slider in Shader Lab.
 - Rename `MpvUserShaderParser` to `UserShaderParser`. Keep the deprecated entry point for source and binary compatibility.
 - Add `UserShaderGlEffect.withComparison` for a live split between the original and processed frame.

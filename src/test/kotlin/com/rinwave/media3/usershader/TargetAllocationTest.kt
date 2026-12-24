@@ -64,4 +64,21 @@ class TargetAllocationTest {
             ShaderTextureFormats.validate(texture.copy(width = 65536, height = 65536, storage = false, data = byteArrayOf()))
         }
     }
+
+    @Test fun budgetCountsUniqueTargetsAndBoundStorage() {
+        val graph = plan(step(), step(), step())
+        val texture = ShaderTexture("lut", 2, 1, null, "rgba16f", false, "CLAMP", false, ByteArray(32))
+        val buffer = ShaderBuffer("data", listOf(BufferVar("vec4", "color")), false)
+        val doc = ShaderDocument.EMPTY.copy(textures = listOf(texture), buffers = listOf(buffer))
+        val targets = 2L * 64 * 32 * 8
+        assertEquals(targets, graph.estimateMemory(graph.targetSlots(), doc, emptySet()).totalBytes)
+        val memory = graph.estimateMemory(graph.targetSlots(), doc, setOf("lut", "data"))
+        assertEquals(ShaderMemoryEstimate(targets, 16, 16), memory)
+        val diagnostics = ShaderDiagnostics()
+        diagnostics.maxGraphBytes = memory.totalBytes
+        diagnostics.checkBudget(memory)
+        diagnostics.maxGraphBytes--
+        assertFailsWith<UserShaderException> { diagnostics.checkBudget(memory) }
+        assertFailsWith<IllegalArgumentException> { diagnostics.maxGraphBytes = -1 }
+    }
 }

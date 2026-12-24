@@ -49,6 +49,7 @@ internal class UserShaderProgram(
     private val paramValues: Map<String, Float> = emptyMap(),
     private val comparison: (() -> Float)? = null,
     private val parameters: DynamicShaderParameters = DynamicShaderParameters(document),
+    private val diagnostics: ShaderDiagnostics = ShaderDiagnostics(),
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, TEXTURE_POOL_CAPACITY) {
 
@@ -85,6 +86,7 @@ internal class UserShaderProgram(
     private var targetHeight = 0
     private var degraded = false
     private var degradedReason: String? = null
+    private var timer: GpuTimer? = null
     private var frameIndex = 0
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -95,6 +97,8 @@ internal class UserShaderProgram(
         targetHeight = target.height
         releaseGraph()
 
+        diagnostics.plannedMemory = null
+        diagnostics.gpuTimeNs = null
         presenterResources.release()
         // A presenter must exist even when graph construction falls back to passthrough.
         presentProgram = FragmentProgram(
@@ -121,6 +125,7 @@ internal class UserShaderProgram(
             plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound })
             plan.checkComputeResources(document)
             val slots = plan.targetSlots()
+            diagnostics.checkBudget(plan.estimateMemory(slots, document, bound))
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
             val programs = plan.passes.map { planned ->
                 val compute = planned.pass.compute
@@ -149,6 +154,7 @@ internal class UserShaderProgram(
             storageImages = createStorageImages()
             bufferObjects = createBuffers()
             prepareDraws(programs, targets, lutTextures)
+            if (diagnostics.profilingEnabled && GpuTimer.supported()) timer = GpuTimer(diagnostics)
             degraded = false
             degradedReason = null
         } catch (e: GlUtil.GlException) {
@@ -200,8 +206,11 @@ internal class UserShaderProgram(
         releaseGraph()
     }
 
+    internal fun pollGpuTimeNs(): Long? = timer?.poll()
+
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
+            timer?.begin()
             input.texId = inputTexId
             GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, outputFbo, 0)
             for (i in bufferObjects.indices) {
@@ -226,6 +235,8 @@ internal class UserShaderProgram(
             throw VideoFrameProcessingException(e, presentationTimeUs)
         } catch (e: UserShaderException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
+        } finally {
+            timer?.end()
         }
     }
 
@@ -404,6 +415,8 @@ internal class UserShaderProgram(
     }
 
     private fun releaseGraph() {
+        timer?.release()
+        timer = null
         graphResources.release()
         draws = emptyArray()
         storageImages = emptyMap()

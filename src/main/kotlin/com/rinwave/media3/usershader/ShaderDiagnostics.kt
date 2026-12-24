@@ -1,0 +1,129 @@
+package com.rinwave.media3.usershader
+
+import android.opengl.GLES30.*
+
+/** Planned graph storage, excluding external input/output, driver overhead and CPU copies. */
+public data class ShaderMemoryEstimate(
+    public val targetBytes: Long,
+    public val textureBytes: Long,
+    public val bufferBytes: Long,
+) {
+    public val totalBytes: Long = targetBytes + textureBytes + bufferBytes
+}
+
+/** Diagnostics for the most recent configuration. Set options before preparing the player. */
+public class ShaderDiagnostics internal constructor() {
+    /** Hard cap on estimated graph bytes. An over-budget graph falls back to passthrough. */
+    @Volatile public var maxGraphBytes: Long = Long.MAX_VALUE
+        set(value) {
+            require(value >= 0)
+            field = value
+        }
+
+    /** Request asynchronous GPU timings at the next configuration. */
+    @Volatile public var profilingEnabled: Boolean = false
+
+    /** Includes the rejected plan when the budget is exceeded. */
+    @Volatile public var plannedMemory: ShaderMemoryEstimate? = null
+        internal set
+
+    /** Last completed GPU sample including presentation, null before a valid result or if unsupported. */
+    @Volatile public var gpuTimeNs: Long? = null
+        internal set
+
+    internal fun checkBudget(memory: ShaderMemoryEstimate) {
+        plannedMemory = memory
+        val budget = maxGraphBytes
+        if (memory.totalBytes > budget) {
+            throw UserShaderException("Graph requires ${memory.totalBytes} bytes, budget is $budget bytes")
+        }
+    }
+}
+
+internal fun GraphPlan.estimateMemory(
+    slots: IntArray,
+    document: ShaderDocument,
+    bound: Set<String>,
+): ShaderMemoryEstimate {
+    val seen = mutableSetOf<Int>()
+    var targets = 0L
+    for ((index, step) in passes.withIndex()) {
+        if (seen.add(slots[index])) targets += 8L * step.outWidth * step.outHeight
+    }
+    var textures = 0L
+    for (texture in document.textures) {
+        if (texture.name !in bound) continue
+        val format = ShaderTextureFormats.validate(texture)
+        // Classic 16f LUTs are uploaded as floats but occupy half-floats on the GPU.
+        val bytes = when (format.internalFormat) {
+            GL_R16F -> 2
+            GL_RG16F -> 4
+            GL_RGBA16F -> 8
+            else -> format.bytesPerTexel
+        }
+        textures += texture.width.toLong() * (texture.height ?: 1) * bytes
+    }
+    val buffers = document.buffers.filter { it.name in bound }.sumOf { BufferLayout.sizeOf(it).toLong() }
+    return ShaderMemoryEstimate(targets, textures, buffers)
+}
+
+/** Poll old samples only. Never wait for a busy GPU or nest another client's query. */
+internal class GpuTimer(private val diagnostics: ShaderDiagnostics) {
+    private val ids = IntArray(4)
+    private val result = IntArray(1)
+    private var head = 0
+    private var pending = 0
+    private var active = false
+
+    init {
+        glGenQueries(ids.size, ids, 0)
+    }
+
+    fun poll(): Long? {
+        var latest: Long? = null
+        glGetIntegerv(DISJOINT, result, 0)
+        if (result[0] != 0) {
+            diagnostics.gpuTimeNs = null
+            glDeleteQueries(ids.size, ids, 0)
+            glGenQueries(ids.size, ids, 0)
+            pending = 0
+        }
+        while (pending > 0) {
+            glGetQueryObjectuiv(ids[head], GL_QUERY_RESULT_AVAILABLE, result, 0)
+            if (result[0] == 0) break
+            glGetQueryObjectuiv(ids[head], GL_QUERY_RESULT, result, 0)
+            val ns = result[0].toLong() and 0xffffffffL
+            if (ns in 1 until 0xffffffffL) latest = ns
+            head = (head + 1) % ids.size
+            pending--
+        }
+        if (latest != null) diagnostics.gpuTimeNs = latest
+        return latest
+    }
+
+    fun begin() {
+        poll()
+        if (pending == ids.size) return
+        glGetQueryiv(ELAPSED, GL_CURRENT_QUERY, result, 0)
+        if (result[0] != 0) return
+        glBeginQuery(ELAPSED, ids[(head + pending) % ids.size])
+        active = true
+    }
+
+    fun end() {
+        if (!active) return
+        glEndQuery(ELAPSED)
+        active = false
+        pending++
+    }
+
+    fun release() = glDeleteQueries(ids.size, ids, 0)
+
+    companion object {
+        private const val ELAPSED = 0x88BF
+        private const val DISJOINT = 0x8FBB
+
+        fun supported(): Boolean =
+            glGetString(GL_EXTENSIONS)?.split(' ')?.contains("GL_EXT_disjoint_timer_query") == true
+    }
+}
