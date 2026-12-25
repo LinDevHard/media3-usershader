@@ -367,7 +367,7 @@ the shader after 0.2.0 and names what was missing.
 | haasn | `antiring.hook` | matches | matches | |
 | hooke007 | `AMD_BCAS_RT.glsl` | matches | matches | |
 | hooke007 | `AMD_CAS_luma_RT.glsl` | matches | matches | |
-| hooke007 | `AMD_FSR1_RT.glsl` | matches | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
+| hooke007 | `AMD_FSR1_RT.glsl` | matches | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const`; [`513ef55`](https://github.com/LinDevHard/media3-usershader/commit/513ef55): wrong picture on Adreno |
 | hooke007 | `Adaptive_sharpen_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | |
 | hooke007 | `LumaSharpen_RT.glsl` | matches | matches | |
 | hooke007 | `aWarpSharp2_RT.glsl` | matches | matches | |
