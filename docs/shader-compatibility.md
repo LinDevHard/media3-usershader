@@ -285,22 +285,22 @@ the shader after 0.2.0 and names what was missing.
 | bjin | `compute_ravu-r4-rgb.hook` | matches | matches | |
 | bjin | `compute_ravu-r4-yuv.hook` | matches | matches | |
 | bjin | `compute_ravu-r4.hook` | matches | matches | |
-| bjin | `gather_nnedi3-nns16-win8x4.hook` | matches | matches | |
-| bjin | `gather_nnedi3-nns16-win8x6.hook` | matches | matches | |
-| bjin | `gather_nnedi3-nns32-win8x4.hook` | matches | matches | |
-| bjin | `gather_nnedi3-nns32-win8x6.hook` | matches | matches | |
-| bjin | `gather_nnedi3-nns64-win8x4.hook` | matches | matches | |
-| bjin | `gather_nnedi3-nns64-win8x6.hook` | matches | matches | |
-| bjin | `gather_ravu-lite-ar-r2.hook` | matches | matches | |
-| bjin | `gather_ravu-lite-ar-r3.hook` | matches | matches | |
-| bjin | `gather_ravu-lite-ar-r4.hook` | matches | matches | |
-| bjin | `gather_ravu-lite-r2.hook` | matches | matches | |
-| bjin | `gather_ravu-lite-r3.hook` | matches | matches | |
-| bjin | `gather_ravu-lite-r4.hook` | matches | matches | |
-| bjin | `gather_ravu-r2.hook` | matches | matches | |
-| bjin | `gather_ravu-r3.hook` | matches | matches | |
-| bjin | `gather_ravu-r4.hook` | matches | matches | |
-| bjin | `gather_ravu-zoom-r2.hook` | matches | matches | |
+| bjin | `gather_nnedi3-nns16-win8x4.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_nnedi3-nns16-win8x6.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_nnedi3-nns32-win8x4.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_nnedi3-nns32-win8x6.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_nnedi3-nns64-win8x4.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_nnedi3-nns64-win8x6.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-lite-ar-r2.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-lite-ar-r3.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-lite-ar-r4.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-lite-r2.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-lite-r3.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-lite-r4.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-r2.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-r3.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-r4.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
+| bjin | `gather_ravu-zoom-r2.hook` | matches | matches | [`7a4430e`](https://github.com/LinDevHard/media3-usershader/commit/7a4430e): wrong pixels on Adreno |
 | bjin | `nnedi3-nns16-win8x4.hook` | matches | matches | |
 | bjin | `nnedi3-nns16-win8x6.hook` | matches | matches | |
 | bjin | `nnedi3-nns32-win8x4.hook` | matches | matches | |
