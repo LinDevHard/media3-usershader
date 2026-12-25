@@ -12,6 +12,7 @@
 #           colour-odd, grey-odd     — the same cropped to 191x107
 #           grey-checker             — checkerboards of 1, 2, 3 and 8 px, 192x108
 #           colour-frame, grey-frame — a decoded H.264 frame of the demo clip, 192x108
+#           colour-live, grey-live   — a live-action film frame, 192x108
 # scale     1 | 2 — output size (and OUTPUT for //!WHEN) relative to the input
 # planes    rgb | yuv | yuv420 — how libplacebo receives the picture: one sRGB
 #           plane, full-range BT.709 YCbCr planes (needed for LUMA hooks to
@@ -62,3 +63,19 @@ anime4k-upscale-s-odd    Anime4K_Upscale_CNN_x2_S.glsl colour-odd    2  rgb  pix
 anime4k-upscale-s-frame  Anime4K_Upscale_CNN_x2_S.glsl colour-frame  2  rgb  pixels
 fsrcnnx-x2-odd           FSRCNNX_x2_8-0-4-1.glsl       grey-odd      2  yuv  pixels  max=8 outliers=0.002
 fsrcnnx-x2-frame         FSRCNNX_x2_8-0-4-1.glsl       grey-frame    2  yuv  pixels  max=8 outliers=0.002
+
+# Live-action footage: foliage, railings and film grain.
+# adaptive-sharpen uses fwidth, which each GPU may compute coarsely or finely. Texture is everywhere
+# here, so more pixels show it: on Mali max 18, mean 0.36, 2.5%. Without fwidth the same shader stays
+# within 1 step.
+anime4k-upscale-s-live   Anime4K_Upscale_CNN_x2_S.glsl colour-live   2  rgb  pixels  max=4 outliers=0.0005
+anime4k-restore-s-live   Anime4K_Restore_CNN_S.glsl    colour-live   1  rgb  pixels  max=4 outliers=0.0005
+fsrcnnx-x2-live          FSRCNNX_x2_8-0-4-1.glsl       grey-live     2  yuv  pixels  max=8 outliers=0.002
+artcnn-c4f16-live        ArtCNN_C4F16.glsl             grey-live     2  yuv  pixels  mean=0.25
+cunny-2x12-ds-live       CuNNy-2x12-DS.glsl            grey-live     2  yuv  pixels
+ravu-lite-r3-live        ravu-lite-r3.hook             grey-live     2  yuv  pixels  max=24 mean=0.15 outliers=0.02
+ravu-r3-live             ravu-r3.hook                  grey-live     2  yuv  raw  max=24 mean=0.15 outliers=0.02
+nnedi3-nns32-live        nnedi3-nns32-win8x4.hook      grey-live     2  yuv  raw
+adaptive-sharpen-live    adaptive-sharpen.glsl         colour-live   1  rgb  pixels  max=24 mean=0.5 outliers=0.04
+krig-bilateral-live      KrigBilateral.glsl            colour-live   1  yuv420  pixels  max=4 mean=0.15 outliers=0.0005
+fast-bilateral-live      FastBilateral.glsl            colour-live   1  yuv420  pixels  max=6 mean=0.15 outliers=0.002

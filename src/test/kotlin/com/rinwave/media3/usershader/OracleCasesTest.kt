@@ -73,7 +73,7 @@ class OracleCasesTest {
 
     @Test
     fun `inputs may be odd-sized, checkered or a video frame`() {
-        for (input in listOf("colour-odd", "grey-odd", "grey-checker", "colour-frame", "grey-frame")) {
+        for (input in listOf("colour-odd", "grey-odd", "grey-checker", "colour-frame", "grey-frame", "colour-live", "grey-live")) {
             assertEquals("oracle/input-$input.png", OracleCase.parse("a s.glsl $input 2 rgb pixels").single().inputPicture)
         }
     }

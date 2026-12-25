@@ -146,7 +146,7 @@ class ShaderPreambleTest {
 
         val es31 = ShaderPreamble.fragmentShader(pass(body), caps = RuntimeCapabilities.ES31)
         assertTrue(es31.startsWith("#version 310 es"))
-        assertTrue(es31.contains("#define HOOKED_gather(pos, c) textureGather(HOOKED, pos, c)"))
+        assertTrue(es31.contains("#define HOOKED_gather(pos, c) textureGather(HOOKED, (pos)"))
     }
 
     @Test

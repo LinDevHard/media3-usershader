@@ -39,6 +39,7 @@ internal data class OracleCase(
         private const val FIXED_FIELDS = 6
         private val INPUTS = setOf(
             "colour", "grey", "colour-odd", "grey-odd", "grey-checker", "colour-frame", "grey-frame",
+            "colour-live", "grey-live",
         )
         private val PLANES = setOf("rgb", "yuv", "yuv420")
         private val CHECKS = mapOf(

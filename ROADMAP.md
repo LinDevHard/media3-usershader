@@ -22,8 +22,8 @@ Priorities draw on two sets of measurements from December 2026:
 - [x] Add references for ArtCNN C4F16 and CuNNy 2x12 DS at pinned revisions.
 - [x] Add checkerboards, odd dimensions, a frame of the demo clip and an inactive `WHEN` gate.
 - [x] Record the reference tool versions and the licenses of the added shaders.
-- [ ] Add a live-action frame. The demo clip is an illustration. It needs a source with a
-  license that allows redistribution.
+- [x] Add a live-action frame: a street from *Tears of Steel* (CC BY 3.0), for eleven shaders. It showed
+  that `fwidth` in adaptive-sharpen depends on the GPU.
 
 **Automated comparison**
 
@@ -47,10 +47,13 @@ Priorities draw on two sets of measurements from December 2026:
 
 - [x] Fix CuNNy noise: the driver lost `barrier()` synchronization after an early loop exit.
 - [x] Fix KrigBilateral, which did not compile.
-- [ ] Fix `gather_*` builds of RAVU and NNEDI3: up to 1.1 % of pixels are wrong at sharp edges. They
+- [x] Fix `gather_*` builds of RAVU and NNEDI3: up to 1.1 % of pixels were wrong at sharp edges. They
   gather exactly between texels, where the GPU may round either way.
 - [x] Fix ArtCNN C4F32, which drew noise with and without `mediump`. The cause is not the one in
   CuNNy: the driver breaks heavy passes with more than 24 KB of `shared` arrays.
+
+- [ ] Decide what to do with `precision mediump float`: AMD FSR 1 uses it for coordinates and draws a
+  wrong picture. Forcing `highp` fixes it but may cost speed.
 
 **`//!OFFSET` filter**
 
@@ -67,9 +70,11 @@ Priorities draw on two sets of measurements from December 2026:
 
 **Release checks**
 
-- [ ] Compare public Kotlin and JVM signatures with the previous release.
-- [ ] Compile a consumer against the staged AAR and run an old client unchanged.
-- [ ] Check that the published POM and AAR resolve together.
+[tools/release-check](tools/release-check/README.md) does all three. CI runs it without a device.
+
+- [x] Compare public Kotlin and JVM signatures with the previous release.
+- [x] Compile a consumer against the staged AAR and run an old client unchanged.
+- [x] Check that the published POM and AAR resolve together.
 
 Release gate: all mandatory fixtures pass on a physical Mali device and an
 Adreno device. Report missing devices and skipped cases explicitly. Backport
@@ -143,6 +148,6 @@ tolerances. Preserve deterministic behavior by default.
   ownership, error handling and migration policy.
 - [ ] Validate Media3 upgrades in a consumer project.
 - [ ] Decide HDR and wide-gamut support, after obtaining reference media and suitable displays.
-- [ ] Repeat the full compatibility survey on Adreno and publish the matrix. A partial check
-  is in the [survey](docs/shader-compatibility.md).
+- [x] Repeat the full compatibility survey on Adreno and publish the
+  [matrix](docs/shader-compatibility.md).
 - [ ] Publish a deprecation schedule before removing any legacy entry point.

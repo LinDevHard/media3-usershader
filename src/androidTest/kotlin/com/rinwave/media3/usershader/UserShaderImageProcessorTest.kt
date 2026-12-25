@@ -311,6 +311,28 @@ class UserShaderImageProcessorTest {
         }
     }
 
+    /** RAVU and NNEDI3 gather at texel centres and expect the group that starts at the texel. */
+    @Test fun gatherAtTexelCentresStartsAtTheTexel() {
+        org.junit.Assume.assumeTrue(GpuCapabilities.probe()?.es31 == true)
+        val shader = UserShaderParser.parse(
+            "//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() {\n" +
+                "vec4 own = texelFetch(HOOKED_raw, ivec2(HOOKED_pos * HOOKED_size), 0);\n" +
+                "bool same = textureGather(HOOKED_raw, HOOKED_pos, 0).w == own.x && HOOKED_gather(HOOKED_pos, 1).w == own.y;\n" +
+                "return same ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}",
+        )
+        for ((width, height) in listOf(192 to 108, 189 to 107, 1920 to 1080)) {
+            val input = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            input.setPixels(IntArray(width * height) { Color.rgb(it % width * 7 % 256, it / width * 5 % 256, 0) }, 0, width, 0, 0, width, height)
+            UserShaderImageProcessor(shader).use { processor ->
+                val result = processor.process(input)
+                assertNull(result.stats.degradedReason)
+                val pixels = IntArray(width * height)
+                result.bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+                assertEquals(0, pixels.count { it != Color.GREEN }, "wrong groups at ${width}x$height")
+            }
+        }
+    }
+
     /** Fine stripes, four pixels wide, keep their contrast when the runtime undoes `//!OFFSET`. */
     @Test fun offsetCorrectionKeepsDetail() {
         fun wave(x: Float) = 128 + 80 * kotlin.math.cos(Math.PI * x / 2).toFloat()

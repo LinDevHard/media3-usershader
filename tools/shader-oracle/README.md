@@ -11,7 +11,13 @@ MoltenVK 1.4.2 and ffmpeg 9.0.2 (macOS). A rerun reproduced the ten earlier file
 - **Crop:** none in libplacebo. The odd inputs are the test pattern without its last row and column.
 - **Video frame:** the first frame of `demo/src/main/res/raw/dusk.mp4`, cropped to 960x540 from row 150
   and scaled to 192x108. The clip is drawn by `tools/sample.py`, so it is free to redistribute. It is
-  an illustration: no reference covers live-action footage.
+  an illustration.
+- **Live-action frame:** `live.png`, from frame 6600 of *Tears of Steel*,
+  (CC) Blender Foundation | [mango.blender.org](https://mango.blender.org), under
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Changes: cropped to 960x540 at 940,130 and
+  scaled to 192x108. The crop shows a street without the actor. `input-colour-live.png`,
+  `input-grey-live.png` and every `*-live.png` reference are made from it and carry the same licence.
+  Source: [graded_edit_final_06600.png](https://media.xiph.org/tearsofsteel/tearsofsteel-1080-png/graded_edit_final_06600.png)
 
 ## Added shader revisions
 

@@ -46,7 +46,11 @@ ffmpeg -v error -y -f image2pipe -c:v ppm -i "$work/checker.txt" -pix_fmt rgb24 
 # A compressed video frame of the demo clip, which this project drew itself.
 ffmpeg -v error -y -i "$module/demo/src/main/res/raw/dusk.mp4" \
   -vf "crop=960:540:0:150,scale=${width}:${height}:flags=lanczos+accurate_rnd,format=rgb24" -frames:v 1 "$work/colour-frame.ppm"
-ffmpeg -v error -y -i "$work/colour-frame.ppm" -vf "format=gray,format=rgb24" "$work/grey-frame.ppm"
+# Live-action footage. README.md records its source, licence and crop.
+ffmpeg -v error -y -i "$root/tools/shader-oracle/live.png" -pix_fmt rgb24 "$work/colour-live.ppm"
+for name in frame live; do
+  ffmpeg -v error -y -i "$work/colour-$name.ppm" -vf "format=gray,format=rgb24" "$work/grey-$name.ppm"
+done
 
 rm -rf "$out"
 mkdir -p "$out"

@@ -178,7 +178,8 @@ void main() {
     private fun uniformTileLoops(body: String): String =
         if ("shared " in body && "barrier()" in body) body.replace(tileLoopExit, "$1 continue;") else body
 
-    private fun adapt(shader: String): String = LocalDeclarations.adapt(PortableMacros.expand(shader))
+    private fun adapt(shader: String): String =
+        GatherCoordinates.nudge(LocalDeclarations.adapt(PortableMacros.expand(shader)))
 
     private val headerToken = Regex("""\s+|//[^\n]*|/\*[\s\S]*?\*/|#[^\n]*(?:(?<=\\)\n[^\n]*)*""")
     private val headerDirective = Regex("""#[ \t]*(\w+)""")

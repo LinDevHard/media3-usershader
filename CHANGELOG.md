@@ -12,10 +12,11 @@
 - Fix noise from CuNNy on Adreno. Its driver loses `barrier()` synchronization after a loop that some invocations leave early.
 - Fix KrigBilateral on Adreno, whose preprocessor rejects macro names as macro arguments and some comments inside `#define`.
 - Fix noise from ArtCNN C4F32 on Adreno 730. Its driver breaks heavy compute passes with more than 24 KB of `shared` arrays. On Adreno, larger `vec4` arrays are now stored in half precision.
+- Fix wrong pixels at sharp edges from `gather_*` builds of RAVU and NNEDI3 on Adreno. They gather exactly between texels, so the runtime now moves every `textureGather*` position by 1/64 texel.
 - Undo `//!OFFSET` with a bicubic filter instead of a bilinear one, which blurred RAVU, NNEDI3 and similar shaders.
 - Accept local `const` values that are known only at run time, and invocation ids mixed with signed numbers. This replaces the ArtCNN-specific rewrite and makes eight more surveyed shaders compile, including FSR 1 and DPID.
 - Accept leading `#extension` directives inside `#if` blocks.
-- Compare ArtCNN C4F16, CuNNy 2x12 DS, CuNNy fast DS, KrigBilateral, FastBilateral, RAVU r3 and NNEDI3 with libplacebo in the device tests.
+- Compare ArtCNN C4F16, CuNNy 2x12 DS, CuNNy fast DS, KrigBilateral, FastBilateral, RAVU r3 and NNEDI3 with libplacebo in the device tests, and add a live-action frame.
 
 ## 0.2.0
 
