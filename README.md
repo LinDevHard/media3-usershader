@@ -316,6 +316,22 @@ networks can take tens of seconds.
 | Output is a plain copy | A non-null `degradedReason` indicates fallback during graph setup. Inspect `adb logcat -s UserShader` for driver or shader errors. |
 | Upscaling fails on large inputs | Check intermediate sizes as well as the final output against `GL_MAX_TEXTURE_SIZE`. |
 
+### After a GPU reset
+
+A pass that runs for seconds can make the driver reset the GPU. The player
+then fails with a `PlaybackException` that has `GpuContextLostException` among
+its causes, and `UserShaderImageProcessor` throws it directly. Release that
+player or processor, create a new one and choose a lighter shader. Other
+effects do not revive the old one.
+
+```kotlin
+override fun onPlayerError(error: PlaybackException) {
+    val gpuReset = generateSequence<Throwable>(error) { it.cause }
+        .any { it is GpuContextLostException }
+    if (gpuReset) recreatePlayerWithoutShader()
+}
+```
+
 `onConfigured` runs on the Media3 GL thread. Keep it short and dispatch UI
 updates to the main thread. `stats.passes` lists planned passes and their
 dimensions. It does not measure GPU time.
@@ -369,6 +385,13 @@ other variants.
 - `.cube` files are not read; convert them to a `//!TEXTURE` block.
 - Hooks targeting only `RGB`, `XYZ` or `ALPHA` are skipped. Virtual luma and chroma planes are reconstructed from
   Media3's RGB frames, so results can differ from mpv's decoder-plane hooks.
+- With Media3 1.11.2 and 1.12.0-rc02, calling `setVideoEffects` in about the
+  last half second of a clip can freeze the video. Media3's own effects do the
+  same. Seek to the start and wait for a frame before changing the effects
+  ([androidx/media#3673](https://github.com/androidx/media/issues/3673)).
+- Media3 also stops drawing when the output surface is replaced directly by
+  another of the same size. Call `clearVideoSurface()` before setting the new one
+  ([androidx/media#3674](https://github.com/androidx/media/issues/3674)).
 - Passing the reference tests does not guarantee pixel parity for every
   shader or real-time playback at 4K. Measure your chain on target devices.
 
@@ -388,7 +411,9 @@ Run these commands from the repository root.
 ```
 
 The second command needs a connected Android device or emulator and covers
-the actual GL path.
+the actual GL path. The GPU reset tests are skipped by default because they can
+freeze the screen for seconds. To include them, add
+`-Pandroid.testInstrumentationRunnerArguments.gpuReset=true`.
 
 <details>
 <summary>Maintainers · versioning and publishing</summary>

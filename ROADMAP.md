@@ -98,8 +98,8 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   5.2 times on Adreno. Keep it off by default: FSR 1 loses quality, and the
   fastest variant depends on the GPU. The same mode can supply `float16_t` to
   the 4 surveyed files that require it.
-- [ ] **Heavy shaders.** ArtCNN C4F32 at 720p reset the GPU context on Adreno. Detect
-  context loss, report it and let the host app recover playback.
+- [x] **Heavy shaders.** ArtCNN C4F32 at 720p no longer resets the GPU on Adreno. A
+  context loss is detected and reported, and the host app can recover with a new player.
 - [ ] **Desktop GLSL prototype.** GLSL ES rejects 68 surveyed files, including SGSR,
   NVScaler and nlmeans. Enabling GLES extensions fixed only 6 on the Pixel.
   Try glslang with SPIRV-Cross, and record how many files then match
@@ -107,7 +107,7 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   those costs are acceptable.
 - [ ] **Compute target memory.** Reuse compute targets when a pass is known to write
   every pixel. Today each keeps its own; ArtCNN C4F16 needs 241 MiB at 720p.
-- [ ] **Lifecycle.** Exercise seek, pause, surface replacement, backgrounding,
+- [x] **Lifecycle.** Exercise seek, pause, surface replacement, backgrounding,
   resolution changes and repeated graph swaps. Track GL objects through
   teardown and verify resources return to baseline.
 

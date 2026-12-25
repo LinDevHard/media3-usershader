@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Plays real clips with real shaders on a device's display. README.md explains.
+#   ./run.sh <adb serial> [seconds per case, default 600] [case ...]
+# A case is shader-height, such as cnn-1080. Without cases, all of them run.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$here/../.."
+serial="$1"
+seconds="${2:-600}"
+shift; [ $# -eq 0 ] || shift
+[ $# -gt 0 ] || set -- passthrough-720 blur-720 sharpen-720 cnn-720 \
+  passthrough-1080 blur-1080 sharpen-1080 cnn-1080 passthrough-2160 blur-2160 sharpen-2160
+app=com.rinwave.media3.usershader
+remote=/data/local/tmp/sustained
+clips="$root/build/sustained-playback"
+mkdir -p "$clips"
+
+"$root/gradlew" -q -p "$root" :assembleDebugAndroidTest
+adb -s "$serial" install -r -t "$root/build/outputs/apk/androidTest/debug/media3-usershader-debug-androidTest.apk" > /dev/null
+adb -s "$serial" shell mkdir -p "$remote"
+
+for height in $(printf '%s\n' "$@" | sed 's/.*-//' | sort -nu); do
+  clip="$clips/${height}p.mp4"
+  # The demo's own clip, cropped to 16:9 and looped to a minute.
+  [ -f "$clip" ] || ffmpeg -v error -y -stream_loop 7 -i "$root/demo/src/main/res/raw/dusk.mp4" -an \
+    -vf "crop=iw:iw*9/16,scale=$((height * 16 / 9)):$height:flags=lanczos" \
+    -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -g 48 "$clip"
+  adb -s "$serial" push "$clip" "$remote/" > /dev/null 2>&1
+done
+adb -s "$serial" shell chmod -R a+rX "$remote"
+
+# The test runs detached, so a lost Wi-Fi connection does not end it.
+for case in "$@"; do
+  shader="${case%-*}"
+  height="${case##*-}"
+  log="$remote/$case.log"
+  adb -s "$serial" shell "rm -f $log; nohup sh -c 'am instrument -w -r -e sustained $seconds -e shader $shader \
+    -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
+    $app.test/androidx.test.runner.AndroidJUnitRunner > $log.part 2>&1; \
+    mv $log.part $log' > /dev/null 2>&1 &"
+  deadline=$((SECONDS + seconds + 900))
+  until adb -s "$serial" shell "[ -f $log ]" 2> /dev/null; do
+    [ $SECONDS -lt $deadline ] || { echo "$case: no result"; exit 1; }
+    sleep 5
+  done
+  out="$clips/$(tr -c 'A-Za-z0-9\n' _ <<< "$serial")-$case.txt"
+  adb -s "$serial" shell cat "$log" | tr -d '\r' > "$out"
+  echo "== $case"
+  sed -n 's/^INSTRUMENTATION_STATUS: sustained=//p' "$out"
+  grep -q '^OK (1 test)' "$out" || { grep -E '^(java|kotlin|org)|crash|^OK' "$out" || cat "$out"; }
+done
+adb -s "$serial" shell rm -r "$remote"

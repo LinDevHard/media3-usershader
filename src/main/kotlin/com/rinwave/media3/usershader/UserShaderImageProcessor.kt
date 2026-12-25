@@ -50,6 +50,8 @@ public class UserShaderImageProcessor(
     private var configuredSize: Size? = null
     private var outputSize = Size(0, 0)
     private var closed = false
+    /** Set once the GPU has reset. Using the dead context again can end the process. */
+    private var lost: GpuContextLostException? = null
 
     init {
         require(targetSize == null || (targetSize.width > 0 && targetSize.height > 0)) {
@@ -68,6 +70,7 @@ public class UserShaderImageProcessor(
     @Synchronized
     public fun process(input: Bitmap): UserShaderImageResult {
         check(!closed) { "processor is closed" }
+        lost?.let { throw it }
         bindContext()
         var converted: Bitmap? = null
         try {
@@ -86,7 +89,11 @@ public class UserShaderImageProcessor(
             val output = render(source)
             return UserShaderImageResult(output, checkNotNull(stats))
         } catch (e: VideoFrameProcessingException) {
+            (e.cause as? GpuContextLostException)?.let { lost = it; throw it }
             throw UserShaderException("shader graph failed: ${e.message}", e)
+        } catch (e: GpuContextLostException) {
+            lost = e
+            throw e
         } catch (e: GlUtil.GlException) {
             throw UserShaderException("GL setup failed: ${e.message}", e)
         } finally {
@@ -104,7 +111,8 @@ public class UserShaderImageProcessor(
         if (closed) return
         closed = true
         try {
-            if (egl.makeCurrent()) program.release()
+            // Destroying the context frees what a lost one still holds.
+            if (lost == null && egl.makeCurrent()) program.release()
         } finally {
             egl.destroy()
         }
@@ -142,6 +150,7 @@ public class UserShaderImageProcessor(
             GLES30.glReadPixels(
                 0, 0, outputSize.width, outputSize.height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels,
             )
+            proveContextAlive()
             val error = GLES30.glGetError()
             if (error != GLES30.GL_NO_ERROR) throw UserShaderException("reading the result failed: GL error $error")
             // Texture row 0 is the bitmap's top row and stays row 0 through the

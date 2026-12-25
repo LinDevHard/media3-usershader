@@ -93,6 +93,8 @@ internal class UserShaderProgram(
     private var degradedReason: String? = null
     private var timer: GraphTimer? = null
     private var frameIndex = 0
+    /** No frame of this graph has been drawn yet. */
+    private var unproven = true
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         this.inputWidth = inputWidth
@@ -101,6 +103,7 @@ internal class UserShaderProgram(
         targetWidth = target.width
         targetHeight = target.height
         releaseGraph()
+        unproven = true
 
         diagnostics.plannedMemory = null
         diagnostics.gpuTimeNs = null
@@ -237,6 +240,9 @@ internal class UserShaderProgram(
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, presented.texId)
             presentProgram.draw()
+            // A pass costs the same on every frame, so the first one tells whether the GPU survives it.
+            if (unproven && !degraded) proveContextAlive() else checkContextAlive()
+            unproven = false
             if (!degraded) frameIndex++
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
@@ -369,6 +375,9 @@ internal class UserShaderProgram(
                 GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
                 GLES31.GL_FRAMEBUFFER_BARRIER_BIT or GLES31.GL_SHADER_STORAGE_BARRIER_BIT,
         )
+        // Adreno resets the GPU when one submission takes about 2 s. A flush per pass keeps
+        // the passes of a heavy graph in separate submissions.
+        GLES31.glFlush()
         GLES31.glActiveTexture(GLES31.GL_TEXTURE0)
         GlUtil.checkGlError()
     }

@@ -60,6 +60,9 @@ internal class OffscreenEgl private constructor(
     companion object {
         private const val EGL_OPENGL_ES3_BIT = 0x40
         private const val CHANNEL_BITS = 8
+        private const val EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT = 0x30BF
+        private const val EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT = 0x3138
+        private const val EGL_LOSE_CONTEXT_ON_RESET_EXT = 0x31BF
 
         /** Null when the device has no ES 3 context to offer. */
         fun create(): OffscreenEgl? {
@@ -68,10 +71,7 @@ internal class OffscreenEgl private constructor(
             val version = IntArray(2)
             if (!EGL14.eglInitialize(display, version, 0, version, 1)) return null
             val config = chooseConfig(display) ?: return null
-            val context = EGL14.eglCreateContext(
-                display, config, EGL14.EGL_NO_CONTEXT,
-                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0,
-            )
+            val context = createContext(display, config)
             if (context == EGL14.EGL_NO_CONTEXT) return null
             val surface = EGL14.eglCreatePbufferSurface(
                 display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0,
@@ -81,6 +81,26 @@ internal class OffscreenEgl private constructor(
                 return null
             }
             return OffscreenEgl(display, context, surface)
+        }
+
+        /**
+         * Asks to be told about GPU resets where the driver can. Without that, Adreno's driver
+         * may kill the whole process when a context lost to a reset is used again.
+         */
+        private fun createContext(display: EGLDisplay, config: EGLConfig): EGLContext {
+            val version = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3)
+            val extensions = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty().split(' ')
+            if ("EGL_EXT_create_context_robustness" in extensions) {
+                val robust = version + intArrayOf(
+                    EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT, EGL14.EGL_TRUE,
+                    EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT, EGL_LOSE_CONTEXT_ON_RESET_EXT,
+                    EGL14.EGL_NONE,
+                )
+                val context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, robust, 0)
+                if (context != EGL14.EGL_NO_CONTEXT) return context
+                EGL14.eglGetError()
+            }
+            return EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, version + EGL14.EGL_NONE, 0)
         }
 
         private fun chooseConfig(display: EGLDisplay): EGLConfig? {

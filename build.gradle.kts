@@ -69,6 +69,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.4.21")
 
     androidTestImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.4.21")
+    androidTestImplementation("androidx.media3:media3-exoplayer:1.11.2")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

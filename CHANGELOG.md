@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Submit every compute pass to the GPU separately. Adreno 730 resets the GPU when one submission takes about 2 s, so ArtCNN C4F32 at 720p lost its context. It now finishes, at 3 s a frame.
+- Report a GPU reset as `GpuContextLostException`. Before, `UserShaderImageProcessor` returned an empty picture, and on Adreno the app process could be killed.
+- Add device tests for seeking, surface replacement, backgrounding, resolution changes, repeated graph swaps and GPU object leaks.
+
 ## 0.3.0
 
 - Support 3D `//!TEXTURE` data as `sampler3D`, used by colour LUT shaders. Three `//!SIZE` values always declare a volume, including `n n 1`. 3D `STORAGE` images are still rejected.

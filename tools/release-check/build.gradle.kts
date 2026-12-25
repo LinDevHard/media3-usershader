@@ -73,7 +73,8 @@ tasks.register("compareApi") {
         }
         val before = members(signatures(old.get().single().asFile, "baseline"))
         val after = members(signatures(new, "candidate"))
-        val removed = before - after
+        // Opening a final class breaks no client. Its members keep their own modifiers.
+        val removed = (before - after).filterNot { it.replaceFirst(" final class ", " class ") in after }
         val added = after - before
         println("${before.size} public declarations in $baseline, ${after.size} in $candidate")
         added.sorted().forEach { println("+ $it") }

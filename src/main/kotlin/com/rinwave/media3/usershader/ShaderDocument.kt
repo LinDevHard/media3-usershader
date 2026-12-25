@@ -1,7 +1,15 @@
 package com.rinwave.media3.usershader
 
 /** A shader chain failed to parse/plan/build; the runtime degrades to passthrough. */
-public class UserShaderException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+public open class UserShaderException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+/**
+ * The GPU reset and took this GL context with it, usually because one pass ran for too long.
+ * The player or [UserShaderImageProcessor] cannot draw any more, even with other effects.
+ * Release it, create a new one and choose a lighter shader. A player reports this exception as
+ * a cause of its `PlaybackException`.
+ */
+public class GpuContextLostException internal constructor(message: String) : UserShaderException(message)
 
 /**
  * Everything parsed out of one (or several merged) mpv user-shader `.glsl` files:

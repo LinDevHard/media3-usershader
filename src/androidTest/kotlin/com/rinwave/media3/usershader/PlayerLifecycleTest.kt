@@ -1,0 +1,257 @@
+package com.rinwave.media3.usershader
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.media.ImageReader
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.Surface
+import android.view.SurfaceHolder
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import org.junit.After
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Plays real video through the effect. Each shader paints one colour, so a frame shows which graph drew it. */
+@UnstableApi
+class PlayerLifecycleTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val readerThread = HandlerThread("reader").apply { start() }
+    private lateinit var player: ExoPlayer
+    @Volatile private var error: PlaybackException? = null
+    private val sizes = Collections.synchronizedSet(mutableSetOf<String>())
+    private val degraded = Collections.synchronizedList(mutableListOf<String>())
+    /** GL objects alive in the player's context each time an effect is built. */
+    private val objects = Collections.synchronizedList(mutableListOf<GlObjects>())
+
+    @Before fun start() {
+        error = null
+        onMain {
+            player = ExoPlayer.Builder(instrumentation.targetContext).build().apply {
+                repeatMode = Player.REPEAT_MODE_ALL
+                volume = 0f
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(cause: PlaybackException) { error = cause }
+                })
+                setMediaItems(listOf("dusk-640x360", "dusk-320x240").map { MediaItem.fromUri("asset:///$it.mp4") })
+            }
+        }
+    }
+
+    @After fun stop() {
+        onMain { player.release() }
+        readerThread.quitSafely()
+    }
+
+    @Test fun seeksWhilePlayingAndPaused() = Screen().use { screen ->
+        play(screen, Color.GREEN)
+        for (paused in listOf(false, true)) {
+            onMain { player.playWhenReady = !paused }
+            for (position in listOf(1500L, 100L, 900L, 0L, 1200L, 400L)) {
+                Thread.sleep(150)
+                screen.expect(Color.GREEN, "seek to $position, paused=$paused") { player.seekTo(0, position) }
+            }
+        }
+    }
+
+    @Test fun replacesTheSurface() = Screen().use { first ->
+        play(first, Color.GREEN)
+        repeat(5) { round ->
+            Screen().use { next ->
+                // Views do the same. Without it Media3 1.11.2 to 1.12.0-rc02 ignores a new surface of equal size.
+                next.expect(Color.GREEN, "surface $round") {
+                    player.clearVideoSurface()
+                    player.setVideoSurfaceHolder(next)
+                }
+            }
+        }
+    }
+
+    @Test fun survivesBackgrounding() = Screen().use { screen ->
+        play(screen, Color.GREEN)
+        repeat(5) { round ->
+            onMain { screen.destroySurface() }
+            Thread.sleep(200)
+            screen.expect(Color.GREEN, "return $round") { screen.createSurface() }
+        }
+    }
+
+    @Test fun changesResolution() = Screen().use { screen ->
+        play(screen, Color.GREEN)
+        repeat(4) { round ->
+            screen.expect(Color.GREEN, "clip $round") { player.seekToNextMediaItem() }
+            Thread.sleep(200)
+        }
+        assertEquals(setOf("640x360", "320x240"), sizes.toSet())
+    }
+
+    @Test fun swapsGraphsWithoutLeaks() = Screen().use { screen ->
+        play(screen, Color.GREEN)
+        repeat(24) { round ->
+            val color = if (round % 2 == 0) Color.BLUE else Color.GREEN
+            // Media3 1.11.2 to 1.12.0-rc02 freezes, with its own effects too, when effects change once the
+            // decoder has reached the end of a clip.
+            if (round % 2 == 0) screen.expect(Color.GREEN, "rewind $round") { player.seekTo(0, 0) }
+            screen.expect(color, "swap $round") { player.setVideoEffects(listOf(effect(color))) }
+        }
+        // The first swaps fill Media3's own pools.
+        val counts = objects.drop(4)
+        assertTrue(counts.size >= 16, "only ${objects.size} effects were built")
+        assertEquals(counts.first(), counts.last(), "GL objects grow: $counts")
+    }
+
+    /** Opt-in, see [ContextLossTest]. The process must survive, and a lighter shader must play afterwards. */
+    @Test fun recoversFromGpuReset() = Screen().use { screen ->
+        assumeTrue("pass -e gpuReset true", InstrumentationRegistry.getArguments().getString("gpuReset") == "true")
+        play(screen, Color.GREEN)
+        onMain { player.setVideoEffects(listOf(UserShaderGlEffect(UserShaderParser.parse(HEAVY)))) }
+        val deadline = System.nanoTime() + 20_000_000_000
+        while (error == null && System.nanoTime() < deadline) Thread.sleep(20)
+        val causes = generateSequence<Throwable>(error) { it.cause }.toList()
+        // The old player keeps its dead context.
+        onMain { player.release() }
+        start()
+        // A GPU that did not reset may still be busy, and must not delay the next test.
+        Screen().use { next -> play(next, Color.BLUE, seconds = 60) }
+        assumeTrue("this GPU finished the pass", causes.isNotEmpty())
+        assertTrue(causes.any { it is GpuContextLostException }, "$causes")
+    }
+
+    private fun play(screen: Screen, color: Int, seconds: Int = 5) = screen.expect(color, "first frame", seconds) {
+        player.setVideoEffects(listOf(effect(color)))
+        player.setVideoSurfaceHolder(screen)
+        player.prepare()
+        player.play()
+    }
+
+    private fun effect(color: Int): GlEffect {
+        val rgb = "${Color.red(color) / 255}.0, ${Color.green(color) / 255}.0, ${Color.blue(color) / 255}.0"
+        val shader = UserShaderParser.parse(
+            "//!HOOK MAIN\n//!BIND HOOKED\n//!SAVE A\nvec4 hook() { return HOOKED_tex(HOOKED_pos); }\n" +
+                "//!HOOK MAIN\n//!BIND A\nvec4 hook() { return vec4($rgb, 1.0) + 0.001 * A_tex(A_pos); }\n",
+        )
+        val inner = UserShaderGlEffect(shader) { stats ->
+            sizes += "${stats.outputWidth}x${stats.outputHeight}"
+            stats.degradedReason?.let { degraded += it }
+        }
+        return object : GlEffect {
+            override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
+                objects += GlObjects.count()
+                return inner.toGlShaderProgram(context, useHdr)
+            }
+        }
+    }
+
+    private fun onMain(action: () -> Unit) = instrumentation.runOnMainSync(action)
+
+    /** A SurfaceHolder over an ImageReader: the player treats it as a view's surface. */
+    private inner class Screen : SurfaceHolder, AutoCloseable {
+        private val callbacks = mutableListOf<SurfaceHolder.Callback>()
+        private var reader = newReader()
+        private var valid = true
+        private val frames = AtomicInteger()
+        @Volatile private var color = 0
+
+        private fun newReader() = ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 3).apply {
+            setOnImageAvailableListener({ source ->
+                source.acquireLatestImage()?.use { image ->
+                    val plane = image.planes[0]
+                    val at = HEIGHT / 2 * plane.rowStride + WIDTH / 2 * plane.pixelStride
+                    val (r, g, b) = List(3) { plane.buffer.get(at + it).toInt() and 255 }
+                    color = Color.rgb(r, g, b)
+                    frames.incrementAndGet()
+                }
+            }, Handler(readerThread.looper))
+        }
+
+        /** Runs [action] on the main thread and waits for a new frame of [expected] colour. */
+        fun expect(expected: Int, step: String, seconds: Int = 5, action: () -> Unit) {
+            var from = 0
+            onMain {
+                from = frames.get()
+                action()
+            }
+            val deadline = System.nanoTime() + seconds * 1_000_000_000L
+            while (System.nanoTime() < deadline && error == null && !(frames.get() > from && close(color, expected))) {
+                Thread.sleep(5)
+            }
+            assumeTrue("$step: Media3 lost a race, androidx/media issue 2956", !isMedia3SeekRace(error))
+            assertNull(error, "$step: ${error?.errorCodeName} ${error?.cause}")
+            assertTrue(degraded.isEmpty(), "$step: $degraded")
+            assertTrue(frames.get() > from, "$step: no frame in $seconds s")
+            assertTrue(close(color, expected), "$step: ${Integer.toHexString(color)}")
+        }
+
+        /** Rarely, a seek empties Media3's frame queue while its GL thread is reading from it. */
+        private fun isMedia3SeekRace(error: Throwable?): Boolean {
+            val root = generateSequence(error) { it.cause }.lastOrNull()
+            return root is NoSuchElementException &&
+                root.stackTrace.any { it.className == "androidx.media3.effect.ExternalTextureManager" }
+        }
+
+        private fun close(a: Int, b: Int) = abs(Color.red(a) - Color.red(b)) < 24 &&
+            abs(Color.green(a) - Color.green(b)) < 24 && abs(Color.blue(a) - Color.blue(b)) < 24
+
+        fun destroySurface() {
+            callbacks.toList().forEach { it.surfaceDestroyed(this) }
+            valid = false
+            reader.close()
+        }
+
+        fun createSurface() {
+            reader = newReader()
+            valid = true
+            callbacks.toList().forEach {
+                it.surfaceCreated(this)
+                it.surfaceChanged(this, PixelFormat.RGBA_8888, WIDTH, HEIGHT)
+            }
+        }
+
+        override fun close() {
+            onMain {
+                player.clearVideoSurfaceHolder(this)
+                if (valid) reader.close()
+            }
+        }
+
+        override fun addCallback(callback: SurfaceHolder.Callback) { callbacks += callback }
+        override fun removeCallback(callback: SurfaceHolder.Callback) { callbacks -= callback }
+        override fun getSurface(): Surface? = if (valid) reader.surface else null
+        override fun getSurfaceFrame() = Rect(0, 0, WIDTH, HEIGHT)
+        override fun isCreating() = false
+        @Deprecated("unused") override fun setType(type: Int) = Unit
+        override fun setFixedSize(width: Int, height: Int) = Unit
+        override fun setSizeFromLayout() = Unit
+        override fun setFormat(format: Int) = Unit
+        override fun setKeepScreenOn(on: Boolean) = Unit
+        override fun lockCanvas(): Canvas? = null
+        override fun lockCanvas(dirty: Rect?): Canvas? = null
+        override fun unlockCanvasAndPost(canvas: Canvas?) = Unit
+    }
+
+    private companion object {
+        const val WIDTH = 640
+        const val HEIGHT = 360
+        const val HEAVY = "//!HOOK MAIN\n//!BIND HOOKED\n//!COMPUTE 8 8\nvoid hook() {\n" +
+            "float x = HOOKED_pos.x;\n" +
+            "for (int i = 0; i < 2000000; i++) x = fract(sin(x * 12.9898 + HOOKED_pos.y) * 437.5);\n" +
+            "imageStore(out_image, ivec2(gl_GlobalInvocationID.xy), vec4(x, 0.0, 0.0, 1.0));\n}\n"
+    }
+}
