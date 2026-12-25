@@ -313,10 +313,10 @@ the shader after 0.2.0 and names what was missing.
 | bjin | `ravu-r4-yuv.hook` | matches | |
 | bjin | `ravu-r4.hook` | matches | |
 | bjin | `ravu-zoom-r2.hook` | matches | |
-| garamond13 | `2d_image_resampling.glsl` | matches | local `const` |
-| garamond13 | `FastCatmullRom_CHROMA.glsl` | matches | local `const` |
-| garamond13 | `FastCatmullRom_LUMA.glsl` | matches | local `const` |
-| garamond13 | `FastCatmullRom_MAIN.glsl` | matches | local `const` |
+| garamond13 | `2d_image_resampling.glsl` | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
+| garamond13 | `FastCatmullRom_CHROMA.glsl` | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
+| garamond13 | `FastCatmullRom_LUMA.glsl` | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
+| garamond13 | `FastCatmullRom_MAIN.glsl` | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | garamond13 | `altDownscaleLuma.glsl` | matches | |
 | garamond13 | `altDownscaleLumaGaussian.glsl` | matches | |
 | garamond13 | `altDownscaleLumaGaussianUnsharp.glsl` | matches | |
@@ -357,7 +357,7 @@ the shader after 0.2.0 and names what was missing.
 | haasn | `antiring.hook` | matches | |
 | hooke007 | `AMD_BCAS_RT.glsl` | matches | |
 | hooke007 | `AMD_CAS_luma_RT.glsl` | matches | |
-| hooke007 | `AMD_FSR1_RT.glsl` | matches | local `const` |
+| hooke007 | `AMD_FSR1_RT.glsl` | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | hooke007 | `Adaptive_sharpen_RT.glsl` | fails: desktop GLSL | |
 | hooke007 | `LumaSharpen_RT.glsl` | matches | |
 | hooke007 | `aWarpSharp2_RT.glsl` | matches | |
@@ -426,7 +426,7 @@ the shader after 0.2.0 and names what was missing.
 | Source | Shader | Result | Fix |
 | --- | --- | --- | --- |
 | bjin | `acme-0.5x.hook` | matches | |
-| hooke007 | `DPID_RT.glsl` | matches | local `const` |
+| hooke007 | `DPID_RT.glsl` | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | hooke007 | `kDPID_luma_RT.glsl` | matches | |
 | hooke007 | `kSSIM_dscale_luma.glsl` | matches | |
 | hooke007 | `kSSIM_dscale_md.glsl` | never activates | |
@@ -572,7 +572,7 @@ the shader after 0.2.0 and names what was missing.
 | hdr-toys | `tone-mapping_bt2390.glsl` | matches | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): `ENUM` names |
 | hdr-toys | `tone-mapping_bt2446a.glsl` | matches | |
 | hdr-toys | `tone-mapping_bt2446b.glsl` | matches | |
-| hdr-toys | `tone-mapping_bt2446c.glsl` | matches | local `const` |
+| hdr-toys | `tone-mapping_bt2446c.glsl` | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | hdr-toys | `tone-mapping_false.glsl` | matches | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): `ENUM` names |
 | hdr-toys | `tone-mapping_linear.glsl` | matches | |
 | hdr-toys | `tone-mapping_reinhard.glsl` | matches | |
@@ -636,7 +636,7 @@ the shader after 0.2.0 and names what was missing.
 | bjin | `hyperview.hook` | fails: desktop GLSL | |
 | bjin | `lensfix-ewa.hook` | fails: libplacebo reports errors too | |
 | bjin | `lensfix.hook` | matches | |
-| hooke007 | `AMD_FidelityFX_Lens_RT.glsl` | runs, not verified | local `const` |
+| hooke007 | `AMD_FidelityFX_Lens_RT.glsl` | runs, not verified | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | hooke007 | `ASCII_art.glsl` | runs, not verified | |
 | hooke007 | `NLS_RT.glsl` | fails: desktop GLSL | |
 | hooke007 | `mirror_RT.glsl` | matches | |
