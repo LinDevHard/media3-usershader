@@ -192,7 +192,7 @@ the shader after 0.2.0 and names what was missing.
 | Artoriuz | `ArtCNN_C4F16.glsl` | matches | matches | |
 | Artoriuz | `ArtCNN_C4F16_DN.glsl` | matches | matches | |
 | Artoriuz | `ArtCNN_C4F16_DS.glsl` | matches | matches | |
-| Artoriuz | `ArtCNN_C4F32.glsl` | matches | matches | [`0ab424d`](https://github.com/LinDevHard/media3-usershader/commit/0ab424d): noise on Adreno |
+| Artoriuz | `ArtCNN_C4F32.glsl` | matches | matches | [`0ab424d`](https://github.com/LinDevHard/media3-usershader/commit/0ab424d): noise on Adreno; [`b910c58`](https://github.com/LinDevHard/media3-usershader/commit/b910c58): GPU reset at 720p on Adreno |
 | Artoriuz | `ArtCNN_C4F32_DN.glsl` | matches | matches | [`0ab424d`](https://github.com/LinDevHard/media3-usershader/commit/0ab424d): noise on Adreno |
 | Artoriuz | `ArtCNN_C4F32_DS.glsl` | matches | matches | [`0ab424d`](https://github.com/LinDevHard/media3-usershader/commit/0ab424d): noise on Adreno |
 | funnyplanter | `CuNNy-2x12-DS-Q.glsl` | fails: needs SPIR-V intrinsics | fails: needs SPIR-V intrinsics | |
