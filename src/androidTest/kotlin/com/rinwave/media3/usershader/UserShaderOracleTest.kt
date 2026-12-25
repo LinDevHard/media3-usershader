@@ -57,11 +57,15 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
     }
 
     /** Runs [shader] on `oracle/input-[input].png` with the `OUTPUT` size [target]. */
-    private fun run(shader: String, input: String, target: Size, raw: Boolean = false): Bitmap {
-        UserShaderImageProcessor(shader(shader, raw), targetSize = target).use { processor ->
+    private fun run(shader: String, input: String, target: Size, raw: Boolean = false, idle: Boolean = false): Bitmap {
+        val document = shader(shader, raw)
+        UserShaderImageProcessor(document, targetSize = target).use { processor ->
             val result = processor.process(bitmap("oracle/input-$input.png"))
-            assertTrue(result.stats.passes.isNotEmpty() || result.stats.degradedReason != null, "$shader: no active pass")
             assertNull(result.stats.degradedReason, "$shader fell back to a copy")
+            // The runtime adds passes of its own, such as plane extraction.
+            val expected = if (idle) emptyList() else document.passes.map { it.desc }
+            val ran = result.stats.passes.map { it.description }
+            assertEquals(expected, ran.filter { idle || it in expected }, "$shader ran other passes")
             assertEquals(target.width to target.height, result.bitmap.width to result.bitmap.height, shader)
             return result.bitmap
         }
@@ -71,13 +75,16 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
     fun matchesLibplacebo() {
         assumeTrue("${case.name} has no libplacebo reference", case.pixels)
         val expected = bitmap(case.reference)
-        val actual = run(case.shader, case.input, Size(expected.width, expected.height), case.raw)
+        val actual = run(case.shader, case.input, Size(expected.width, expected.height), case.raw, case.idle)
         val difference = compare(expected, actual)
         Log.i(TAG, "${case.name}: $difference")
         val passed = difference.max <= case.max &&
             difference.mean <= case.mean &&
             difference.outliers <= case.outliers
-        if (!passed) saveForInspection(case.name, actual)
+        if (!passed) {
+            saveForInspection(case.name, actual)
+            saveForInspection("${case.name}-difference", differencePicture(expected, actual))
+        }
         assertTrue(
             passed,
             "${case.name} differs from libplacebo: $difference " +
@@ -95,6 +102,21 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
         Log.i(TAG, "${case.name}: bar edges shifted by ${"%+.3f".format(shift)} px")
         if (abs(shift) > case.shift) saveForInspection(case.name, actual)
         assertTrue(abs(shift) <= case.shift, "${case.name} moves the picture by $shift px (allowed ±${case.shift})")
+    }
+
+    /** Per-channel difference, amplified so that 8 steps are already white. */
+    private fun differencePicture(expected: Bitmap, actual: Bitmap): Bitmap {
+        val a = pixels(expected)
+        val b = pixels(actual)
+        fun step(x: Int, y: Int) = (abs(x - y) * DIFFERENCE_GAIN).coerceAtMost(255)
+        val difference = IntArray(a.size) { i ->
+            Color.rgb(
+                step(Color.red(a[i]), Color.red(b[i])),
+                step(Color.green(a[i]), Color.green(b[i])),
+                step(Color.blue(a[i]), Color.blue(b[i])),
+            )
+        }
+        return Bitmap.createBitmap(difference, expected.width, expected.height, Bitmap.Config.ARGB_8888)
     }
 
     private data class Difference(
@@ -185,7 +207,7 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
         dir.mkdirs()
         val file = File(dir, "oracle-$name.png")
         file.outputStream().use { actual.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        Log.i(TAG, "$name: our output saved to ${file.absolutePath}")
+        Log.i(TAG, "$name: picture saved to ${file.absolutePath}")
     }
 
     companion object {
@@ -198,6 +220,7 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
         private const val TAG = "UserShaderOracle"
         private const val CHANNELS = 3
         private const val OUTLIER_STEPS = 2
+        const val DIFFERENCE_GAIN = 32
 
         /** A row of the input inside the colour bars, below the gradient band. */
         private const val BAR_ROW = 0.88f

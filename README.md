@@ -348,15 +348,17 @@ for the full feature matrix and implementation details.
 
 ### Compute compatibility in 0.2.0
 
-Place unconditional `#extension` directives at the start of each pass body.
+Place `#extension` directives at the start of each pass body. They may be inside
+`#if` blocks that hold no code.
 Compute `*_pos` uses the pixel center in the current output image, while
 `*_pt` remains the reciprocal size of the bound input.
 
 [ArtCNN C4F16](https://github.com/Artoriuz/ArtCNN/blob/0837e5326e710f49e2ab0a8d995da0708047442e/GLSL/ArtCNN_C4F16.glsl)
 and [CuNNy 2x12 DS](https://github.com/funnyplanter/CuNNy/blob/906031bb00c15dd6a6bbbaa21c0eb0b724ca8437/mpv/ds/CuNNy-2x12-DS.glsl)
-passed a 48×32 to 96×64 edge-position smoke test on a Pixel 9 Pro XL and
-an emulator. This checks compilation and basic geometry only. Other model
-variants and pixel-level parity with mpv remain unverified.
+match libplacebo within 4 steps of 255 on Mali-G715 and Adreno 730. The
+device tests cover a test pattern, checkerboards, an odd-sized picture and a
+video frame. See the [compatibility survey](docs/shader-compatibility.md) for
+other variants.
 
 ## Known limits
 

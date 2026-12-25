@@ -82,16 +82,17 @@ void main() {
         caps: RuntimeCapabilities = RuntimeCapabilities.BASELINE,
         isFinal: Boolean = false,
         paramValues: Map<String, Float> = emptyMap(),
-    ): String = PortableMacros.expand(buildString {
+    ): String = adapt(buildString {
         appendLine(glslVersion(caps))
-        val body = appendExtensionHeader(pass.body)
+        val params = Params(pass, document, paramValues + pass.parameterValues)
+        val body = appendExtensionHeader(pass.body, params)
         appendLine("precision highp float;")
         appendLine("precision highp sampler2D;")
         appendLine("precision highp sampler3D;")
         appendLine("in vec2 v_texcoord;")
         appendLine("out vec4 frag_out;")
         appendGlobals()
-        appendParams(pass, document, paramValues + pass.parameterValues)
+        append(params.remaining())
         val binds = pass.binds.distinct()
         for (bind in binds) {
             appendBind(bind, document, pass.body, posExpression = "v_texcoord", gather = caps.gather)
@@ -119,10 +120,11 @@ void main() {
         hook: String = pass.hooks.first(),
         document: ShaderDocument = ShaderDocument.EMPTY,
         paramValues: Map<String, Float> = emptyMap(),
-    ): String = PortableMacros.expand(buildString {
+    ): String = adapt(buildString {
         val layout = requireNotNull(pass.compute) { "not a compute pass: '${pass.desc}'" }
         appendLine("#version 310 es")
-        val body = appendExtensionHeader(pass.body)
+        val params = Params(pass, document, paramValues + pass.parameterValues)
+        val body = appendExtensionHeader(pass.body, params)
         appendLine("precision highp float;")
         appendLine("precision highp sampler2D;")
         appendLine("precision highp sampler3D;")
@@ -133,7 +135,7 @@ void main() {
         )
         appendLine("layout(rgba16f, binding = 0) uniform writeonly highp image2D out_image;")
         appendGlobals()
-        appendParams(pass, document, paramValues + pass.parameterValues)
+        append(params.remaining())
         val binds = pass.binds.distinct()
         for (bind in binds) {
             appendBind(
@@ -146,7 +148,7 @@ void main() {
         }
         appendStageAlias(binds, UserShaderParser.HOOKED, hook, gather = true)
         appendLine()
-        appendLine(esComputeBody(uniformTileLoops(body)))
+        appendLine(uniformTileLoops(body))
         appendLine()
         appendLine("void main() {")
         appendLine("  hook();")
@@ -164,33 +166,40 @@ void main() {
     private fun uniformTileLoops(body: String): String =
         if ("shared " in body && "barrier()" in body) body.replace(tileLoopExit, "$1 continue;") else body
 
-    // ArtCNN tiled kernels use desktop GLSL runtime const initializers and
-    // unsigned invocation IDs with signed array offsets and loop bounds.
-    private val tileValue = Regex("""\bconst (?=ivec2 (?:input|output)_base\b|(?:F|V4) inp_\d+_\d+_\d+\b)""")
+    private fun adapt(shader: String): String = LocalDeclarations.adapt(PortableMacros.expand(shader))
 
-    private fun esComputeBody(body: String): String {
-        val local = "const uvec2 local_xy = gl_LocalInvocationID.xy;"
-        if (local !in body || "shared " !in body || "wg_size" !in body) return body
-        return body.replace(local, "ivec2 local_xy = ivec2(gl_LocalInvocationID.xy);")
-            .replace("uint y = local_xy.y", "int y = local_xy.y")
-            .replace("uint x = local_xy.x", "int x = local_xy.x")
-            .replace(tileValue, "")
-    }
+    private val headerToken = Regex("""\s+|//[^\n]*|/\*[\s\S]*?\*/|#[^\n]*(?:(?<=\\)\n[^\n]*)*""")
+    private val headerDirective = Regex("""#[ \t]*(\w+)""")
 
-    // Preserve comments and directive order. Never pull directives out of conditional blocks.
-    private val headerToken = Regex("""\s+|//[^\n]*|/\*[\s\S]*?\*/|#[ \t]*extension\b[^\n]*""")
-
-    private fun StringBuilder.appendExtensionHeader(source: String): String {
+    /**
+     * Moves the directives that lead [source], up to its last `#extension`, before the
+     * declarations and returns the rest. A conditional block moves whole or not at all:
+     * one that also holds code stays in the body.
+     */
+    private fun StringBuilder.appendExtensionHeader(source: String, params: Params): String {
         if ("extension" !in source) return source
         var offset = 0
         var end = 0
+        var depth = 0
+        var extension = false
         while (offset < source.length) {
             val token = headerToken.matchAt(source, offset) ?: break
             offset = token.range.last + 1
-            if (source[token.range.first] == '#') end = offset
+            when (headerDirective.matchAt(token.value, 0)?.groupValues?.get(1)) {
+                null -> continue
+                "if", "ifdef", "ifndef" -> depth++
+                "endif" -> depth--
+                "extension" -> extension = true
+            }
+            if (extension && depth == 0) {
+                end = offset
+                extension = false
+            }
         }
         if (end == 0) return source
-        appendLine(source.substring(0, end))
+        val header = source.substring(0, end)
+        if (headerDirective.findAll(header).any { it.groupValues[1].startsWith("if") }) append(params.takeMacros())
+        appendLine(header)
         return source.substring(end)
     }
 
@@ -215,16 +224,37 @@ void main() {
         appendLine("#define delinearize us_delinearize")
     }
 
-    /** `//!PARAM` blocks as compile-time constants/defines with their effective values. */
-    private fun StringBuilder.appendParams(
+    /**
+     * `//!PARAM` blocks as compile-time constants or defines with their effective values.
+     * An `#extension` condition may test the macros, so they can be taken ahead of the rest.
+     */
+    private class Params(pass: UserShaderPass, document: ShaderDocument, values: Map<String, Float>) {
+        private val macros = StringBuilder()
+        private val all = StringBuilder()
+        private val declarations = StringBuilder()
+        private var taken = false
+
+        init {
+            appendParams(all, all, pass, document, values)
+            appendParams(macros, declarations, pass, document, values)
+        }
+
+        fun takeMacros(): CharSequence = macros.also { taken = true }
+
+        fun remaining(): CharSequence = if (taken) declarations else all
+    }
+
+    private fun appendParams(
+        macros: StringBuilder,
+        declarations: StringBuilder,
         pass: UserShaderPass,
         document: ShaderDocument,
         values: Map<String, Float>,
     ) {
         for (param in pass.parameters ?: document.params) {
             if (param.name in document.dynamicNames && param.name !in pass.parameterValues) {
-                appendLine("uniform highp ${param.scalarType} ${param.name};")
-                appendOptions(param)
+                declarations.appendLine("uniform highp ${param.scalarType} ${param.name};")
+                macros.appendOptions(param)
                 continue
             }
             val override = values[param.name]
@@ -235,13 +265,13 @@ void main() {
                 // numeric override replaces it.
                 val value = override?.let { typeToken.glslLiteral(param.effective(it).toString()) }
                     ?: param.initialValue
-                appendLine("#define ${param.name} $value")
+                macros.appendLine("#define ${param.name} $value")
             } else {
                 val type = typeToken.ifEmpty { "float" }
                 val raw = override?.let { param.effective(it).toString() } ?: param.initialValue
-                appendLine("const $type ${param.name} = ${typeToken.glslLiteral(raw)};")
+                declarations.appendLine("const $type ${param.name} = ${typeToken.glslLiteral(raw)};")
             }
-            appendOptions(param)
+            macros.appendOptions(param)
         }
     }
 

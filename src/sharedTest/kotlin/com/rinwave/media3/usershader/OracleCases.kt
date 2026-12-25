@@ -9,7 +9,7 @@ package com.rinwave.media3.usershader
 internal data class OracleCase(
     val name: String,
     val shader: String,
-    /** `colour` or `grey`: the picture is `oracle/input-<input>.png`. */
+    /** One of [INPUTS]: the picture is `oracle/input-<input>.png`. */
     val input: String,
     val scale: Int,
     /** `rgb`, `yuv` or `yuv420`: how libplacebo received the picture (the reference only). */
@@ -18,6 +18,8 @@ internal data class OracleCase(
     val geometry: Boolean,
     /** Compare [pixels] with `//!OFFSET` removed on both sides, before any position correction. */
     val raw: Boolean = false,
+    /** The `//!WHEN` gate is closed: no pass may run and the picture stays as it was. */
+    val idle: Boolean = false,
     val max: Int = DEFAULT_MAX,
     val mean: Double = DEFAULT_MEAN,
     val outliers: Double = 0.0,
@@ -35,12 +37,15 @@ internal data class OracleCase(
         const val DEFAULT_MEAN = 0.1
         const val DEFAULT_SHIFT = 0.1f
         private const val FIXED_FIELDS = 6
-        private val INPUTS = setOf("colour", "grey")
+        private val INPUTS = setOf(
+            "colour", "grey", "colour-odd", "grey-odd", "grey-checker", "colour-frame", "grey-frame",
+        )
         private val PLANES = setOf("rgb", "yuv", "yuv420")
         private val CHECKS = mapOf(
             "pixels" to (true to false),
             "geometry" to (false to true),
             "pixels+geometry" to (true to true),
+            "idle" to (true to false),
             "raw" to (true to false),
             "raw+geometry" to (true to true),
         )
@@ -84,7 +89,10 @@ internal data class OracleCase(
             require(checks != null) { "checks must be one of ${CHECKS.keys}" }
             val (pixels, geometry) = checks
             require(!geometry || (input == "grey" && scale == 2)) { "the geometry check needs a grey input at scale 2" }
-            return OracleCase(fields[0], fields[1], input, scale, planes, pixels, geometry, raw = fields[5].startsWith("raw"))
+            return OracleCase(
+                fields[0], fields[1], input, scale, planes, pixels, geometry,
+                raw = fields[5].startsWith("raw"), idle = fields[5] == "idle",
+            )
         }
 
         /** `key=value` options after the positional fields. */

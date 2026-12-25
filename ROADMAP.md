@@ -9,7 +9,7 @@ Partly finished work is split into separate lines.
 Priorities draw on two sets of measurements from December 2026:
 
 - the [shader compatibility survey](docs/shader-compatibility.md): 467 files on Mali-G715,
-  of which 249 match libplacebo and 118 fail;
+  of which 321 match libplacebo and 102 fail (249 and 118 in 0.2.0);
 - the [Sakuro upscaling benchmark](https://github.com/LinDevHard/sakuro/blob/3d24010f3ba9eea7b7c053d28a996309f9010f12/docs/research/shader-upscaling.md):
   quality and cost on Mali-G715 and Adreno 730.
 
@@ -19,32 +19,36 @@ Priorities draw on two sets of measurements from December 2026:
 
 - [x] Generate libplacebo references for ten shaders, including CuNNy fast DS, with 2× scaling,
   chroma and `//!OFFSET` cases.
-- [ ] Add references for ArtCNN C4F16 and CuNNy 2x12 DS at pinned revisions.
-- [ ] Add natural frames, checkerboards, odd dimensions and an inactive `WHEN` gate.
-- [ ] Record the reference tool version. Check redistribution rights before committing fixtures.
+- [x] Add references for ArtCNN C4F16 and CuNNy 2x12 DS at pinned revisions.
+- [x] Add checkerboards, odd dimensions, a frame of the demo clip and an inactive `WHEN` gate.
+- [x] Record the reference tool versions and the licenses of the added shaders.
+- [ ] Add a live-action frame. The demo clip is an illustration. It needs a source with a
+  license that allows redistribution.
 
 **Automated comparison**
 
 - [x] Check output size and fallback status before comparing pixels. Report mean, maximum and
   edge errors, with separate tolerances for each shader.
 - [x] Test on a device that compute positions follow the output size, not the input size.
-- [ ] Check which passes ran, and save a difference image. Only our output is saved now.
-- [ ] Add the survey runner to `tools/`. It was a one-off script.
-- [ ] Rerun the surveyed chroma and `//!OFFSET` files with the 4:2:0 and unshifted references.
+- [x] Check which passes ran, and save a difference image when a comparison fails.
+- [x] Add the survey runner to [tools/shader-survey](tools/shader-survey/README.md).
+- [x] Rerun the surveyed chroma and `//!OFFSET` files with the 4:2:0 and unshifted references.
 
 **GLSL ES compatibility**
 
 - [x] Cover reserved bindings, multiline comments, signed indexing and local constants.
 - [x] Support 3D textures, `ENUM` names, `linearize` guards, initial buffer data and `==`.
 - [x] Compile a shader with the device's driver before import (`checkOnDevice`).
-- [ ] Cover extension directives inside `#if` blocks.
-- [ ] Replace spelling-dependent ArtCNN rewrites with scoped token handling, once ArtCNN has
-  a reference.
+- [x] Accept extension directives inside `#if` blocks.
+- [x] Replace spelling-dependent ArtCNN rewrites with scoped token handling. It also made eight other
+  surveyed files compile.
 
 **Broken output on Adreno**
 
 - [x] Fix CuNNy noise: the driver lost `barrier()` synchronization after an early loop exit.
 - [x] Fix KrigBilateral, which did not compile.
+- [ ] Fix `gather_*` builds of RAVU and NNEDI3: up to 1.1 % of pixels are wrong at sharp edges. They
+  gather exactly between texels, where the GPU may round either way.
 - [ ] Fix ArtCNN C4F32 with `mediump`. It draws noise too, but renders correctly without `shared`
   memory. Check whether the cause is the same.
 
@@ -83,7 +87,7 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   the 4 surveyed files that require it.
 - [ ] **Heavy shaders.** ArtCNN C4F32 at 720p reset the GPU context on Adreno. Detect
   context loss, report it and let the host app recover playback.
-- [ ] **Desktop GLSL prototype.** GLSL ES rejects 72 surveyed files, including SGSR,
+- [ ] **Desktop GLSL prototype.** GLSL ES rejects 68 surveyed files, including SGSR,
   NVScaler and nlmeans. Enabling GLES extensions fixed only 6 on the Pixel.
   Try glslang with SPIRV-Cross, and record how many files then match
   libplacebo, the added binary size and the translation time. Ship it only if

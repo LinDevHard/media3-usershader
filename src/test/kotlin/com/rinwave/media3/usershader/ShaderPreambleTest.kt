@@ -194,8 +194,32 @@ class ShaderPreambleTest {
         }
     }
 
+    @Test fun conditionalExtensionsPrecedeDeclarations() {
+        val header = "#ifdef GL_EXT_a\n#extension GL_EXT_a : enable\n#define V4 f16vec4\n#else\n#define V4 vec4\n#endif"
+        val compute = pass("$header\nvoid hook() {}").copy(compute = ComputeLayout(1, 1, 1, 1))
+        val source = ShaderPreamble.computeShader(compute)
+        assertTrue(source.indexOf("#endif") < source.indexOf("precision highp float"))
+        assertEquals(1, source.split("#extension").size - 1)
+    }
+
+    @Test fun conditionalExtensionsMayTestParameters() {
+        val document = UserShaderParser.parse(
+            "//!PARAM MODE\n//!TYPE DEFINE\n1\n//!HOOK MAIN\n//!BIND HOOKED\n#if MODE == 1\n#extension GL_EXT_a : enable\n#endif\n" +
+                "vec4 hook() { return vec4(1.0); }",
+        )
+        val source = ShaderPreamble.fragmentShader(document.passes.single(), document = document)
+        assertTrue(source.indexOf("#define MODE") in 0 until source.indexOf("#if MODE"))
+        assertTrue(source.indexOf("#endif") < source.indexOf("precision highp float"))
+    }
+
+    @Test fun conditionalExtensionsStayWithTheirCode() {
+        val body = "#if 1\n#extension GL_EXT_a : enable\nfloat f() { return 1.0; }\n#endif\nvoid hook() {}"
+        assertTrue(body in ShaderPreamble.computeShader(pass(body).copy(compute = ComputeLayout(1, 1, 1, 1))))
+    }
+
     @Test fun tiledComputeUsesSignedIndicesAndPreservesGlobalConstants() {
         val shader = pass("""
+            #define F float
             const ivec2 wg_size = ivec2(gl_WorkGroupSize);
             shared F inp[1][4][4];
             void hook() {

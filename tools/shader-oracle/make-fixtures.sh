@@ -2,12 +2,13 @@
 # Renders the libplacebo references UserShaderOracleTest holds the Media3
 # runtime to, for every "pixels" case in oracle-cases.txt, into
 # src/androidTest/assets/oracle/:
-#   input-colour.png, input-grey.png — the pictures every case starts from;
-#   <case>.png                       — libplacebo's output for that case.
+#   input-*.png — the pictures the cases start from;
+#   <case>.png  — libplacebo's output for that case.
 #
 # To add a shader: one line in oracle-cases.txt (its header documents the
 # format), then run this. Needs a C compiler, ffmpeg and libplacebo with Vulkan
-# (macOS: brew install ffmpeg libplacebo molten-vk vulkan-loader).
+# (macOS: brew install ffmpeg libplacebo molten-vk vulkan-loader). README.md records
+# the versions and revisions behind the committed files.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -30,19 +31,36 @@ ffmpeg -v error -y -f lavfi -i "testsrc2=size=${width}x${height}:rate=1" -frames
 # exact Y and neutral chroma, so the LUMA cases compare the luma path alone.
 ffmpeg -v error -y -i "$work/colour.ppm" -vf "format=gray,format=rgb24" "$work/grey.ppm"
 
+# Odd sizes show rounding errors in pass and workgroup counts.
+for name in colour grey; do
+  ffmpeg -v error -y -i "$work/$name.ppm" -vf "crop=$((width - 1)):$((height - 1)):0:0:exact=1" "$work/$name-odd.ppm"
+done
+# Checkerboards with 1, 2, 3 and 8 px cells, side by side.
+awk -v w=$width -v h=$height 'BEGIN {
+  print "P3"; print w, h; print 255; split("1 2 3 8", cell, " ")
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    c = cell[int(x * 4 / w) + 1]; v = (int(x / c) + int(y / c)) % 2 ? 235 : 16; print v, v, v
+  }
+}' > "$work/checker.txt"
+ffmpeg -v error -y -f image2pipe -c:v ppm -i "$work/checker.txt" -pix_fmt rgb24 "$work/grey-checker.ppm"
+# A compressed video frame of the demo clip, which this project drew itself.
+ffmpeg -v error -y -i "$module/demo/src/main/res/raw/dusk.mp4" \
+  -vf "crop=960:540:0:150,scale=${width}:${height}:flags=lanczos+accurate_rnd,format=rgb24" -frames:v 1 "$work/colour-frame.ppm"
+ffmpeg -v error -y -i "$work/colour-frame.ppm" -vf "format=gray,format=rgb24" "$work/grey-frame.ppm"
+
 rm -rf "$out"
 mkdir -p "$out"
-ffmpeg -v error -y -i "$work/colour.ppm" "$out/input-colour.png"
-ffmpeg -v error -y -i "$work/grey.ppm" "$out/input-grey.png"
 
 # Same fields as OracleCase.parse; the test itself validates the rest.
 while read -r name shader input scale planes checks _; do
   case "$checks" in
-    pixels | pixels+geometry | raw | raw+geometry) ;;
+    pixels | idle | pixels+geometry | raw | raw+geometry) ;;
     *) echo "$name: $checks only, no reference"; continue ;;
   esac
   [ -f "$shaders/$shader" ] || { echo "$name: no shader $shaders/$shader" >&2; exit 1; }
   source="$shaders/$shader"
+  [ -f "$out/input-$input.png" ] || ffmpeg -v error -y -i "$work/$input.ppm" "$out/input-$input.png"
+  read -r w h < <(sed -n 2p "$work/$input.ppm")
   case "$checks" in
     # Same edit as OracleCase.withoutOffsets.
     raw*) source="$work/$name.hook"; sed '/^[[:space:]]*\/\/!OFFSET/d' "$shaders/$shader" > "$source" ;;
@@ -50,7 +68,7 @@ while read -r name shader input scale planes checks _; do
   extra=()
   [ "$planes" = rgb ] || extra=("$planes")
   "$work/placebo_oracle" "$work/$input.ppm" "$source" "$work/$name.ppm" \
-    $((width * scale)) $((height * scale)) ${extra[@]+"${extra[@]}"}
+    $((w * scale)) $((h * scale)) ${extra[@]+"${extra[@]}"}
   ffmpeg -v error -y -i "$work/$name.ppm" "$out/$name.png"
-  echo "$name: ${width}x${height} -> $((width * scale))x$((height * scale)) ($planes)"
+  echo "$name: ${w}x${h} -> $((w * scale))x$((h * scale)) ($planes)"
 done < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$cases")

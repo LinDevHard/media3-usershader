@@ -72,6 +72,18 @@ class OracleCasesTest {
     }
 
     @Test
+    fun `inputs may be odd-sized, checkered or a video frame`() {
+        for (input in listOf("colour-odd", "grey-odd", "grey-checker", "colour-frame", "grey-frame")) {
+            assertEquals("oracle/input-$input.png", OracleCase.parse("a s.glsl $input 2 rgb pixels").single().inputPicture)
+        }
+    }
+
+    @Test
+    fun `idle cases expect no pass to run`() {
+        assertTrue(OracleCase.parse("a s.glsl grey 1 yuv idle").single().run { idle && pixels && !geometry })
+    }
+
+    @Test
     fun `comments and blank lines are skipped`() {
         val parsed = OracleCase.parse("# header\n\na s.glsl colour 1 rgb pixels  # trailing\n")
         assertEquals(listOf("a"), parsed.map { it.name })
@@ -82,6 +94,7 @@ class OracleCasesTest {
         val bad = listOf(
             "a s.glsl colour 3 rgb pixels" to "scale",
             "a s.glsl sepia 1 rgb pixels" to "input",
+            "a s.glsl grey-odd 2 yuv geometry" to "grey input at scale 2",
             "a s.glsl colour 1 cmyk pixels" to "planes",
             "a s.glsl colour 1 rgb vibes" to "checks",
             "a s.glsl colour 2 rgb geometry" to "grey input at scale 2",

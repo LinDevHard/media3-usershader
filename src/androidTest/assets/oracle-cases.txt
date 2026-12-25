@@ -6,8 +6,12 @@
 #
 # name      unique id; the libplacebo reference is oracle/<name>.png
 # shader    a file in src/test/resources/usershader/
-# input     colour | grey — oracle/input-<input>.png (192x108). Use grey for
-#           LUMA shaders: libplacebo then gets exact Y and neutral chroma.
+# input     oracle/input-<input>.png. Use a grey one for LUMA shaders:
+#           libplacebo then gets exact Y and neutral chroma.
+#           colour, grey             — test pattern, 192x108
+#           colour-odd, grey-odd     — the same cropped to 191x107
+#           grey-checker             — checkerboards of 1, 2, 3 and 8 px, 192x108
+#           colour-frame, grey-frame — a decoded H.264 frame of the demo clip, 192x108
 # scale     1 | 2 — output size (and OUTPUT for //!WHEN) relative to the input
 # planes    rgb | yuv | yuv420 — how libplacebo receives the picture: one sRGB
 #           plane, full-range BT.709 YCbCr planes (needed for LUMA hooks to
@@ -15,6 +19,7 @@
 # checks    pixels   — match libplacebo's output within the tolerance
 #           geometry — bar edges where an ideal 2x puts them (grey, scale 2);
 #                      for //!OFFSET shaders, which libplacebo leaves ~0.5 px off
+#           idle     — pixels, and //!WHEN must keep every pass from running
 #           raw      — pixels, with //!OFFSET removed from the shader on both sides
 #           pixels+geometry, raw+geometry — both
 # max       largest per-channel difference, 8-bit steps (default 2)
@@ -39,3 +44,21 @@ cunny-fast-ds      CuNNy-fast-DS.glsl             grey    2  yuv  pixels+geometr
 krig-bilateral     KrigBilateral.glsl             colour  1  yuv420  pixels  max=4 outliers=0.0005
 # Mali: max 1. Adreno 730: max 4, 0.14% of pixels over 2 steps.
 fast-bilateral     FastBilateral.glsl             colour  1  yuv420  pixels  max=6 outliers=0.002
+
+# Measured on Mali-G715 and Adreno 730. ArtCNN: max 2, mean 0.10 to 0.13. Checkerboards are the
+# hardest input: on Mali max 2, on Adreno max 4 and 0.11% of pixels over 2 steps. The other Adreno
+# outliers are 3 steps, on up to 0.04% of pixels.
+artcnn-c4f16             ArtCNN_C4F16.glsl             grey          2  yuv  pixels+geometry  mean=0.15
+artcnn-c4f16-odd         ArtCNN_C4F16.glsl             grey-odd      2  yuv  pixels  mean=0.15
+artcnn-c4f16-checker     ArtCNN_C4F16.glsl             grey-checker  2  yuv  pixels  max=6 mean=0.4 outliers=0.002
+artcnn-c4f16-frame       ArtCNN_C4F16.glsl             grey-frame    2  yuv  pixels  mean=0.2
+artcnn-c4f16-idle        ArtCNN_C4F16.glsl             grey          1  yuv  idle
+cunny-2x12-ds            CuNNy-2x12-DS.glsl            grey          2  yuv  pixels+geometry
+cunny-2x12-ds-odd        CuNNy-2x12-DS.glsl            grey-odd      2  yuv  pixels
+cunny-2x12-ds-checker    CuNNy-2x12-DS.glsl            grey-checker  2  yuv  pixels  max=4 mean=0.3 outliers=0.002
+cunny-2x12-ds-frame      CuNNy-2x12-DS.glsl            grey-frame    2  yuv  pixels
+cunny-2x12-ds-idle       CuNNy-2x12-DS.glsl            grey          1  yuv  idle
+anime4k-upscale-s-odd    Anime4K_Upscale_CNN_x2_S.glsl colour-odd    2  rgb  pixels  max=4 outliers=0.0005
+anime4k-upscale-s-frame  Anime4K_Upscale_CNN_x2_S.glsl colour-frame  2  rgb  pixels
+fsrcnnx-x2-odd           FSRCNNX_x2_8-0-4-1.glsl       grey-odd      2  yuv  pixels  max=8 outliers=0.002
+fsrcnnx-x2-frame         FSRCNNX_x2_8-0-4-1.glsl       grey-frame    2  yuv  pixels  max=8 outliers=0.002
