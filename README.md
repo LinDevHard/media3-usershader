@@ -247,14 +247,27 @@ overhead and CPU memory. If the plan exceeds the cap, the runtime skips
 graph allocation, reports `degradedReason` and passes through the original
 frame. The rejected estimate stays available in `plannedMemory`.
 
-Profiling defaults to off. With `GL_EXT_disjoint_timer_query`, the runtime
-polls completed queries without blocking. The latest GPU time includes the
-presentation pass and may lag playback. It remains null on unsupported devices
-or until a valid sample arrives. A timing discontinuity discards pending samples.
+Profiling defaults to off. The runtime never waits for a result: the latest
+time includes the presentation pass and may lag playback by a few frames. It
+stays null until a valid sample arrives. `diagnostics.gpuTimingMethod` tells
+how the current graph is timed:
+
+- `FENCE` on Android 13 and later with `EGL_ANDROID_native_fence_sync`. Two
+  fences bracket the graph, so compute passes count on every GPU. The result is
+  elapsed time and includes gaps while the GPU waits for commands or serves
+  another app. Short graphs therefore look slower than their GPU work: a 720p
+  blur read 1.8 ms against about 0.4 ms from a timer query. The fences
+  themselves added 0.7 to 1.7 ms per frame in that test, so turn profiling off
+  after measuring.
+- `TIMER_QUERY` elsewhere, with `GL_EXT_disjoint_timer_query`. It counts GPU
+  work alone. The driver invalidates samples when timing is disrupted.
+- `null` if neither works, or for compute graphs on Adreno without fences,
+  where timer queries leave the compute passes out.
 
 ### Pixel 9 Pro XL benchmark
 
-Android 17, Mali-G715, debug build. A separable blur samples three texels per
+Measured with 0.2.0 and timer queries, so later versions report higher GPU
+times here. Android 17, Mali-G715, debug build. A separable blur samples three texels per
 pass, first horizontally and then vertically, followed by presentation.
 Each size uses a solid RGBA8 input, 12 warm-up frames and 60 measured frames.
 Only the benchmark calls `glFinish()` after each frame. Wall time includes CPU

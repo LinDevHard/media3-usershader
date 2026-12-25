@@ -82,7 +82,7 @@ void main() {
         caps: RuntimeCapabilities = RuntimeCapabilities.BASELINE,
         isFinal: Boolean = false,
         paramValues: Map<String, Float> = emptyMap(),
-    ): String = buildString {
+    ): String = PortableMacros.expand(buildString {
         appendLine(glslVersion(caps))
         val body = appendExtensionHeader(pass.body)
         appendLine("precision highp float;")
@@ -107,7 +107,7 @@ void main() {
             appendLine("  frag_out = hook();")
         }
         appendLine("}")
-    }
+    })
 
     /**
      * Assembles the compute shader for a `//!COMPUTE` pass. The body defines
@@ -119,7 +119,7 @@ void main() {
         hook: String = pass.hooks.first(),
         document: ShaderDocument = ShaderDocument.EMPTY,
         paramValues: Map<String, Float> = emptyMap(),
-    ): String = buildString {
+    ): String = PortableMacros.expand(buildString {
         val layout = requireNotNull(pass.compute) { "not a compute pass: '${pass.desc}'" }
         appendLine("#version 310 es")
         val body = appendExtensionHeader(pass.body)
@@ -146,12 +146,23 @@ void main() {
         }
         appendStageAlias(binds, UserShaderParser.HOOKED, hook, gather = true)
         appendLine()
-        appendLine(esComputeBody(body))
+        appendLine(esComputeBody(uniformTileLoops(body)))
         appendLine()
         appendLine("void main() {")
         appendLine("  hook();")
         appendLine("}")
-    }
+    })
+
+    // CuNNy fills its tile border with `int ay = xy.y + y; if (ay >= 10) break;`.
+    private val tileLoopExit = Regex("""(\bint (a[xy]) = xy\.[xy] \+ [xy];\s*if \(\2 >= \d+\)) break;""")
+
+    /**
+     * Adreno loses `barrier()` synchronization after a loop that some invocations
+     * leave early, and whole workgroups turn to noise. The index only grows, so
+     * skipping the remaining iterations gives the same result as leaving the loop.
+     */
+    private fun uniformTileLoops(body: String): String =
+        if ("shared " in body && "barrier()" in body) body.replace(tileLoopExit, "$1 continue;") else body
 
     // ArtCNN tiled kernels use desktop GLSL runtime const initializers and
     // unsigned invocation IDs with signed array offsets and loop bounds.

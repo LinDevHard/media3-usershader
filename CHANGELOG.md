@@ -8,6 +8,9 @@
 - Load initial `//!BUFFER` data. Data that is not hexadecimal or has the wrong length is now an error, as in libplacebo.
 - Accept `==` in expressions as `=`.
 - Add `UserShaderValidator.checkOnDevice`, which compiles an imported shader with the device's driver and reports its error.
+- Time the graph with fences on Android 13 and later, so `gpuTimeNs` covers compute passes on every GPU. It is now elapsed time and reads higher for short graphs. `gpuTimingMethod` names the method in use.
+- Fix noise from CuNNy on Adreno. Its driver loses `barrier()` synchronization after a loop that some invocations leave early.
+- Fix KrigBilateral on Adreno, whose preprocessor rejects macro names as macro arguments and some comments inside `#define`.
 - Compare CuNNy fast DS, KrigBilateral, FastBilateral, RAVU r3 and NNEDI3 with libplacebo in the device tests.
 
 ## 0.2.0

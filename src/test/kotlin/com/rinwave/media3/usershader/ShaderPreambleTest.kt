@@ -212,4 +212,23 @@ class ShaderPreambleTest {
         assertTrue("#define in_raw us_sampler_in" in source)
         assertTrue("uniform sampler2D us_sampler_in;" in source)
     }
+
+    @Test
+    fun `CuNNy tile loops keep a uniform trip count`() {
+        // Adreno loses barrier() synchronization after a loop that invocations leave early.
+        val source = javaClass.getResourceAsStream("/usershader/CuNNy-fast-DS.glsl")!!.bufferedReader().use { it.readText() }
+        val document = UserShaderParser.parse(source)
+        for (pass in document.passes) {
+            val shader = ShaderPreamble.computeShader(pass, document = document)
+            assertTrue("break;" !in shader, pass.desc)
+            assertTrue("if (ay >= 10) continue;" in shader && "if (ax >= 10) continue;" in shader, pass.desc)
+        }
+    }
+
+    @Test
+    fun `other early exits are left alone`() {
+        val body = "shared float G[4];\nvoid hook() { for (int i = 0; i < 4; i++) { if (G[i] > 1.0) break; } barrier(); }"
+        val document = UserShaderParser.parse("//!HOOK MAIN\n//!COMPUTE 8 8\n$body")
+        assertTrue("if (G[i] > 1.0) break;" in ShaderPreamble.computeShader(document.passes.single(), document = document))
+    }
 }

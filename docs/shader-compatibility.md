@@ -1,7 +1,7 @@
 # mpv shader compatibility
 
 Survey date: 25 December 2026. Runtime: 0.2.0. Device: Pixel 9 Pro XL (Mali-G715,
-OpenGL ES 3.2). No Adreno device was connected, so nothing here covers Adreno.
+OpenGL ES 3.2). The tables do not cover Adreno; see the partial check below.
 
 The corpus has 467 shader files: the mpv wiki's user shader list, and popular packs such as
 Anime4K, mpv-prescalers, HDR toys and mpv_PlayKit. Large packs are sampled, one or more
@@ -58,6 +58,16 @@ differs by more than 2 steps on 0.7 % of pixels. The other files in these famili
 
 `UserShaderValidator.checkOnDevice` compiles a shader before import. In a run over 411 files it
 rejected all 108 that still fail, plus `AMD_FSR1_RT` and `NVSharpen`, which fail only at some scales.
+
+### Adreno 730
+
+A partial check on a Xiaomi 23046RP50C (Android 15), not a rerun of the survey:
+
+- The ten libplacebo references in the device tests pass. Anime4K S, FSRCNNX and FastBilateral
+  differ slightly more than on Mali: at most 6 steps, on up to 0.14 % of pixels over 2 steps.
+- All 18 CuNNy builds without SPIR-V intrinsics match the Mali output within 2 steps. CuNNy fast DS
+  drew noise there before the unreleased fix.
+- KrigBilateral did not compile there before the unreleased fix. It now has one pixel 3 steps off.
 
 ## What is missing
 

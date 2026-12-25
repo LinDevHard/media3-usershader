@@ -28,9 +28,10 @@ Priorities draw on two sets of measurements from December 2026:
    bindings, multiline comments, signed indexing and local constants. Replace
    spelling-dependent ArtCNN rewrites with scoped token handling only after
    the reference suite can detect changed output.
-4. **Broken output on Adreno.** CuNNy fast DS draws noise there without an
-   error, and so does ArtCNN C4F32 with `mediump`. Both render correctly with
-   direct texture reads instead of `shared` memory. Find the cause.
+4. **Broken output on Adreno.** CuNNy is fixed: the driver lost `barrier()`
+   synchronization after an early loop exit. ArtCNN C4F32 with `mediump` also
+   draws noise and renders correctly without `shared` memory. Check whether
+   the cause is the same.
 5. **`//!OFFSET` filter.** Replace the bilinear correction in the present pass,
    which blurs RAVU r3. Keep the change if RAVU r3 scores at least as high as
    RAVU Lite.
@@ -47,11 +48,10 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
 - **Shader Lab.** Show active passes, actual output size, estimated graph MiB,
   timing availability, sample count and fallback reason. Support opening a
   local shader with an explicit trust prompt and a quick way to disable it.
-- **Profiling.** Time the graph with fences first: on Adreno the current timer
-  leaves out compute passes and reported 0.51 ms for a 213 ms chain. Document
-  this in the README. Then add per-pass timings as an optional mode. Report
-  dropped, delayed and disjoint samples separately. Avoid nested GPU queries
-  and blocking reads during playback. Keep diagnostics off by default.
+- **Profiling.** Fences now time the whole graph, checked on Mali-G715 and
+  Adreno 730. Add per-pass timings as an optional mode. Report dropped, delayed and disjoint samples
+  separately. Avoid nested GPU queries and blocking reads during playback.
+  Keep diagnostics off by default.
 - **Sustained tests.** Compare passthrough, blur, sharpening and CNN upscaling
   with actual clips at 720p, 1080p and 4K. Record input and output dimensions,
   frame rate, p50/p95, dropped frames, thermal state and memory over ten minutes.

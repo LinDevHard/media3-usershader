@@ -1,0 +1,150 @@
+package com.rinwave.media3.usershader
+
+import android.annotation.TargetApi
+import android.hardware.SyncFence
+import android.opengl.EGL14
+import android.opengl.EGL15
+import android.opengl.EGLExt
+import android.opengl.GLES20
+import android.os.Build
+
+/** Times whole graphs without blocking. Results arrive some frames later. */
+internal interface GraphTimer {
+    val method: GpuTimingMethod
+    fun begin()
+    fun end()
+
+    /** The newest sample completed since the last call, or null. */
+    fun poll(): Long?
+    fun release()
+
+    companion object {
+        /** Call on the GL thread. Null when this context has no trustworthy timing. */
+        fun create(diagnostics: ShaderDiagnostics, hasCompute: Boolean): GraphTimer? {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && NativeFence.supported()) {
+                return FenceTimer(diagnostics, fence = NativeFence::create)
+            }
+            // Adreno leaves compute passes out of timer queries. No number beats a wrong one.
+            val misleading = hasCompute && GLES20.glGetString(GLES20.GL_RENDERER).orEmpty().contains("Adreno")
+            return if (!misleading && GpuTimer.supported()) GpuTimer(diagnostics) else null
+        }
+    }
+}
+
+/** A point in the GL command stream that records when the GPU reached it. */
+internal interface GraphFence {
+    /** Monotonic time, or [PENDING] / [INVALID]. Never waits. */
+    fun signalTimeNs(): Long
+    fun close()
+
+    companion object {
+        const val PENDING = Long.MAX_VALUE
+        const val INVALID = -1L
+    }
+}
+
+/**
+ * Brackets a graph with two fences and subtracts their signal times. The first
+ * one signals when earlier GPU work is done, so a queued previous frame is not
+ * counted. If the GPU was idle, some drivers (Adreno) report when it went idle, so
+ * a sample never starts before the frame was submitted. Gaps are counted: time the
+ * GPU spends waiting for this frame's commands, or on another app's work, belongs
+ * to the result.
+ */
+internal class FenceTimer(
+    private val diagnostics: ShaderDiagnostics,
+    private val clock: () -> Long = System::nanoTime,
+    private val fence: () -> GraphFence?,
+) : GraphTimer {
+    private class Sample(val submittedNs: Long, val start: GraphFence, val end: GraphFence) {
+        fun close() {
+            start.close()
+            end.close()
+        }
+    }
+
+    override val method: GpuTimingMethod get() = GpuTimingMethod.FENCE
+
+    private val pending = ArrayDeque<Sample>(CAPACITY)
+    private var started: GraphFence? = null
+    private var submittedNs = 0L
+
+    override fun begin() {
+        poll()
+        // The GPU is behind: skip this frame's sample instead of piling up fences.
+        if (pending.size == CAPACITY) return
+        submittedNs = clock()
+        started = fence()
+    }
+
+    override fun end() {
+        val start = started ?: return
+        started = null
+        val end = fence()
+        if (end == null) start.close() else pending.addLast(Sample(submittedNs, start, end))
+    }
+
+    override fun poll(): Long? {
+        var latest: Long? = null
+        while (true) {
+            val sample = pending.firstOrNull() ?: break
+            val signalled = sample.start.signalTimeNs()
+            val end = sample.end.signalTimeNs()
+            val invalid = signalled == GraphFence.INVALID || end == GraphFence.INVALID
+            if (!invalid && (signalled == GraphFence.PENDING || end == GraphFence.PENDING)) break
+            // Both clocks are CLOCK_MONOTONIC.
+            val start = maxOf(signalled, sample.submittedNs)
+            if (!invalid && end > start) latest = end - start
+            pending.removeFirst().close()
+        }
+        if (latest != null) diagnostics.gpuTimeNs = latest
+        return latest
+    }
+
+    override fun release() {
+        started?.close()
+        started = null
+        pending.forEach { it.close() }
+        pending.clear()
+    }
+
+    private companion object {
+        const val CAPACITY = 4
+    }
+}
+
+/** `EGL_ANDROID_native_fence_sync`: the kernel timestamps the fence when the GPU signals it. */
+@TargetApi(Build.VERSION_CODES.TIRAMISU)
+private class NativeFence(private val fence: SyncFence) : GraphFence {
+    override fun signalTimeNs(): Long = when (val time = fence.signalTime) {
+        SyncFence.SIGNAL_TIME_PENDING -> GraphFence.PENDING
+        SyncFence.SIGNAL_TIME_INVALID -> GraphFence.INVALID
+        else -> time
+    }
+
+    override fun close() = fence.close()
+
+    companion object {
+        /** Creates one fence, because an advertised extension may still fail. */
+        fun supported(): Boolean {
+            val extensions = EGL14.eglQueryString(EGL14.eglGetCurrentDisplay(), EGL14.EGL_EXTENSIONS)
+            if (extensions?.split(' ')?.contains("EGL_ANDROID_native_fence_sync") != true) return false
+            return create()?.close() != null
+        }
+
+        fun create(): NativeFence? {
+            val display = EGL14.eglGetCurrentDisplay()
+            val sync = EGL15.eglCreateSync(
+                display, EGLExt.EGL_SYNC_NATIVE_FENCE_ANDROID, longArrayOf(EGL14.EGL_NONE.toLong()), 0,
+            )
+            if (sync == null || sync == EGL15.EGL_NO_SYNC) return null
+            // The descriptor exists only once the fence command has been flushed.
+            GLES20.glFlush()
+            val fence = EGLExt.eglDupNativeFenceFDANDROID(display, sync)
+            EGL15.eglDestroySync(display, sync)
+            if (fence.isValid) return NativeFence(fence)
+            fence.close()
+            return null
+        }
+    }
+}

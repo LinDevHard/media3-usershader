@@ -1,0 +1,90 @@
+package com.rinwave.media3.usershader
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class FenceTimerTest {
+    private class FakeFence(var time: Long = GraphFence.PENDING) : GraphFence {
+        var closed = 0
+        override fun signalTimeNs(): Long = time
+        override fun close() { closed++ }
+    }
+
+    private val fences = mutableListOf<FakeFence>()
+    private var available = true
+    private val diagnostics = ShaderDiagnostics()
+    private var now = 0L
+    private val timer = FenceTimer(diagnostics, clock = { now }) { if (available) FakeFence().also { fences.add(it) } else null }
+
+    private fun frame() { timer.begin(); timer.end() }
+
+    @Test fun reportsTheTimeBetweenFencesOnceBothSignal() {
+        frame()
+        assertNull(timer.poll())
+        fences[0].time = 1_000
+        assertNull(timer.poll())
+        fences[1].time = 6_000
+        assertEquals(5_000, timer.poll())
+        assertEquals(5_000, diagnostics.gpuTimeNs)
+        assertTrue(fences.all { it.closed == 1 })
+        assertNull(timer.poll(), "a sample must be reported once")
+        assertEquals(5_000, diagnostics.gpuTimeNs)
+    }
+
+    @Test fun idleTimeBeforeTheFrameIsNotCounted() {
+        // Adreno gives a fence without new work the time its previous work finished.
+        now = 1_000
+        frame()
+        fences[0].time = 200
+        fences[1].time = 1_500
+        assertEquals(500, timer.poll())
+    }
+
+    @Test fun keepsTheNewestOfSeveralFinishedFrames() {
+        repeat(2) { frame() }
+        listOf(0L, 10L, 10L, 40L).forEachIndexed { i, time -> fences[i].time = time }
+        assertEquals(30, timer.poll())
+    }
+
+    @Test fun skipsFramesInsteadOfWaitingForABusyGpu() {
+        repeat(9) { frame() }
+        assertEquals(8, fences.size)
+        fences[0].time = 1
+        fences[1].time = 3
+        frame()
+        assertEquals(10, fences.size)
+        assertEquals(2, diagnostics.gpuTimeNs)
+    }
+
+    @Test fun invalidFencesProduceNoSample() {
+        frame()
+        fences[0].time = GraphFence.INVALID
+        fences[1].time = 50
+        assertNull(timer.poll())
+        assertTrue(fences.all { it.closed == 1 })
+        frame()
+        fences[2].time = 60
+        fences[3].time = 70
+        assertEquals(10, timer.poll())
+    }
+
+    @Test fun failedFenceCreationSkipsTheFrame() {
+        available = false
+        frame()
+        available = true
+        timer.begin()
+        available = false
+        timer.end()
+        assertEquals(1, fences.single().closed)
+        assertNull(timer.poll())
+    }
+
+    @Test fun releaseClosesEverything() {
+        frame()
+        timer.begin()
+        timer.release()
+        assertTrue(fences.size == 3 && fences.all { it.closed == 1 })
+    }
+}

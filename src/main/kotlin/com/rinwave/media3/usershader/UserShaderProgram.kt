@@ -91,7 +91,7 @@ internal class UserShaderProgram(
     private var targetHeight = 0
     private var degraded = false
     private var degradedReason: String? = null
-    private var timer: GpuTimer? = null
+    private var timer: GraphTimer? = null
     private var frameIndex = 0
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -104,6 +104,7 @@ internal class UserShaderProgram(
 
         diagnostics.plannedMemory = null
         diagnostics.gpuTimeNs = null
+        diagnostics.gpuTimingMethod = null
         presenterResources.release()
         // A presenter must exist even when graph construction falls back to passthrough.
         presentProgram = FragmentProgram(
@@ -157,7 +158,10 @@ internal class UserShaderProgram(
             storageImages = createStorageImages()
             bufferObjects = createBuffers()
             prepareDraws(programs, targets, lutTextures)
-            if (diagnostics.profilingEnabled && GpuTimer.supported()) timer = GpuTimer(diagnostics)
+            if (diagnostics.profilingEnabled) {
+                timer = GraphTimer.create(diagnostics, hasCompute = plan.passes.any { it.pass.compute != null })
+                diagnostics.gpuTimingMethod = timer?.method
+            }
             degraded = false
             degradedReason = null
         } catch (e: GlUtil.GlException) {

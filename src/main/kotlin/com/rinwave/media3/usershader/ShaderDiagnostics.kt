@@ -11,6 +11,18 @@ public data class ShaderMemoryEstimate(
     public val totalBytes: Long = targetBytes + textureBytes + bufferBytes
 }
 
+/** Where [ShaderDiagnostics.gpuTimeNs] comes from. */
+public enum class GpuTimingMethod {
+    /**
+     * Kernel timestamps of two fences around the graph (Android 13+). Elapsed time of all
+     * fragment and compute passes, including gaps while the GPU waits or serves another app.
+     */
+    FENCE,
+
+    /** `GL_EXT_disjoint_timer_query`. Some drivers may count only part of the work. */
+    TIMER_QUERY,
+}
+
 /** Diagnostics for the most recent configuration. Set options before preparing the player. */
 public class ShaderDiagnostics internal constructor() {
     /** Hard cap on estimated graph bytes. An over-budget graph falls back to passthrough. */
@@ -27,8 +39,15 @@ public class ShaderDiagnostics internal constructor() {
     @Volatile public var plannedMemory: ShaderMemoryEstimate? = null
         internal set
 
-    /** Last completed GPU sample including presentation, null before a valid result or if unsupported. */
+    /**
+     * Last completed sample including presentation, null before a valid result or if unsupported.
+     * See [gpuTimingMethod]: fences give elapsed time, a timer query gives GPU work alone.
+     */
     @Volatile public var gpuTimeNs: Long? = null
+        internal set
+
+    /** How the current graph is timed. Null while profiling is off or when no method is reliable here. */
+    @Volatile public var gpuTimingMethod: GpuTimingMethod? = null
         internal set
 
     internal fun checkBudget(memory: ShaderMemoryEstimate) {
@@ -68,7 +87,8 @@ internal fun GraphPlan.estimateMemory(
 }
 
 /** Poll old samples only. Never wait for a busy GPU or nest another client's query. */
-internal class GpuTimer(private val diagnostics: ShaderDiagnostics) {
+internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer {
+    override val method: GpuTimingMethod get() = GpuTimingMethod.TIMER_QUERY
     private val ids = IntArray(4)
     private val result = IntArray(1)
     private var head = 0
@@ -79,7 +99,7 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) {
         glGenQueries(ids.size, ids, 0)
     }
 
-    fun poll(): Long? {
+    override fun poll(): Long? {
         var latest: Long? = null
         glGetIntegerv(DISJOINT, result, 0)
         if (result[0] != 0) {
@@ -101,7 +121,7 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) {
         return latest
     }
 
-    fun begin() {
+    override fun begin() {
         poll()
         if (pending == ids.size) return
         glGetQueryiv(ELAPSED, GL_CURRENT_QUERY, result, 0)
@@ -110,14 +130,14 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) {
         active = true
     }
 
-    fun end() {
+    override fun end() {
         if (!active) return
         glEndQuery(ELAPSED)
         active = false
         pending++
     }
 
-    fun release() = glDeleteQueries(ids.size, ids, 0)
+    override fun release() = glDeleteQueries(ids.size, ids, 0)
 
     companion object {
         private const val ELAPSED = 0x88BF
