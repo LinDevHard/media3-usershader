@@ -72,6 +72,17 @@ internal data class ShaderTexture(
     /** Texel data decoded from the hex body; null for storage images. */
     val data: ByteArray?,
 ) {
+    /** Three `//!SIZE` values declare a `sampler3D`, even with a single slice. */
+    val isVolume: Boolean get() = depth != null
+
+    /** Null when the count does not fit in a Long. */
+    val texelCount: Long?
+        get() {
+            val layer = width.toLong() * (height ?: 1)
+            val slices = depth ?: 1
+            return if (layer > Long.MAX_VALUE / slices) null else layer * slices
+        }
+
     override fun equals(other: Any?): Boolean = other is ShaderTexture && other.name == name
     override fun hashCode(): Int = name.hashCode()
 }
@@ -84,11 +95,17 @@ internal data class ShaderBuffer(
     val name: String,
     val vars: List<BufferVar>,
     val storage: Boolean,
-)
+    /** Initial contents from the hex body; null leaves the buffer zeroed. */
+    val data: ByteArray? = null,
+) {
+    override fun equals(other: Any?): Boolean = other is ShaderBuffer && other.name == name
+    override fun hashCode(): Int = name.hashCode()
+}
 
 /**
  * A `//!PARAM <name>` block — a tunable parameter usable in GLSL bodies and in RPN
- * expressions. The block body holds the default value.
+ * expressions. The block body holds the default value, or one option name per
+ * line for `TYPE ENUM`: the value is the option's index and the default is 0.
  */
 public data class ShaderParam(
     public val name: String,
@@ -113,6 +130,16 @@ public data class ShaderParam(
         ?.coerceIn(minimum ?: Float.NEGATIVE_INFINITY, maximum ?: Float.POSITIVE_INFINITY)
         ?: defaultValue
 }
+
+/**
+ * Option names of a `TYPE ENUM` parameter, in value order. A body with a single
+ * number is a plain default value and has no names.
+ */
+internal val ShaderParam.optionNames: List<String>
+    get() = if (enum) enumOptions(default) else emptyList()
+
+internal fun enumOptions(body: String): List<String> =
+    if (body.toFloatOrNull() != null) emptyList() else body.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
 /** `//!OFFSET <x y | ALIGN>` — output position shift relative to the hooked stage. */
 internal data class PassOffset(val x: Float, val y: Float, val align: Boolean) {

@@ -408,9 +408,12 @@ class ShaderGraphPlannerTest {
     }
 
     @Test
-    fun `a 3D texture bind fails the plan until it is supported`() {
-        val document = lutDocument(lutTexture(data = ByteArray(2 * 2 * 2 * 16), depth = 2))
-        assertFailsWith<UserShaderException> { ShaderGraphPlanner.plan(document, 640, 360, 1920, 1080) }
+    fun `a 3D STORAGE image fails the plan`() {
+        val document = lutDocument(lutTexture(data = null, storage = true, depth = 2))
+        val failure = assertFailsWith<UserShaderException> {
+            ShaderGraphPlanner.plan(document, 640, 360, 1920, 1080, RuntimeCapabilities.ES31)
+        }
+        assertTrue(failure.message.orEmpty().contains("3D STORAGE"))
     }
 
     private fun bufferDocument(compute: ComputeLayout?) = ShaderDocument(

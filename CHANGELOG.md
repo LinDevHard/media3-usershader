@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Support 3D `//!TEXTURE` data as `sampler3D`, used by colour LUT shaders. Three `//!SIZE` values always declare a volume, including `n n 1`. 3D `STORAGE` images are still rejected.
+- Give `//!TYPE ENUM` option names their index in GLSL and in size and `//!WHEN` expressions. `ShaderParam.minimum` and `maximum` now cover the option range.
+- Expose `linearize` and `delinearize` as macros so that shaders with their own `#ifndef linearize` fallback compile.
+- Load initial `//!BUFFER` data. Data that is not hexadecimal or has the wrong length is now an error, as in libplacebo.
+- Accept `==` in expressions as `=`.
+- Add `UserShaderValidator.checkOnDevice`, which compiles an imported shader with the device's driver and reports its error.
+- Compare CuNNy fast DS, KrigBilateral, FastBilateral, RAVU r3 and NNEDI3 with libplacebo in the device tests.
+
 ## 0.2.0
 
 - Emit leading GLSL extension directives before declarations. Normalize compute `*_pos` by the current pass output dimensions while keeping `*_pt` in input texels.

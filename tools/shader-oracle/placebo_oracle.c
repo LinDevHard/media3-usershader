@@ -3,12 +3,14 @@
 // and writes the result. The output is the reference the Media3 runtime in
 // lib/media3-usershader is held to (UserShaderOracleTest).
 //
-//   placebo_oracle <in.ppm> <shader.glsl|-> <out.ppm> <width> <height> [yuv]
+//   placebo_oracle <in.ppm> <shader.glsl|-> <out.ppm> <width> <height> [yuv|yuv420]
 //
 // <in.ppm> is a binary RGB PPM (P6, maxval 255). "-" as the shader runs no hook
 // (plain bilinear scaling, a sanity baseline). With [yuv] the picture is handed
 // over as full-range BT.709 YCbCr planes (as a decoded video frame is), so LUMA
-// and CHROMA hooks fire; without it, as one sRGB RGB plane.
+// and CHROMA hooks fire; without it, as one sRGB RGB plane. [yuv420] halves the
+// chroma planes: each sample averages a 2x2 block, with centred siting. Its planes
+// are 16-bit, so rounding does not blur the comparison with the FP16 runtime.
 //
 // Everything that would make libplacebo deviate from "hooks, then a bilinear
 // resize" is switched off: no dithering, no linear-light or sigmoid scaling,
@@ -77,9 +79,11 @@ static pl_tex upload(pl_gpu gpu, const char *format, int width, int height, cons
 
 int main(int argc, char **argv) {
     if (argc < 6) {
-        fail("usage: placebo_oracle <in.ppm> <shader.glsl|-> <out.ppm> <width> <height> [yuv]");
+        fail("usage: placebo_oracle <in.ppm> <shader.glsl|-> <out.ppm> <width> <height> [yuv|yuv420]");
     }
+    const int yuv420 = argc > 6 && strcmp(argv[6], "yuv420") == 0;
     const int yuv = argc > 6 && strcmp(argv[6], "yuv") == 0;
+    if (argc > 6 && !yuv && !yuv420) fail("the last argument must be yuv or yuv420");
     const int width = atoi(argv[4]);
     const int height = atoi(argv[5]);
     Picture in = read_ppm(argv[1]);
@@ -108,7 +112,41 @@ int main(int argc, char **argv) {
     pl_tex textures[3] = {0};
     uint8_t *rgba = NULL;
     uint8_t *planes[3] = {0};
-    if (yuv) {
+    if (yuv420) {
+        if (in.width % 2 || in.height % 2) fail("yuv420 needs even dimensions");
+        const int cw = in.width / 2;
+        double *sums[3];
+        for (int c = 0; c < 3; c++) sums[c] = calloc(c ? pixels / 4 : pixels, sizeof(double));
+        for (size_t i = 0; i < pixels; i++) {
+            const double r = in.rgb[i * 3], g = in.rgb[i * 3 + 1], b = in.rgb[i * 3 + 2];
+            const double y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            const size_t j = (i / in.width / 2) * cw + (i % in.width) / 2;
+            sums[0][i] = y / 255.0;
+            sums[1][j] += (b - y) / 1.8556 / 255.0 / 4.0;
+            sums[2][j] += (r - y) / 1.5748 / 255.0 / 4.0;
+        }
+        image.num_planes = 3;
+        for (int c = 0; c < 3; c++) {
+            const size_t count = c ? pixels / 4 : pixels;
+            uint16_t *samples = malloc(count * sizeof(uint16_t));
+            for (size_t i = 0; i < count; i++) {
+                // Full-range chroma is centred on 2^15, not on 65535 / 2.
+                const double value = sums[c][i] * 65535.0 + (c ? 32768.0 : 0.0);
+                samples[i] = (uint16_t) lround(fmin(65535.0, fmax(0.0, value)));
+            }
+            textures[c] = upload(gpu, "r16", c ? cw : in.width, c ? in.height / 2 : in.height, samples);
+            image.planes[c] = (struct pl_plane) {
+                .texture = textures[c], .components = 1, .component_mapping = {c},
+            };
+            free(samples);
+            free(sums[c]);
+        }
+        image.repr = (struct pl_color_repr) {
+            .sys = PL_COLOR_SYSTEM_BT_709, .levels = PL_COLOR_LEVELS_FULL,
+            .bits = {.sample_depth = 16, .color_depth = 16},
+        };
+        pl_frame_set_chroma_location(&image, PL_CHROMA_CENTER);
+    } else if (yuv) {
         for (int c = 0; c < 3; c++) planes[c] = malloc(pixels);
         for (size_t i = 0; i < pixels; i++) {
             const double r = in.rgb[i * 3], g = in.rgb[i * 3 + 1], b = in.rgb[i * 3 + 2];

@@ -65,6 +65,12 @@ class TargetAllocationTest {
         }
     }
 
+    @Test fun volumesUseTheirOwnSizeLimit() {
+        val volume = ShaderTexture("cube", 64, 64, 65, "rgba8", true, "CLAMP", false, null)
+        plan(step()).checkTextureSizes(128, listOf(volume), volumeLimit = 65)
+        assertFailsWith<UserShaderException> { plan(step()).checkTextureSizes(128, listOf(volume), volumeLimit = 64) }
+    }
+
     @Test fun budgetCountsUniqueTargetsAndBoundStorage() {
         val graph = plan(step(), step(), step())
         val texture = ShaderTexture("lut", 2, 1, null, "rgba16f", false, "CLAMP", false, ByteArray(32))

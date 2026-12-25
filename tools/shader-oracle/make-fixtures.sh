@@ -38,13 +38,18 @@ ffmpeg -v error -y -i "$work/grey.ppm" "$out/input-grey.png"
 # Same fields as OracleCase.parse; the test itself validates the rest.
 while read -r name shader input scale planes checks _; do
   case "$checks" in
-    pixels | pixels+geometry) ;;
+    pixels | pixels+geometry | raw | raw+geometry) ;;
     *) echo "$name: $checks only, no reference"; continue ;;
   esac
   [ -f "$shaders/$shader" ] || { echo "$name: no shader $shaders/$shader" >&2; exit 1; }
+  source="$shaders/$shader"
+  case "$checks" in
+    # Same edit as OracleCase.withoutOffsets.
+    raw*) source="$work/$name.hook"; sed '/^[[:space:]]*\/\/!OFFSET/d' "$shaders/$shader" > "$source" ;;
+  esac
   extra=()
-  [ "$planes" = yuv ] && extra=(yuv)
-  "$work/placebo_oracle" "$work/$input.ppm" "$shaders/$shader" "$work/$name.ppm" \
+  [ "$planes" = rgb ] || extra=("$planes")
+  "$work/placebo_oracle" "$work/$input.ppm" "$source" "$work/$name.ppm" \
     $((width * scale)) $((height * scale)) ${extra[@]+"${extra[@]}"}
   ffmpeg -v error -y -i "$work/$name.ppm" "$out/$name.png"
   echo "$name: ${width}x${height} -> $((width * scale))x$((height * scale)) ($planes)"

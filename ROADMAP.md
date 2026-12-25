@@ -21,9 +21,9 @@ Priorities draw on two sets of measurements from December 2026:
    status before comparing pixels. Save a difference image and report mean,
    maximum and edge errors. Establish tolerances separately for each fixture
    from repeated runs. Verify that the old input-size normalization fails.
-   Add a 4:2:0 reference for chroma shaders and an unshifted one for
-   `//!OFFSET` doublers, which the survey could not confirm. Add the survey
-   runner to `tools/`: it was a one-off script and is not in the repository.
+   Add the survey runner to `tools/`: it was a one-off script and is not in the
+   repository. Rerun the chroma and `//!OFFSET` files with the 4:2:0 and
+   unshifted references that the device tests now use.
 3. **GLSL ES compatibility.** Cover guarded extension directives, reserved
    bindings, multiline comments, signed indexing and local constants. Replace
    spelling-dependent ArtCNN rewrites with scoped token handling only after
@@ -34,13 +34,7 @@ Priorities draw on two sets of measurements from December 2026:
 5. **`//!OFFSET` filter.** Replace the bilinear correction in the present pass,
    which blurs RAVU r3. Keep the change if RAVU r3 scores at least as high as
    RAVU Lite.
-6. **Import check.** `UserShaderValidator` accepts 98 of the 118 failing files
-   because it never compiles them. Offer a check that compiles on the device
-   and returns the driver's message.
-7. **Small format gaps.** Emit `//!TYPE ENUM` option names as constants, let a
-   shader define its own `linearize`, load initial `//!BUFFER` data and accept
-   the `//!WHEN` expressions libplacebo accepts.
-8. **Release checks.** Compare public Kotlin and JVM signatures with the
+6. **Release checks.** Compare public Kotlin and JVM signatures with the
    previous release. Compile a consumer against the staged AAR, run an old
    client unchanged and check that the published POM and AAR resolve together.
 
@@ -90,7 +84,6 @@ and a regression test for each confirmed resource leak.
 - Run post-scale hooks at the target size. This needs a scaler between
   `PREKERNEL` and `POSTKERNEL`. Without it SSimDownscaler never activates, and
   SSimSuperRes and output-size CRT shaders run at the source size.
-- Support 3D `//!TEXTURE` data, used by colour LUTs (6 surveyed files).
 - Allow `//!BUFFER` in fragment passes where the GPU reports support (5 files), and
   store `r16f` images as `r32f` (4 files).
 - Prototype merging passes that work on single pixels. CNN passes read

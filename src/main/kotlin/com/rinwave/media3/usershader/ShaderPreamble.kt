@@ -87,6 +87,7 @@ void main() {
         val body = appendExtensionHeader(pass.body)
         appendLine("precision highp float;")
         appendLine("precision highp sampler2D;")
+        appendLine("precision highp sampler3D;")
         appendLine("in vec2 v_texcoord;")
         appendLine("out vec4 frag_out;")
         appendGlobals()
@@ -124,6 +125,7 @@ void main() {
         val body = appendExtensionHeader(pass.body)
         appendLine("precision highp float;")
         appendLine("precision highp sampler2D;")
+        appendLine("precision highp sampler3D;")
         appendLine("precision highp image2D;")
         appendLine(
             "layout(local_size_x = ${layout.threadsWidth}, " +
@@ -191,11 +193,15 @@ void main() {
         // SDR working space of the Media3 pipeline is electrical RGB; a pure-power
         // gamma 2.2 approximation stands in for the source transfer until the
         // LINEAR/SIGMOID stage emulation lands (plan phase 2).
-        appendLine("vec4 linearize(vec4 color) { return vec4(pow(max(color.rgb, vec3(0.0)), vec3(2.2)), color.a); }")
+        // They are macros, as in libplacebo, so a shader's own `#ifndef linearize` fallback
+        // is skipped instead of redefining the function.
+        appendLine("vec4 us_linearize(vec4 color) { return vec4(pow(max(color.rgb, vec3(0.0)), vec3(2.2)), color.a); }")
         appendLine(
-            "vec4 delinearize(vec4 color) " +
+            "vec4 us_delinearize(vec4 color) " +
                 "{ return vec4(pow(max(color.rgb, vec3(0.0)), vec3(1.0 / 2.2)), color.a); }",
         )
+        appendLine("#define linearize us_linearize")
+        appendLine("#define delinearize us_delinearize")
     }
 
     /** `//!PARAM` blocks as compile-time constants/defines with their effective values. */
@@ -207,6 +213,7 @@ void main() {
         for (param in pass.parameters ?: document.params) {
             if (param.name in document.dynamicNames && param.name !in pass.parameterValues) {
                 appendLine("uniform highp ${param.scalarType} ${param.name};")
+                appendOptions(param)
                 continue
             }
             val override = values[param.name]
@@ -216,15 +223,27 @@ void main() {
                 // A define default may be non-numeric (e.g. an identifier) — only a
                 // numeric override replaces it.
                 val value = override?.let { typeToken.glslLiteral(param.effective(it).toString()) }
-                    ?: param.default
+                    ?: param.initialValue
                 appendLine("#define ${param.name} $value")
             } else {
                 val type = typeToken.ifEmpty { "float" }
-                val raw = override?.let { param.effective(it).toString() } ?: param.default
+                val raw = override?.let { param.effective(it).toString() } ?: param.initialValue
                 appendLine("const $type ${param.name} = ${typeToken.glslLiteral(raw)};")
             }
+            appendOptions(param)
         }
     }
+
+    private val ShaderParam.initialValue: String get() = if (optionNames.isEmpty()) default else "0"
+
+    /** `ENUM` option names stand for their index, so a body can test `mode == mirror`. */
+    private fun StringBuilder.appendOptions(param: ShaderParam) {
+        param.optionNames.forEachIndexed { index, name ->
+            if (identifier.matches(name)) appendLine("#define $name $index")
+        }
+    }
+
+    private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
     /** Formats a `//!PARAM` value as a literal of its GLSL type. */
     private fun String.glslLiteral(value: String): String = when (this) {
@@ -249,6 +268,13 @@ void main() {
         val texture = document.textures.firstOrNull { it.name == bind }
         if (texture?.storage == true) {
             appendStorageImage(texture, document, body)
+            return
+        }
+        if (texture?.isVolume == true) {
+            // libplacebo gives a custom texture only its name and `_tex`; the 2D helpers have no 3D meaning.
+            appendLine("uniform sampler3D ${samplerUniform(bind)};")
+            appendLine("#define ${bind}_raw ${samplerUniform(bind)}")
+            appendLine("#define ${bind}_tex(p) textureLod(${samplerUniform(bind)}, p, 0.0)")
             return
         }
         appendBindSymbols(bind, posExpression, gather)

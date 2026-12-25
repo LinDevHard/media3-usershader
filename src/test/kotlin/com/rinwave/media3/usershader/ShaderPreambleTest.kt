@@ -49,8 +49,8 @@ class ShaderPreambleTest {
         assertTrue(fragment.contains("uniform vec2 input_size;"))
         assertTrue(fragment.contains("uniform vec2 target_size;"))
         assertTrue(fragment.contains("uniform vec2 tex_offset;"))
-        assertTrue(fragment.contains("vec4 linearize("))
-        assertTrue(fragment.contains("vec4 delinearize("))
+        assertTrue(fragment.contains("#define linearize "))
+        assertTrue(fragment.contains("#define delinearize "))
     }
 
     @Test

@@ -13,8 +13,8 @@ import kotlin.math.max
  * `OUTPUT.w MAIN.w / 1.200 > OUTPUT.h MAIN.h / 1.200 > *`.
  *
  * Operators (per the libplacebo custom-shader spec): `+ - * / %` (arithmetic,
- * `%` is fmod), `> < >= <=` (comparison, yielding 1.0/0.0), `=` (fuzzy equality,
- * ~1 ppm tolerance), `!` (unary logical negation); `* +` over boolean values act
+ * `%` is fmod), `> < >= <=` (comparison, yielding 1.0/0.0), `=` or `==` (fuzzy
+ * equality, ~1 ppm tolerance), `!` (unary logical negation); `* +` over boolean values act
  * as AND/OR under the "non-zero = true" rule. Parsing happens once when the
  * shader is parsed; evaluation happens in [RpnExpression.eval] with the current
  * texture sizes.
@@ -73,6 +73,8 @@ internal class RpnExpression private constructor(private val tokens: List<String
             ">=" to { a, b -> if (a >= b) 1f else 0f },
             "<=" to { a, b -> if (a <= b) 1f else 0f },
             "=" to { a, b -> if (fuzzyEquals(a, b)) 1f else 0f },
+            // Not in the spec, but mpv and libplacebo read it as `=`.
+            "==" to { a, b -> if (fuzzyEquals(a, b)) 1f else 0f },
         )
 
         /** Splits a directive string on whitespace into RPN tokens. */

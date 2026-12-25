@@ -53,7 +53,12 @@ internal class UserShaderProgram(
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, TEXTURE_POOL_CAPACITY) {
 
-    private class TexRef(var texId: Int, val width: Int, val height: Int)
+    private class TexRef(
+        var texId: Int,
+        val width: Int,
+        val height: Int,
+        val target: Int = GLES30.GL_TEXTURE_2D,
+    )
     private data class Target(val texId: Int, val fbo: Int, val width: Int, val height: Int)
 
     /** A compiled pass: an ordinary fragment program or a compute program. */
@@ -122,28 +127,26 @@ internal class UserShaderProgram(
             val limit = IntArray(1)
             GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, limit, 0)
             val bound = boundNames()
-            plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound })
+            val volumeLimit = IntArray(1)
+            GLES30.glGetIntegerv(GLES30.GL_MAX_3D_TEXTURE_SIZE, volumeLimit, 0)
+            plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound }, volumeLimit[0])
             plan.checkComputeResources(document)
             val slots = plan.targetSlots()
             diagnostics.checkBudget(plan.estimateMemory(slots, document, bound))
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
             val programs = plan.passes.map { planned ->
                 val compute = planned.pass.compute
+                val stages = planned.stages(document, caps, paramValues)
                 if (compute != null) {
-                    val source = ShaderPreamble.computeShader(planned.pass, planned.hook, document, paramValues)
                     PassProgram.Compute(
-                        graphResources.own(compileComputeProgram(planned.pass.desc, source)) {
+                        graphResources.own(compileComputeProgram(planned.pass.desc, stages.single().second)) {
                             GLES31.glDeleteProgram(it)
                         },
                         compute,
                     )
                 } else {
-                    val fragment = ShaderPreamble.fragmentShader(
-                        planned.pass, planned.hook, document, caps, paramValues = paramValues,
-                    )
-                    PassProgram.Fragment(
-                        FragmentProgram(ShaderPreamble.vertexShader(caps), fragment, graphResources),
-                    )
+                    val (vertex, fragment) = stages.map { it.second }
+                    PassProgram.Fragment(FragmentProgram(vertex, fragment, graphResources))
                 }
             }
             val allocated = mutableMapOf<Int, Target>()
@@ -339,7 +342,7 @@ internal class UserShaderProgram(
                     GLES20.glUniform1i(location, unit)
                     bindings.add {
                         GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
-                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ref.texId)
+                        GLES20.glBindTexture(ref.target, ref.texId)
                     }
                 }
             }
@@ -454,7 +457,7 @@ internal class UserShaderProgram(
         }
     }
 
-    /** Allocates zero-initialized `//!BUFFER` blocks bound to their layout points. */
+    /** Allocates `//!BUFFER` blocks with their initial data, or zeroed, bound to their layout points. */
     private fun createBuffers(): List<BoundBuffer> {
         val bound = boundNames()
         return document.buffers.filter { it.name in bound }.map { buffer ->
@@ -469,7 +472,9 @@ internal class UserShaderProgram(
             GLES30.glGenBuffers(1, id, 0)
             graphResources.own(id[0]) { GLES30.glDeleteBuffers(1, intArrayOf(it), 0) }
             GLES30.glBindBuffer(target, id[0])
-            GLES30.glBufferData(target, size, ByteBuffer.allocateDirect(size), GLES30.GL_DYNAMIC_COPY)
+            val contents = ByteBuffer.allocateDirect(size)
+            buffer.data?.let { contents.put(it).position(0) }
+            GLES30.glBufferData(target, size, contents, GLES30.GL_DYNAMIC_COPY)
             GlUtil.checkGlError()
             BoundBuffer(target, binding, id[0])
         }
@@ -482,25 +487,35 @@ internal class UserShaderProgram(
         val buffer = ByteBuffer.allocateDirect(data.size).order(ByteOrder.nativeOrder())
         buffer.put(data).position(0)
 
+        val target = if (texture.isVolume) GLES30.GL_TEXTURE_3D else GLES30.GL_TEXTURE_2D
         val tex = IntArray(1)
         GLES30.glGenTextures(1, tex, 0)
         graphResources.own(tex[0]) { GLES30.glDeleteTextures(1, intArrayOf(it), 0) }
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
+        GLES30.glBindTexture(target, tex[0])
         // Texel rows are tightly packed regardless of format width.
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
-        GLES30.glTexImage2D(
-            GLES30.GL_TEXTURE_2D, 0, format.internalFormat, texture.width, height, 0,
-            format.format, format.type, buffer,
-        )
+        val depth = texture.depth
+        if (depth == null) {
+            GLES30.glTexImage2D(
+                target, 0, format.internalFormat, texture.width, height, 0,
+                format.format, format.type, buffer,
+            )
+        } else {
+            GLES30.glTexImage3D(
+                target, 0, format.internalFormat, texture.width, height, depth, 0,
+                format.format, format.type, buffer,
+            )
+        }
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, DEFAULT_UNPACK_ALIGNMENT)
         val filter = if (texture.filterLinear) GLES30.GL_LINEAR else GLES30.GL_NEAREST
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, filter)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, filter)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_MIN_FILTER, filter)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_MAG_FILTER, filter)
         val wrap = ShaderTextureFormats.wrapMode(texture.border)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, wrap)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, wrap)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_WRAP_S, wrap)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_WRAP_T, wrap)
+        if (texture.isVolume) GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_WRAP_R, wrap)
         GlUtil.checkGlError()
-        return TexRef(tex[0], texture.width, height)
+        return TexRef(tex[0], texture.width, height, target)
     }
 
     private fun createFp16Target(width: Int, height: Int): Target {

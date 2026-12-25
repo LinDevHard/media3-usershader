@@ -376,7 +376,7 @@ internal object ShaderGraphPlanner {
                 val buffer = buffersByName[name]
                 if (buffer != null) {
                     requireComputeResource(pass, "//!BUFFER '$name'")
-                    BufferLayout.sizeOf(buffer) // validates the //!VAR types
+                    BufferLayout.sizeOf(buffer) // validates the //!VAR types and data length
                     return@forEach
                 }
                 // A bound custom texture must be one the executor can create.
@@ -424,9 +424,12 @@ internal object ShaderGraphPlanner {
         private fun valueResolver(pass: UserShaderPass, slot: String): (String) -> Float = { token ->
             val dot = token.indexOf('.')
             if (dot <= 0) {
-                val param = (pass.parameters ?: documentParams).firstOrNull { it.name == token }
+                val params = pass.parameters ?: documentParams
+                val param = params.firstOrNull { it.name == token }
+                val option = params.firstNotNullOfOrNull { p -> p.optionNames.indexOf(token).takeIf { it >= 0 } }
+                param?.effective(pass.parameterValues[token] ?: paramValues[token])
+                    ?: option?.toFloat()
                     ?: throw UserShaderException("unknown variable '$token' for '${pass.desc}'")
-                param.effective(pass.parameterValues[token] ?: paramValues[token])
             } else {
                 val name = token.substring(0, dot)
                 if (name in PLANE_SLOTS) seedPlanes(name)

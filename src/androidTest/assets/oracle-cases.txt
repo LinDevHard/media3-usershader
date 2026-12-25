@@ -9,12 +9,14 @@
 # input     colour | grey — oracle/input-<input>.png (192x108). Use grey for
 #           LUMA shaders: libplacebo then gets exact Y and neutral chroma.
 # scale     1 | 2 — output size (and OUTPUT for //!WHEN) relative to the input
-# planes    rgb | yuv — how libplacebo receives the picture: one sRGB plane, or
-#           full-range BT.709 YCbCr planes (needed for LUMA/CHROMA hooks to fire)
+# planes    rgb | yuv | yuv420 — how libplacebo receives the picture: one sRGB
+#           plane, full-range BT.709 YCbCr planes (needed for LUMA hooks to
+#           fire), or the same with half-size chroma (needed for CHROMA hooks)
 # checks    pixels   — match libplacebo's output within the tolerance
 #           geometry — bar edges where an ideal 2x puts them (grey, scale 2);
 #                      for //!OFFSET shaders, which libplacebo leaves ~0.5 px off
-#           pixels+geometry — both
+#           raw      — pixels, with //!OFFSET removed from the shader on both sides
+#           pixels+geometry, raw+geometry — both
 # max       largest per-channel difference, 8-bit steps (default 2)
 # mean      largest mean per-channel difference (default 0.1)
 # outliers  largest share of pixels more than 2 steps off (default 0)
@@ -27,5 +29,10 @@ fsrcnnx-x2         FSRCNNX_x2_8-0-4-1.glsl        grey    2  yuv  pixels+geometr
 adaptive-sharpen   adaptive-sharpen.glsl          colour  1  rgb  pixels  max=24 outliers=0.02
 # Measured: max 14, mean 0.11, ~1.3% of pixels over 2 steps, along edges.
 ravu-lite-r3       ravu-lite-r3.hook              grey    2  yuv  pixels+geometry  max=24 mean=0.15 outliers=0.02
-ravu-r3            ravu-r3.hook                   grey    2  yuv  geometry
-nnedi3-nns32       nnedi3-nns32-win8x4.hook       grey    2  yuv  geometry
+# Measured: max 11, mean 0.08, 0.7% of pixels over 2 steps.
+ravu-r3            ravu-r3.hook                   grey    2  yuv  raw+geometry  max=24 mean=0.15 outliers=0.02
+nnedi3-nns32       nnedi3-nns32-win8x4.hook       grey    2  yuv  raw+geometry
+cunny-fast-ds      CuNNy-fast-DS.glsl             grey    2  yuv  pixels+geometry
+# Measured: one pixel is 3 steps off.
+krig-bilateral     KrigBilateral.glsl             colour  1  yuv420  pixels  max=4 outliers=0.0005
+fast-bilateral     FastBilateral.glsl             colour  1  yuv420  pixels

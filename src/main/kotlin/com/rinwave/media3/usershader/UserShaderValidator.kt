@@ -1,5 +1,7 @@
 package com.rinwave.media3.usershader
 
+import android.opengl.GLES20
+
 /** Outcome of checking a shader against the runtime and, optionally, a device. */
 public sealed interface ShaderCheck {
     /** Runs on this device (or, without a device, on a full ES 3.1 GPU). */
@@ -8,7 +10,7 @@ public sealed interface ShaderCheck {
     /** Broken everywhere: not an mpv user shader, or a graph the runtime cannot plan. */
     public data class Invalid(public val reason: String) : ShaderCheck
 
-    /** A valid shader this device cannot run (needs ES 3.1, or FP16 render targets). */
+    /** A valid shader this device cannot run (needs ES 3.1 or FP16 render targets, or its compiler rejects the GLSL). */
     public data class Unsupported(public val reason: String) : ShaderCheck
 }
 
@@ -22,6 +24,9 @@ public object UserShaderValidator {
     private const val PROBE_WIDTH = 1920
     private const val PROBE_HEIGHT = 1080
     private const val PROBE_SCALE = 4
+
+    /** Output/input ratios that open the usual `//!WHEN` gates: upscale, native and downscale. */
+    private val COMPILE_SCALES = listOf(4f, 2f, 1f, 0.5f, 0.25f)
 
     /**
      * Parses the source and dry-plans it at a nominal size with every
@@ -42,6 +47,82 @@ public object UserShaderValidator {
             return ShaderCheck.Invalid(e.message.orEmpty())
         }
         return check(document, gpu)
+    }
+
+    /**
+     * [check], then compiles the shader with this device's driver. The dry run
+     * cannot see GLSL errors, which otherwise surface as a passthrough during
+     * playback. [ShaderCheck.Unsupported] carries the pass name and the driver's
+     * message.
+     *
+     * Compiles every pass that is active at 0.25x to 4x scale with [paramValues].
+     * Passes that stay off are not checked. Blocks for as long as the driver
+     * needs, up to tens of seconds for large neural networks: call it on a
+     * worker thread. The caller's GL context is kept.
+     */
+    public fun checkOnDevice(source: String, paramValues: Map<String, Float> = emptyMap()): ShaderCheck {
+        val document = try {
+            UserShaderParser.parse(source)
+        } catch (e: UserShaderException) {
+            return ShaderCheck.Invalid(e.message.orEmpty())
+        }
+        return checkOnDevice(document, paramValues)
+    }
+
+    /** [checkOnDevice] for an already parsed document or a merged chain. */
+    public fun checkOnDevice(document: ShaderDocument, paramValues: Map<String, Float> = emptyMap()): ShaderCheck {
+        val dryRun = check(document, null)
+        if (dryRun != ShaderCheck.Ok) return dryRun
+        val gpu = GpuCapabilities.probe() ?: return ShaderCheck.Unsupported("no OpenGL ES 3 context is available")
+        val planned = check(document, gpu)
+        if (planned != ShaderCheck.Ok) return planned
+        val egl = OffscreenEgl.create() ?: return ShaderCheck.Unsupported("no OpenGL ES 3 context is available")
+        return try {
+            if (!egl.makeCurrent()) throw UserShaderException("could not make the offscreen GL context current")
+            compile(document, gpu.runtimeCapabilities(), paramValues)
+            ShaderCheck.Ok
+        } catch (e: UserShaderException) {
+            ShaderCheck.Unsupported(e.message.orEmpty())
+        } finally {
+            egl.destroy()
+        }
+    }
+
+    private fun compile(document: ShaderDocument, caps: RuntimeCapabilities, paramValues: Map<String, Float>) {
+        val compiled = mutableSetOf<List<Pair<Int, String>>>()
+        for (plan in activePlans(document, caps, paramValues)) {
+            plan.checkComputeResources(document)
+            for (step in plan.passes) {
+                val stages = step.stages(document, caps, paramValues)
+                if (!compiled.add(stages)) continue
+                try {
+                    GLES20.glDeleteProgram(compileShaderProgram(stages))
+                } catch (e: UserShaderException) {
+                    throw UserShaderException("pass '${step.pass.desc}': ${e.message}", e)
+                }
+            }
+        }
+    }
+
+    /** Plans at each of [COMPILE_SCALES]. A size the graph cannot plan at is left to playback. */
+    internal fun activePlans(
+        document: ShaderDocument,
+        caps: RuntimeCapabilities,
+        paramValues: Map<String, Float>,
+    ): List<GraphPlan> = COMPILE_SCALES.mapNotNull { scale ->
+        try {
+            ShaderGraphPlanner.plan(
+                document,
+                PROBE_WIDTH,
+                PROBE_HEIGHT,
+                (PROBE_WIDTH * scale).toInt(),
+                (PROBE_HEIGHT * scale).toInt(),
+                caps,
+                paramValues,
+            )
+        } catch (_: UserShaderException) {
+            null
+        }
     }
 
     /** [check] for an already parsed document (several files merged count as one chain). */

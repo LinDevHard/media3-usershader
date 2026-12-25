@@ -29,10 +29,14 @@ import kotlin.test.assertTrue
  * exact Y and neutral chroma, so only the luma path is compared, not our
  * RGB→YCbCr→RGB round trip.
  *
- * The `//!OFFSET` doublers (ravu, nnedi3) have no libplacebo reference: given
- * planes, libplacebo leaves their output half a pixel off. For them the test
- * measures the geometry instead: the picture's vertical bar edges must land
- * where an ideal 2x upscale puts them.
+ * The `//!OFFSET` doublers (ravu, nnedi3) take two checks. Given planes,
+ * libplacebo leaves their output half a pixel off, so the pixels are compared
+ * raw, with the directive removed on both sides. The position is measured on
+ * the unchanged shader: the picture's vertical bar edges must land where an
+ * ideal 2x upscale puts them.
+ *
+ * The CHROMA cases hand libplacebo 4:2:0 planes averaged from 2x2 blocks with
+ * centred siting, which is what the runtime derives from Media3's RGB frame.
  *
  * The cases come from `oracle-cases.txt` (one line per shader, see its
  * header); each runs as its own test, named after the case.
@@ -47,13 +51,16 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
     } ?: error("cannot decode $path")
 
-    private fun shader(name: String): ShaderDocument =
-        UserShaderParser.parse(assets.open("usershader/$name").bufferedReader().use { it.readText() })
+    private fun shader(name: String, raw: Boolean): ShaderDocument {
+        val source = assets.open("usershader/$name").bufferedReader().use { it.readText() }
+        return UserShaderParser.parse(if (raw) OracleCase.withoutOffsets(source) else source)
+    }
 
     /** Runs [shader] on `oracle/input-[input].png` with the `OUTPUT` size [target]. */
-    private fun run(shader: String, input: String, target: Size): Bitmap {
-        UserShaderImageProcessor(shader(shader), targetSize = target).use { processor ->
+    private fun run(shader: String, input: String, target: Size, raw: Boolean = false): Bitmap {
+        UserShaderImageProcessor(shader(shader, raw), targetSize = target).use { processor ->
             val result = processor.process(bitmap("oracle/input-$input.png"))
+            assertTrue(result.stats.passes.isNotEmpty() || result.stats.degradedReason != null, "$shader: no active pass")
             assertNull(result.stats.degradedReason, "$shader fell back to a copy")
             assertEquals(target.width to target.height, result.bitmap.width to result.bitmap.height, shader)
             return result.bitmap
@@ -64,7 +71,7 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
     fun matchesLibplacebo() {
         assumeTrue("${case.name} has no libplacebo reference", case.pixels)
         val expected = bitmap(case.reference)
-        val actual = run(case.shader, case.input, Size(expected.width, expected.height))
+        val actual = run(case.shader, case.input, Size(expected.width, expected.height), case.raw)
         val difference = compare(expected, actual)
         Log.i(TAG, "${case.name}: $difference")
         val passed = difference.max <= case.max &&

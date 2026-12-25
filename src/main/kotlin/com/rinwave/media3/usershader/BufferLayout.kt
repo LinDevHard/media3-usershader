@@ -25,7 +25,7 @@ internal object BufferLayout {
         "vec4" to Scalar(16, 16),
         "ivec4" to Scalar(16, 16),
         "uvec4" to Scalar(16, 16),
-        // Matrices are column arrays of vec4-aligned columns in both layouts.
+        // Matrices are arrays of columns. A std430 mat2 packs vec2 columns, see [typeOf].
         "mat2" to Scalar(32, 16),
         "mat3" to Scalar(48, 16),
         "mat4" to Scalar(64, 16),
@@ -33,7 +33,21 @@ internal object BufferLayout {
 
     private val ARRAY = Regex("""^(\w+)\s*\[\s*(\d+)\s*]$""")
 
+    /** Allocation size; also checks the `//!VAR` types and the length of any initial data. */
     fun sizeOf(buffer: ShaderBuffer): Int {
+        val (used, alignment) = extentOf(buffer)
+        // Initial data ends with the last variable, without the block's trailing padding.
+        if (buffer.data != null && buffer.data.size != used) {
+            throw UserShaderException("//!BUFFER ${buffer.name}: data is ${buffer.data.size} bytes, expected $used")
+        }
+        return align(used, maxOf(alignment, VEC4_ALIGN))
+    }
+
+    private fun typeOf(type: String, std140: Boolean): Scalar? =
+        if (type == "mat2" && !std140) Scalar(16, 8) else TYPES[type]
+
+    /** End offset of the last variable and the largest alignment. */
+    private fun extentOf(buffer: ShaderBuffer): Pair<Int, Int> {
         val std140 = !buffer.storage
         var offset = 0
         var maxAlign = 0
@@ -41,7 +55,7 @@ internal object BufferLayout {
             val match = ARRAY.find(variable.name)
             val count = if (match == null) 1 else match.groupValues[2].toIntOrNull()?.takeIf { it > 0 }
                 ?: throw UserShaderException("//!BUFFER ${buffer.name}: invalid array size in ${variable.name}")
-            val scalar = TYPES[variable.type]
+            val scalar = typeOf(variable.type, std140)
                 ?: throw UserShaderException("//!BUFFER ${buffer.name}: unsupported //!VAR type '${variable.type}'")
             // std140 rounds array strides (and their alignment) up to 16 bytes.
             val stride = if (count > 1 || std140 && match != null) {
@@ -62,7 +76,7 @@ internal object BufferLayout {
             offset = end.toInt()
             maxAlign = maxOf(maxAlign, alignment)
         }
-        return align(offset, maxOf(maxAlign, VEC4_ALIGN))
+        return offset to maxAlign
     }
 
     private fun align(value: Int, alignment: Int): Int =

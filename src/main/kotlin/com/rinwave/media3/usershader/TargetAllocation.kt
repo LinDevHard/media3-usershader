@@ -1,7 +1,7 @@
 package com.rinwave.media3.usershader
 
 /** Validate the entire graph before allocating any of its GL objects. */
-internal fun GraphPlan.checkTextureSizes(limit: Int, textures: List<ShaderTexture>) {
+internal fun GraphPlan.checkTextureSizes(limit: Int, textures: List<ShaderTexture>, volumeLimit: Int = limit) {
     fun checkSize(name: String, width: Int, height: Int) {
         if (width !in 1..limit || height !in 1..limit) {
             throw UserShaderException("$name: ${width}x$height exceeds GL_MAX_TEXTURE_SIZE ($limit)")
@@ -9,7 +9,16 @@ internal fun GraphPlan.checkTextureSizes(limit: Int, textures: List<ShaderTextur
     }
     checkSize("output", outputWidth, outputHeight)
     for (pass in passes) checkSize(pass.pass.desc, pass.outWidth, pass.outHeight)
-    for (texture in textures) checkSize(texture.name, texture.width, texture.height ?: 1)
+    for (texture in textures) {
+        val depth = texture.depth
+        if (depth == null) {
+            checkSize(texture.name, texture.width, texture.height ?: 1)
+        } else if (maxOf(texture.width, texture.height ?: 1, depth) > volumeLimit) {
+            throw UserShaderException(
+                "${texture.name}: ${texture.width}x${texture.height}x$depth exceeds GL_MAX_3D_TEXTURE_SIZE ($volumeLimit)",
+            )
+        }
+    }
 }
 
 /** Track each write separately, including overwrites of the same SAVE name. */

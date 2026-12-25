@@ -38,6 +38,27 @@ coverage of files, not as a share of what people use.
 `UserShaderValidator.check` without a device accepts 98 of the 118 failing files. They fail
 later, in the GLES compiler, so an importing app reports no problem.
 
+## Changes since the survey
+
+The tables below describe 0.2.0. The unreleased code adds 3D textures, `ENUM` option names,
+`linearize` guards, initial `//!BUFFER` data and `==` in expressions. A rerun of 460 of the 467
+files on the same device found no new failures. The seven slowest neural shaders were not rerun.
+
+- Eight files that failed now run: `bw-4`, `clut_id4`, `Krell_pinkgirl_RT`, `eq_yiq_RT`,
+  `tone-mapping_bt2390`, `tone-mapping_false`, `utils_transform` and `gba`. All match libplacebo
+  except `gba`, which was not compared because its output size differs from the reference.
+- Four got past the listed gap and now fail on desktop GLSL: `kodachrome-9`, `sepia_paint-4`,
+  `utils_edge_detection` and `crt-lottes`.
+- `utils_lut` ships without LUT data and cannot run as published.
+
+Chroma and `//!OFFSET` shaders now have usable references in the device tests: 4:2:0 planes for the
+first, and output compared before the offset for the second. CuNNy fast DS, NNEDI3 (nns32) and
+FastBilateral match libplacebo within 1 step of 255. KrigBilateral has one pixel 3 steps off. RAVU r3
+differs by more than 2 steps on 0.7 % of pixels. The other files in these families were not compared again.
+
+`UserShaderValidator.checkOnDevice` compiles a shader before import. In a run over 411 files it
+rejected all 108 that still fail, plus `AMD_FSR1_RT` and `NVSharpen`, which fail only at some scales.
+
 ## What is missing
 
 | Gap | Files | Examples | Possible fix |

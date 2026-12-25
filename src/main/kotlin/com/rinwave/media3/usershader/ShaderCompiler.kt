@@ -1,6 +1,7 @@
 package com.rinwave.media3.usershader
 
 import android.opengl.GLES20
+import android.opengl.GLES31
 
 /** Driver boundary for compilation; ownership and failure cleanup stay in [compileShaderProgram]. */
 internal interface ShaderCompilerApi {
@@ -11,6 +12,20 @@ internal interface ShaderCompilerApi {
     fun linkProgram(program: Int)
     fun deleteShader(shader: Int)
     fun deleteProgram(program: Int)
+}
+
+/** The GLSL stages of one planned pass. Playback and the import check both compile exactly these. */
+internal fun PlannedPass.stages(
+    document: ShaderDocument,
+    caps: RuntimeCapabilities,
+    paramValues: Map<String, Float>,
+): List<Pair<Int, String>> = if (pass.compute != null) {
+    listOf(GLES31.GL_COMPUTE_SHADER to ShaderPreamble.computeShader(pass, hook, document, paramValues))
+} else {
+    listOf(
+        GLES20.GL_VERTEX_SHADER to ShaderPreamble.vertexShader(caps),
+        GLES20.GL_FRAGMENT_SHADER to ShaderPreamble.fragmentShader(pass, hook, document, caps, paramValues = paramValues),
+    )
 }
 
 /** Returns a linked program owned by the caller; every failed construction cleans itself up. */

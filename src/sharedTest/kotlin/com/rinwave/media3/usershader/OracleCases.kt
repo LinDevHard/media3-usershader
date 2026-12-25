@@ -12,10 +12,12 @@ internal data class OracleCase(
     /** `colour` or `grey`: the picture is `oracle/input-<input>.png`. */
     val input: String,
     val scale: Int,
-    /** `rgb` or `yuv`: how libplacebo received the picture (the reference only). */
+    /** `rgb`, `yuv` or `yuv420`: how libplacebo received the picture (the reference only). */
     val planes: String,
     val pixels: Boolean,
     val geometry: Boolean,
+    /** Compare [pixels] with `//!OFFSET` removed on both sides, before any position correction. */
+    val raw: Boolean = false,
     val max: Int = DEFAULT_MAX,
     val mean: Double = DEFAULT_MEAN,
     val outliers: Double = 0.0,
@@ -34,13 +36,20 @@ internal data class OracleCase(
         const val DEFAULT_SHIFT = 0.1f
         private const val FIXED_FIELDS = 6
         private val INPUTS = setOf("colour", "grey")
-        private val PLANES = setOf("rgb", "yuv")
+        private val PLANES = setOf("rgb", "yuv", "yuv420")
         private val CHECKS = mapOf(
             "pixels" to (true to false),
             "geometry" to (false to true),
             "pixels+geometry" to (true to true),
+            "raw" to (true to false),
+            "raw+geometry" to (true to true),
         )
         private val OPTIONS = setOf("max", "mean", "outliers", "shift")
+
+        private val OFFSET = Regex("""(?m)^\s*//!OFFSET\b.*\R?""")
+
+        /** [source] as make-fixtures.sh hands it to libplacebo for a [raw] case. */
+        fun withoutOffsets(source: String): String = source.replace(OFFSET, "")
 
         /** Parses the whole file; throws [IllegalArgumentException] naming the bad line. */
         fun parse(text: String): List<OracleCase> {
@@ -75,7 +84,7 @@ internal data class OracleCase(
             require(checks != null) { "checks must be one of ${CHECKS.keys}" }
             val (pixels, geometry) = checks
             require(!geometry || (input == "grey" && scale == 2)) { "the geometry check needs a grey input at scale 2" }
-            return OracleCase(fields[0], fields[1], input, scale, planes, pixels, geometry)
+            return OracleCase(fields[0], fields[1], input, scale, planes, pixels, geometry, raw = fields[5].startsWith("raw"))
         }
 
         /** `key=value` options after the positional fields. */

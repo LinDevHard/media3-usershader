@@ -72,10 +72,8 @@ internal object ShaderTextureFormats {
         if (texture.width <= 0 || (texture.height ?: 1) <= 0 || (texture.depth ?: 1) <= 0) {
             return "texture dimensions must be positive"
         }
-        if ((texture.depth ?: 1) > 1) {
-            return "3D textures are not supported (no known user shaders use them)"
-        }
         if (texture.storage) {
+            if (texture.isVolume) return "3D STORAGE images are not supported"
             return if (imageFormatQualifier(texture.format) == null) {
                 "format '${texture.format}' is not usable as a STORAGE image"
             } else {
@@ -84,12 +82,12 @@ internal object ShaderTextureFormats {
         }
         val format = parse(texture.format) ?: return "unsupported format '${texture.format}'"
         val data = texture.data ?: return "missing texel data"
-        val pixels = texture.width.toLong() * (texture.height ?: 1)
-        if (pixels > Int.MAX_VALUE / format.bytesPerTexel) return "texture data exceeds the byte array limit"
+        val pixels = texture.texelCount
+        if (pixels == null || pixels > Int.MAX_VALUE / format.bytesPerTexel) return "texture data exceeds the byte array limit"
         val expected = pixels.toInt() * format.bytesPerTexel
         if (data.size != expected) {
             return "data is ${data.size} bytes, expected $expected " +
-                "(${texture.width}x${texture.height ?: 1}, '${texture.format}')"
+                "(${listOfNotNull(texture.width, texture.height ?: 1, texture.depth).joinToString("x")}, '${texture.format}')"
         }
         return null
     }

@@ -7,8 +7,9 @@ package com.rinwave.media3.usershader
  * directive). Block kinds by their first directive:
  *
  * - `//!TEXTURE` — a custom texture; the body is texel data as a hex string;
- * - `//!BUFFER` — a uniform/storage buffer with `//!VAR` members (no body);
- * - `//!PARAM` — a tunable parameter; the body is its default value;
+ * - `//!BUFFER` — a uniform/storage buffer with `//!VAR` members; the optional body is
+ *   its initial data as a hex string;
+ * - `//!PARAM` — a tunable parameter; the body is its default value or `ENUM` option names;
  * - anything else — a hook pass; the body is GLSL with `hook()`.
  *
  * Directive order inside a block is free (Anime4K puts `DESC` first, FSRCNNX
@@ -81,7 +82,7 @@ public object UserShaderParser {
         fun add(block: Block, body: String) {
             when (block.kind) {
                 "TEXTURE" -> textures += texture(block, body)
-                "BUFFER" -> buffers += buffer(block)
+                "BUFFER" -> buffers += buffer(block, body)
                 "PARAM" -> params += param(block, body)
                 else -> passes += pass(block, body)
             }
@@ -151,20 +152,20 @@ public object UserShaderParser {
             filterLinear = block.single("FILTER").equals("LINEAR", ignoreCase = true),
             border = block.single("BORDER") ?: "CLAMP",
             storage = storage,
-            data = if (hex.isEmpty()) null else decodeHex(name, hex),
+            data = if (hex.isEmpty()) null else decodeHex("TEXTURE $name", hex),
         )
     }
 
-    private fun decodeHex(name: String, hex: String): ByteArray {
-        if (hex.length % 2 != 0) throw UserShaderException("//!TEXTURE $name: odd hex data length")
+    private fun decodeHex(owner: String, hex: String): ByteArray {
+        if (hex.length % 2 != 0) throw UserShaderException("//!$owner: odd hex data length")
         return ByteArray(hex.length / 2) { i ->
             val byte = hex.substring(i * 2, i * 2 + 2).toIntOrNull(HEX_RADIX)
-                ?: throw UserShaderException("//!TEXTURE $name: invalid hex at byte $i")
+                ?: throw UserShaderException("//!$owner: invalid hex at byte $i")
             byte.toByte()
         }
     }
 
-    private fun buffer(block: Block): ShaderBuffer {
+    private fun buffer(block: Block, body: String): ShaderBuffer {
         val name = block.single("BUFFER").takeUnless { it.isNullOrEmpty() }
             ?: throw UserShaderException("//!BUFFER: missing name")
         val vars = block.all("VAR").map { declaration ->
@@ -173,7 +174,13 @@ public object UserShaderParser {
             if (varName.isEmpty()) throw UserShaderException("//!BUFFER $name: bad //!VAR '$declaration'")
             BufferVar(type, varName)
         }
-        return ShaderBuffer(name, vars, storage = block.flag("STORAGE"))
+        val hex = body.filterNot { it.isWhitespace() }
+        return ShaderBuffer(
+            name,
+            vars,
+            storage = block.flag("STORAGE"),
+            data = if (hex.isEmpty()) null else decodeHex("BUFFER $name", hex),
+        )
     }
 
     private fun param(block: Block, body: String): ShaderParam {
@@ -190,6 +197,9 @@ public object UserShaderParser {
         if (minimum != null && maximum != null && minimum > maximum) {
             throw UserShaderException("//!PARAM $name: MINIMUM $minimum exceeds MAXIMUM $maximum")
         }
+        val enum = "ENUM" in typeTokens
+        val default = body.trim()
+        val options = if (enum) enumOptions(default) else emptyList()
         return ShaderParam(
             name = name,
             desc = block.single("DESC").orEmpty(),
@@ -197,10 +207,10 @@ public object UserShaderParser {
             define = "DEFINE" in typeTokens,
             dynamic = "DYNAMIC" in typeTokens,
             constant = "CONSTANT" in typeTokens,
-            enum = "ENUM" in typeTokens,
-            minimum = minimum,
-            maximum = maximum,
-            default = body.trim(),
+            enum = enum,
+            minimum = if (options.isEmpty()) minimum else 0f,
+            maximum = if (options.isEmpty()) maximum else options.lastIndex.toFloat(),
+            default = default,
         )
     }
 

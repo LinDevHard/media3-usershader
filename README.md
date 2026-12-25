@@ -288,10 +288,16 @@ parsing, or check the merged document before playback. Obtain `gpu` with
 `GpuCapabilities.probe()` on a worker thread. A null result leaves device
 support unknown. Catch `UserShaderException` when parsing malformed files.
 
+`check` does not compile GLSL. To catch errors that only the GPU driver
+reports, call `UserShaderValidator.checkOnDevice(source)` on a worker thread
+when the user imports a file. It compiles every pass active between 0.25× and
+4× scale and returns the pass name with the driver's message. Large neural
+networks can take tens of seconds.
+
 | Symptom | What to check |
 | --- | --- |
 | `ShaderCheck.Invalid` | Inspect `reason` for malformed directives, missing bindings or hooks that never fire. |
-| `ShaderCheck.Unsupported` | The probe found missing GPU features. Try a fragment-only chain on ES 3.0. |
+| `ShaderCheck.Unsupported` | The probe found missing GPU features, or `checkOnDevice` got a compiler error; `reason` has the details. Try a fragment-only chain on ES 3.0. |
 | `ShaderCheck.Ok` but unchanged output | Validation plans at a nominal size. Check actual `targetSize`, conditional passes and `stats.degradedReason`. |
 | Output is a plain copy | A non-null `degradedReason` indicates fallback during graph setup. Inspect `adb logcat -s UserShader` for driver or shader errors. |
 | Upscaling fails on large inputs | Check intermediate sizes as well as the final output against `GL_MAX_TEXTURE_SIZE`. |
@@ -308,16 +314,18 @@ followed by GLSL. The runtime supports:
 - Pass directives `//!DESC`, `//!HOOK` (including several hooks per pass),
   `//!BIND`, `//!SAVE`, `//!WIDTH`, `//!HEIGHT`, `//!WHEN`, `//!COMPONENTS` and
   `//!OFFSET` (coordinates or `ALIGN`). Size and condition expressions use
-  the supported RPN operators `+ - * / % > < >= <= = !`.
+  the supported RPN operators `+ - * / % > < >= <= = == !`.
 - Frame hooks and virtual `LUMA`, `CHROMA` and `CHROMA_SCALED` planes.
   Per-bind texture helpers and the common frame, size and colour conversion
   globals are available. Texture gather needs ES 3.1.
 - `//!TEXTURE` blocks with `//!SIZE`, `//!FORMAT`, `//!FILTER`, `//!BORDER` and
-  hex texel data for 1D/2D textures; `//!STORAGE` images need ES 3.1.
+  hex texel data for 1D, 2D and 3D textures. 3D textures are `sampler3D`, as
+  colour LUT shaders expect. 2D `//!STORAGE` images need ES 3.1.
 - `//!PARAM` blocks with `//!TYPE` (`ENUM`, `DYNAMIC`, `CONSTANT`, `DEFINE`),
-  `//!MINIMUM`, `//!MAXIMUM` and a default value.
-- `//!COMPUTE` passes and `//!BUFFER` blocks with `//!VAR` and optional
-  `//!STORAGE` on ES 3.1. Use two positive block dimensions, optionally
+  `//!MINIMUM`, `//!MAXIMUM` and a default value. `ENUM` takes one option name
+  per line; its value is the option index, starting at 0.
+- `//!COMPUTE` passes and `//!BUFFER` blocks with `//!VAR`, optional hex
+  initial data and optional `//!STORAGE` on ES 3.1. Use two positive block dimensions, optionally
   followed by two positive local workgroup dimensions. Starting with 0.1.2,
   the runtime checks workgroup and resource limits on the active GL context.
   Use unique texture and buffer names across all merged files.
@@ -342,8 +350,8 @@ variants and pixel-level parity with mpv remain unverified.
 - The runtime uses a fixed color conversion for virtual planes. It does not
   select a transfer function based on Media3's `useHdr` flag. Verify HDR
   output independently before shipping a chain.
-- 3D `//!TEXTURE` data is unsupported. Hooks targeting only `RGB`, `XYZ` or
-  `ALPHA` are skipped. Virtual luma and chroma planes are reconstructed from
+- `.cube` files are not read; convert them to a `//!TEXTURE` block.
+- Hooks targeting only `RGB`, `XYZ` or `ALPHA` are skipped. Virtual luma and chroma planes are reconstructed from
   Media3's RGB frames, so results can differ from mpv's decoder-plane hooks.
 - Passing the reference tests does not guarantee pixel parity for every
   shader or real-time playback at 4K. Measure your chain on target devices.

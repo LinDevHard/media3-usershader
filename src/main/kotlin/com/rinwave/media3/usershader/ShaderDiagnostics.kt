@@ -61,7 +61,7 @@ internal fun GraphPlan.estimateMemory(
             GL_RGBA16F -> 8
             else -> format.bytesPerTexel
         }
-        textures += texture.width.toLong() * (texture.height ?: 1) * bytes
+        textures += checkNotNull(texture.texelCount) * bytes
     }
     val buffers = document.buffers.filter { it.name in bound }.sumOf { BufferLayout.sizeOf(it).toLong() }
     return ShaderMemoryEstimate(targets, textures, buffers)

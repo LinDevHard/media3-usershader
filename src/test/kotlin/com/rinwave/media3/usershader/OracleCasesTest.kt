@@ -59,6 +59,19 @@ class OracleCasesTest {
     }
 
     @Test
+    fun `raw cases compare pixels with the offset directives removed`() {
+        val case = OracleCase.parse("a s.hook grey 2 yuv raw+geometry").single()
+        assertTrue(case.pixels && case.geometry && case.raw)
+        val source = "//!HOOK LUMA\n//!OFFSET -0.5 -0.5\n//!OFFSET ALIGN\nvec4 hook() {}\n"
+        assertEquals("//!HOOK LUMA\nvec4 hook() {}\n", OracleCase.withoutOffsets(source))
+    }
+
+    @Test
+    fun `chroma cases may ask for subsampled planes`() {
+        assertEquals("yuv420", OracleCase.parse("a s.glsl colour 1 yuv420 pixels").single().planes)
+    }
+
+    @Test
     fun `comments and blank lines are skipped`() {
         val parsed = OracleCase.parse("# header\n\na s.glsl colour 1 rgb pixels  # trailing\n")
         assertEquals(listOf("a"), parsed.map { it.name })
