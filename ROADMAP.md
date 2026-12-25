@@ -3,6 +3,9 @@
 Proposed priorities after 0.2.0. Version targets may change as device testing
 reveals issues. See [CHANGELOG.md](CHANGELOG.md) for shipped features.
 
+`[x]` is done and in `main`, though not necessarily released. `[ ]` is still open.
+Partly finished work is split into separate lines.
+
 Priorities draw on two sets of measurements from December 2026:
 
 - the [shader compatibility survey](docs/shader-compatibility.md): 467 files on Mali-G715,
@@ -12,32 +15,49 @@ Priorities draw on two sets of measurements from December 2026:
 
 ## P0 · 0.2.1 · Catch rendering regressions
 
-1. **Reference images.** Pin the tested ArtCNN C4F16, CuNNy 2x12 DS and
-   CuNNy fast DS revisions. Generate libplacebo references for edges,
-   gradients, checkerboards and natural frames. Include odd dimensions, 2×
-   scaling and an inactive `WHEN` gate. Record the color conversion, crop and reference tool version.
-   Check redistribution rights before committing any fixtures.
-2. **Automated comparison.** Check output size, active passes and fallback
-   status before comparing pixels. Save a difference image and report mean,
-   maximum and edge errors. Establish tolerances separately for each fixture
-   from repeated runs. Verify that the old input-size normalization fails.
-   Add the survey runner to `tools/`: it was a one-off script and is not in the
-   repository. Rerun the chroma and `//!OFFSET` files with the 4:2:0 and
-   unshifted references that the device tests now use.
-3. **GLSL ES compatibility.** Cover guarded extension directives, reserved
-   bindings, multiline comments, signed indexing and local constants. Replace
-   spelling-dependent ArtCNN rewrites with scoped token handling only after
-   the reference suite can detect changed output.
-4. **Broken output on Adreno.** CuNNy is fixed: the driver lost `barrier()`
-   synchronization after an early loop exit. ArtCNN C4F32 with `mediump` also
-   draws noise and renders correctly without `shared` memory. Check whether
-   the cause is the same.
-5. **`//!OFFSET` filter.** Replace the bilinear correction in the present pass,
-   which blurs RAVU r3. Keep the change if RAVU r3 scores at least as high as
-   RAVU Lite.
-6. **Release checks.** Compare public Kotlin and JVM signatures with the
-   previous release. Compile a consumer against the staged AAR, run an old
-   client unchanged and check that the published POM and AAR resolve together.
+**Reference images**
+
+- [x] Generate libplacebo references for ten shaders, including CuNNy fast DS, with 2× scaling,
+  chroma and `//!OFFSET` cases.
+- [ ] Add references for ArtCNN C4F16 and CuNNy 2x12 DS at pinned revisions.
+- [ ] Add natural frames, checkerboards, odd dimensions and an inactive `WHEN` gate.
+- [ ] Record the reference tool version. Check redistribution rights before committing fixtures.
+
+**Automated comparison**
+
+- [x] Check output size and fallback status before comparing pixels. Report mean, maximum and
+  edge errors, with separate tolerances for each shader.
+- [x] Test on a device that compute positions follow the output size, not the input size.
+- [ ] Check which passes ran, and save a difference image. Only our output is saved now.
+- [ ] Add the survey runner to `tools/`. It was a one-off script.
+- [ ] Rerun the surveyed chroma and `//!OFFSET` files with the 4:2:0 and unshifted references.
+
+**GLSL ES compatibility**
+
+- [x] Cover reserved bindings, multiline comments, signed indexing and local constants.
+- [x] Support 3D textures, `ENUM` names, `linearize` guards, initial buffer data and `==`.
+- [x] Compile a shader with the device's driver before import (`checkOnDevice`).
+- [ ] Cover extension directives inside `#if` blocks.
+- [ ] Replace spelling-dependent ArtCNN rewrites with scoped token handling, once ArtCNN has
+  a reference.
+
+**Broken output on Adreno**
+
+- [x] Fix CuNNy noise: the driver lost `barrier()` synchronization after an early loop exit.
+- [x] Fix KrigBilateral, which did not compile.
+- [ ] Fix ArtCNN C4F32 with `mediump`. It draws noise too, but renders correctly without `shared`
+  memory. Check whether the cause is the same.
+
+**`//!OFFSET` filter**
+
+- [ ] Replace the bilinear correction in the present pass, which blurs RAVU r3. Keep the change
+  if RAVU r3 scores at least as high as RAVU Lite.
+
+**Release checks**
+
+- [ ] Compare public Kotlin and JVM signatures with the previous release.
+- [ ] Compile a consumer against the staged AAR and run an old client unchanged.
+- [ ] Check that the published POM and AAR resolve together.
 
 Release gate: all mandatory fixtures pass on a physical Mali device and an
 Adreno device. Report missing devices and skipped cases explicitly. Backport
@@ -45,31 +65,32 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
 
 ## P1 · 0.3.0 · Explain and measure playback costs
 
-- **Shader Lab.** Show active passes, actual output size, estimated graph MiB,
+- [ ] **Shader Lab.** Show active passes, actual output size, estimated graph MiB,
   timing availability, sample count and fallback reason. Support opening a
   local shader with an explicit trust prompt and a quick way to disable it.
-- **Profiling.** Fences now time the whole graph, checked on Mali-G715 and
-  Adreno 730. Add per-pass timings as an optional mode. Report dropped, delayed and disjoint samples
-  separately. Avoid nested GPU queries and blocking reads during playback.
-  Keep diagnostics off by default.
-- **Sustained tests.** Compare passthrough, blur, sharpening and CNN upscaling
+- [x] **Graph timing.** Time the whole graph with fences, compute included. Checked on
+  Mali-G715 and Adreno 730.
+- [ ] **Profiling details.** Add per-pass timings as an optional mode. Report dropped,
+  delayed and disjoint samples separately. Avoid nested GPU queries and blocking
+  reads during playback. Keep diagnostics off by default.
+- [ ] **Sustained tests.** Compare passthrough, blur, sharpening and CNN upscaling
   with actual clips at 720p, 1080p and 4K. Record input and output dimensions,
   frame rate, p50/p95, dropped frames, thermal state and memory over ten minutes.
   Keep offscreen results separate. Verify the expected passes ran.
-- **Opt-in `mediump` compute.** It made ArtCNN C4F16 1.9 times faster on Mali and
+- [ ] **Opt-in `mediump` compute.** It made ArtCNN C4F16 1.9 times faster on Mali and
   5.2 times on Adreno. Keep it off by default: FSR 1 loses quality, and the
   fastest variant depends on the GPU. The same mode can supply `float16_t` to
   the 4 surveyed files that require it.
-- **Heavy shaders.** ArtCNN C4F32 at 720p reset the GPU context on Adreno. Detect
+- [ ] **Heavy shaders.** ArtCNN C4F32 at 720p reset the GPU context on Adreno. Detect
   context loss, report it and let the host app recover playback.
-- **Desktop GLSL prototype.** GLSL ES rejects 72 surveyed files, including SGSR,
+- [ ] **Desktop GLSL prototype.** GLSL ES rejects 72 surveyed files, including SGSR,
   NVScaler and nlmeans. Enabling GLES extensions fixed only 6 on the Pixel.
   Try glslang with SPIRV-Cross, and record how many files then match
   libplacebo, the added binary size and the translation time. Ship it only if
   those costs are acceptable.
-- **Compute target memory.** Reuse compute targets when a pass is known to write
+- [ ] **Compute target memory.** Reuse compute targets when a pass is known to write
   every pixel. Today each keeps its own; ArtCNN C4F16 needs 241 MiB at 720p.
-- **Lifecycle.** Exercise seek, pause, surface replacement, backgrounding,
+- [ ] **Lifecycle.** Exercise seek, pause, surface replacement, backgrounding,
   resolution changes and repeated graph swaps. Track GL objects through
   teardown and verify resources return to baseline.
 
@@ -78,20 +99,20 @@ and a regression test for each confirmed resource leak.
 
 ## P2 · 0.4.0 · Optimize bottlenecks and widen compatibility
 
-- Measure cold compile time, first frame and repeated preset switches before
+- [ ] Measure cold compile time, first frame and repeated preset switches before
   introducing a bounded program cache. Isolate entries by GL context, source
   and capabilities. Invalidate on context loss and release on eviction.
-- Run post-scale hooks at the target size. This needs a scaler between
+- [ ] Run post-scale hooks at the target size. This needs a scaler between
   `PREKERNEL` and `POSTKERNEL`. Without it SSimDownscaler never activates, and
   SSimSuperRes and output-size CRT shaders run at the source size.
-- Allow `//!BUFFER` in fragment passes where the GPU reports support (5 files), and
+- [ ] Allow `//!BUFFER` in fragment passes where the GPU reports support (5 files), and
   store `r16f` images as `r32f` (4 files).
-- Prototype merging passes that work on single pixels. CNN passes read
+- [ ] Prototype merging passes that work on single pixels. CNN passes read
   neighbouring pixels and cannot be merged this way.
-- Prototype opt-in quality tiers selected by the host app. Test a smaller
+- [ ] Prototype opt-in quality tiers selected by the host app. Test a smaller
   chain before passthrough when a plan exceeds its budget. Require sustained
   pressure to switch down and a recovery window before switching back.
-- Evaluate narrower intermediate formats only where reference comparisons
+- [ ] Evaluate narrower intermediate formats only where reference comparisons
   demonstrate acceptable precision. Report memory savings and timing changes.
 
 Release gate: rerun the compatibility survey with no new failures. Keep
@@ -100,14 +121,16 @@ tolerances. Preserve deterministic behavior by default.
 
 ## Later, if measurements justify it
 
-- **Memory barriers.** Narrow them only if profiling shows a cost.
-- **Vulkan backend.** It would allow 8-bit `dp4a` shaders such as the CuNNy `-Q`
+- [ ] **Memory barriers.** Narrow them only if profiling shows a cost.
+- [ ] **Vulkan backend.** It would allow 8-bit `dp4a` shaders such as the CuNNy `-Q`
   builds (16 surveyed files). This is a separate, large project.
 
 ## Before 1.0
 
-Document the supported shader subset, color and alpha behavior, threading,
-ownership, error handling and migration policy. Validate Media3 upgrades in a
-consumer project. Decide HDR and wide-gamut support only after obtaining
-reference media and suitable displays. Repeat the compatibility
-survey on Adreno, then publish the matrix and a deprecation schedule before removing any legacy entry point.
+- [ ] Document the supported shader subset, color and alpha behavior, threading,
+  ownership, error handling and migration policy.
+- [ ] Validate Media3 upgrades in a consumer project.
+- [ ] Decide HDR and wide-gamut support, after obtaining reference media and suitable displays.
+- [ ] Repeat the full compatibility survey on Adreno and publish the matrix. A partial check
+  is in the [survey](docs/shader-compatibility.md).
+- [ ] Publish a deprecation schedule before removing any legacy entry point.
