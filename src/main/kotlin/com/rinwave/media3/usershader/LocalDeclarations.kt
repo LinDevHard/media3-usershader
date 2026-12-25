@@ -1,5 +1,13 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.GlslTokens.Macro
+import com.rinwave.media3.usershader.GlslTokens.Token
+import com.rinwave.media3.usershader.GlslTokens.closing
+import com.rinwave.media3.usershader.GlslTokens.edited
+import com.rinwave.media3.usershader.GlslTokens.expressionEnd
+import com.rinwave.media3.usershader.GlslTokens.isType
+import com.rinwave.media3.usershader.GlslTokens.tokenize
+
 /**
  * Adapts local declarations that desktop GLSL accepts and GLSL ES rejects:
  *
@@ -12,14 +20,6 @@ package com.rinwave.media3.usershader
  */
 internal object LocalDeclarations {
 
-    private class Token(val text: String, val start: Int) {
-        val isName get() = text[0].isLetter() || text[0] == '_'
-        val isNumber get() = text[0].isDigit() || text[0] == '.' && text.length > 1
-    }
-
-    private class Macro(val parameters: Set<String>, val names: List<String>)
-
-    private val builtinType = Regex("""void|bool|double|float(16|32)?(_t)?|u?int(8|16|32|64)?(_t)?|\w*vec[234]|\w*mat[234](x[234])?|[iu]?(sampler|image)\w+""")
     private val qualifiers = setOf("const", "in", "out", "inout", "highp", "mediump", "lowp", "precise", "uniform", "shared")
     private val runtimeBuiltin = Regex(
         """gl_(LocalInvocationID|LocalInvocationIndex|GlobalInvocationID|WorkGroupID|NumWorkGroups|FragCoord)|""" +
@@ -27,9 +27,6 @@ internal object LocalDeclarations {
     )
     private val invocationId = setOf("gl_LocalInvocationID", "gl_GlobalInvocationID", "gl_WorkGroupID", "gl_NumWorkGroups")
     private val mixing = setOf("+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=", "&", "|", "^", "+=", "-=", "*=", "/=", "%=", "=")
-    private val define = Regex("""^#\s*define\s+(\w+)(\(([^)]*)\))?""")
-    private val name = Regex("""(?<![\w.])[A-Za-z_]\w*""")
-
     fun adapt(source: String): String {
         val macros = mutableMapOf<String, MutableList<Macro>>()
         val tokens = tokenize(source, macros)
@@ -37,93 +34,7 @@ internal object LocalDeclarations {
         signIds(tokens, macros, edits)
         dropConst(tokens, macros, edits)
         if (edits.isEmpty()) return source
-        return buildString(source.length + 64) {
-            var offset = 0
-            for ((start, edit) in edits) {
-                append(source, offset, start)
-                append(edit.second)
-                offset = start + edit.first
-            }
-            append(source, offset, source.length)
-        }
-    }
-
-    /** Code tokens without comments and directives. Definitions go to [macros]. */
-    private fun tokenize(source: String, macros: MutableMap<String, MutableList<Macro>>): List<Token> {
-        val tokens = ArrayList<Token>(source.length / 4)
-        var i = 0
-        while (i < source.length) {
-            val c = source[i]
-            val start = i
-            when {
-                c.isWhitespace() -> i++
-                source.startsWith("//", i) -> i = lineEnd(source, i)
-                source.startsWith("/*", i) -> i = source.indexOf("*/", i + 2).let { if (it < 0) source.length else it + 2 }
-                c == '#' -> {
-                    i = lineEnd(source, i)
-                    addMacro(source.substring(start, i), macros)
-                }
-                c.isLetter() || c == '_' -> {
-                    while (i < source.length && (source[i].isLetterOrDigit() || source[i] == '_')) i++
-                    tokens += Token(source.substring(start, i), start)
-                }
-                c.isDigit() || c == '.' && source.getOrNull(i + 1)?.isDigit() == true -> {
-                    i++
-                    while (i < source.length && (source[i].isLetterOrDigit() || source[i] == '.' || source[i] in "+-" && isExponent(source, start, i))) i++
-                    tokens += Token(source.substring(start, i), start)
-                }
-                else -> {
-                    val two = i + 1 < source.length && (source[i + 1] == '=' && c in "+-*/%<>=!&|^" || source[i + 1] == c && c in "<>&|+-")
-                    i += if (two) 2 else 1
-                    tokens += Token(source.substring(start, i), start)
-                }
-            }
-        }
-        return tokens
-    }
-
-    private fun isExponent(source: String, start: Int, at: Int) =
-        source[at - 1] in "eE" && !source.startsWith("0x", start, ignoreCase = true)
-
-    private fun lineEnd(source: String, from: Int): Int {
-        var end = source.indexOf('\n', from)
-        while (end > 0 && source[end - 1] == '\\') end = source.indexOf('\n', end + 1)
-        return if (end < 0) source.length else end
-    }
-
-    private fun addMacro(line: String, macros: MutableMap<String, MutableList<Macro>>) {
-        val head = define.find(line) ?: return
-        val parameters = head.groups[3]?.value.orEmpty().split(',').map { it.trim() }.toSet()
-        val names = name.findAll(line, head.range.last + 1).map { it.value }.filter { it !in parameters }.toList()
-        macros.getOrPut(head.groupValues[1]) { mutableListOf() } += Macro(parameters, names)
-    }
-
-    private fun isType(name: String, macros: Map<String, List<Macro>>): Boolean =
-        builtinType.matches(name) || macros[name]?.all { it.names.size == 1 && builtinType.matches(it.names[0]) } == true
-
-    /** Index of the token that closes the bracket at [open], or the last token. */
-    private fun closing(tokens: List<Token>, open: Int): Int {
-        var depth = 0
-        for (i in open until tokens.size) {
-            when (tokens[i].text) {
-                "(", "[", "{" -> depth++
-                ")", "]", "}" -> if (--depth == 0) return i
-            }
-        }
-        return tokens.lastIndex
-    }
-
-    /** First `;` or `,` outside brackets, or the bracket that closes the surrounding one. */
-    private fun expressionEnd(tokens: List<Token>, from: Int): Int {
-        var i = from
-        while (i < tokens.size) {
-            when (tokens[i].text) {
-                "(", "[", "{" -> i = closing(tokens, i)
-                ")", "]", "}", ";", "," -> return i
-            }
-            i++
-        }
-        return tokens.size
+        return edited(source, edits)
     }
 
     private fun dropConst(tokens: List<Token>, macros: Map<String, List<Macro>>, edits: MutableMap<Int, Pair<Int, String>>) {

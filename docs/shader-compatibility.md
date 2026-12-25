@@ -60,6 +60,10 @@ A partial check on a Xiaomi 23046RP50C (Android 15), not a rerun of the survey:
 - All 18 CuNNy builds without SPIR-V intrinsics match the Mali output within 2 steps. CuNNy fast DS
   drew noise there before the unreleased fix.
 - KrigBilateral did not compile there before the unreleased fix. It now has one pixel 3 steps off.
+- ArtCNN C4F32, DN and DS drew noise there. All three now match within 3 steps, and a variant with
+  `mediump` does too. The driver breaks heavy compute passes with more than 24 KB of `shared` arrays,
+  so the runtime stores larger `vec4` arrays in half precision on Adreno. A heavy synthetic pass
+  without `shared` memory also drew noise, so other very heavy shaders may still fail.
 - 73 more files with `CHROMA` hooks, `//!OFFSET`, `gather` or a run-time `const` ran. Five do not compile,
   the same five as on Mali. Three `ravu-3x` builds were not compared. The rest match, except the random
   grain in AMD FidelityFX Lens.

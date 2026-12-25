@@ -49,13 +49,21 @@ Priorities draw on two sets of measurements from December 2026:
 - [x] Fix KrigBilateral, which did not compile.
 - [ ] Fix `gather_*` builds of RAVU and NNEDI3: up to 1.1 % of pixels are wrong at sharp edges. They
   gather exactly between texels, where the GPU may round either way.
-- [ ] Fix ArtCNN C4F32 with `mediump`. It draws noise too, but renders correctly without `shared`
-  memory. Check whether the cause is the same.
+- [x] Fix ArtCNN C4F32, which drew noise with and without `mediump`. The cause is not the one in
+  CuNNy: the driver breaks heavy passes with more than 24 KB of `shared` arrays.
 
 **`//!OFFSET` filter**
 
-- [ ] Replace the bilinear correction in the present pass, which blurs RAVU r3. Keep the change
-  if RAVU r3 scores at least as high as RAVU Lite.
+- [x] Replace the bilinear correction in the present pass, which blurred RAVU r3, with a bicubic one.
+  RAVU r3 still scores below RAVU Lite, but so does an ideal shift, so the rest of the gap is not
+  ours. VMAF-NEG on Mali, 20 frames per column:
+
+  | Output step | 540p clean | 540p CRF 27 | 720p CRF 27 |
+  | --- | ---: | ---: | ---: |
+  | RAVU r3, bilinear (before) | 81.4 | 71.1 | 77.1 |
+  | RAVU r3, bicubic (now) | 88.7 | 77.4 | 81.8 |
+  | RAVU r3, ideal shift (FFT, offline) | 87.9 | 76.4 | 80.9 |
+  | RAVU Lite r3, no shift | 89.9 | 79.9 | 84.0 |
 
 **Release checks**
 

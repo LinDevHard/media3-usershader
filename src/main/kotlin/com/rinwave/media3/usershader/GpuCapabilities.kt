@@ -31,7 +31,12 @@ public data class GpuCapabilities(
         "$renderer · ES $glesMajor.$glesMinor · fp16 ${if (fp16Renderable) "yes" else "no"}"
 
     internal fun runtimeCapabilities(): RuntimeCapabilities =
-        RuntimeCapabilities(gather = es31, compute = es31, ssbo = es31)
+        RuntimeCapabilities(
+            gather = es31,
+            compute = es31,
+            ssbo = es31,
+            sharedMemoryLimit = SharedMemory.reliableBytes(renderer),
+        )
 
     public companion object {
         private const val TAG = "UserShaderGpu"

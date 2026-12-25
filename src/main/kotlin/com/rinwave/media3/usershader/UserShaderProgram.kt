@@ -180,8 +180,8 @@ internal class UserShaderProgram(
         }
         setVec2IfActive(
             presentProgram.id, PRESENT_OFFSET,
-            if (degraded) 0f else plan.offsetX / presented.width,
-            if (degraded) 0f else plan.offsetY / presented.height,
+            if (degraded) 0f else plan.offsetX,
+            if (degraded) 0f else plan.offsetY,
         )
         return reportConfiguration(inputWidth, inputHeight)
     }
@@ -561,29 +561,57 @@ internal class UserShaderProgram(
 
         const val DEFAULT_UNPACK_ALIGNMENT = 4
 
+        /**
+         * Undoes `//!OFFSET`, given in pixels, with a bicubic filter. A bilinear read half a pixel
+         * away averages neighbours and blurs the picture. The two middle weights of each axis are
+         * positive, so one bilinear read covers both and nine reads cover the 4x4 texels.
+         */
+        const val PRESENT_SAMPLE = """
+uniform sampler2D uTex;
+uniform vec2 uOffset;
+vec3 presented(vec2 uv) {
+  if (uOffset == vec2(0.0)) return texture(uTex, uv).rgb;
+  vec2 size = vec2(textureSize(uTex, 0));
+  vec2 texel = floor(uv * size) + floor(uOffset) + 0.5;
+  vec2 t = fract(uOffset);
+  vec2 before = -0.75 * t * (1.0 - t) * (1.0 - t);
+  vec2 first = (1.25 * t - 2.25) * t * t + 1.0;
+  vec2 after = -0.75 * t * t * (1.0 - t);
+  vec2 middle = 1.0 - before - after;
+  vec2 a = (texel - 1.0) / size;
+  vec2 b = (texel + (middle - first) / middle) / size;
+  vec2 c = (texel + 2.0) / size;
+  return
+    before.y * (before.x * texture(uTex, a).rgb + middle.x * texture(uTex, vec2(b.x, a.y)).rgb +
+      after.x * texture(uTex, vec2(c.x, a.y)).rgb) +
+    middle.y * (before.x * texture(uTex, vec2(a.x, b.y)).rgb + middle.x * texture(uTex, b).rgb +
+      after.x * texture(uTex, vec2(c.x, b.y)).rgb) +
+    after.y * (before.x * texture(uTex, vec2(a.x, c.y)).rgb + middle.x * texture(uTex, vec2(b.x, c.y)).rgb +
+      after.x * texture(uTex, c).rgb);
+}
+"""
+
         const val COMPARE_FRAGMENT = """#version 300 es
 precision highp float;
-uniform sampler2D uTex;
+$PRESENT_SAMPLE
 uniform sampler2D uOriginal;
-uniform vec2 uOffset;
 uniform float uSplit;
 in vec2 v_texcoord;
 out vec4 frag_out;
 void main() {
   vec3 original = texture(uOriginal, v_texcoord).rgb;
-  vec3 processed = texture(uTex, v_texcoord + uOffset).rgb;
+  vec3 processed = presented(v_texcoord);
   frag_out = vec4(mix(original, processed, step(uSplit, v_texcoord.x)), 1.0);
 }
 """
 
         const val PRESENT_FRAGMENT = """#version 300 es
 precision highp float;
-uniform sampler2D uTex;
-uniform vec2 uOffset;
+$PRESENT_SAMPLE
 in vec2 v_texcoord;
 out vec4 frag_out;
 void main() {
-  frag_out = vec4(texture(uTex, v_texcoord + uOffset).rgb, 1.0);
+  frag_out = vec4(presented(v_texcoord), 1.0);
 }
 """
     }

@@ -11,6 +11,8 @@
 - Time the graph with fences on Android 13 and later, so `gpuTimeNs` covers compute passes on every GPU. It is now elapsed time and reads higher for short graphs. `gpuTimingMethod` names the method in use.
 - Fix noise from CuNNy on Adreno. Its driver loses `barrier()` synchronization after a loop that some invocations leave early.
 - Fix KrigBilateral on Adreno, whose preprocessor rejects macro names as macro arguments and some comments inside `#define`.
+- Fix noise from ArtCNN C4F32 on Adreno 730. Its driver breaks heavy compute passes with more than 24 KB of `shared` arrays. On Adreno, larger `vec4` arrays are now stored in half precision.
+- Undo `//!OFFSET` with a bicubic filter instead of a bilinear one, which blurred RAVU, NNEDI3 and similar shaders.
 - Accept local `const` values that are known only at run time, and invocation ids mixed with signed numbers. This replaces the ArtCNN-specific rewrite and makes eight more surveyed shaders compile, including FSR 1 and DPID.
 - Accept leading `#extension` directives inside `#if` blocks.
 - Compare ArtCNN C4F16, CuNNy 2x12 DS, CuNNy fast DS, KrigBilateral, FastBilateral, RAVU r3 and NNEDI3 with libplacebo in the device tests.

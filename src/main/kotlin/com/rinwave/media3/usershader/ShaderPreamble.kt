@@ -120,8 +120,20 @@ void main() {
         hook: String = pass.hooks.first(),
         document: ShaderDocument = ShaderDocument.EMPTY,
         paramValues: Map<String, Float> = emptyMap(),
-    ): String = adapt(buildString {
+        sharedMemoryLimit: Int = Int.MAX_VALUE,
+    ): String {
         val layout = requireNotNull(pass.compute) { "not a compute pass: '${pass.desc}'" }
+        val source = computeSource(pass, layout, hook, document, paramValues)
+        return SharedMemory.fit(adapt(source), layout, sharedMemoryLimit)
+    }
+
+    private fun computeSource(
+        pass: UserShaderPass,
+        layout: ComputeLayout,
+        hook: String,
+        document: ShaderDocument,
+        paramValues: Map<String, Float>,
+    ): String = buildString {
         appendLine("#version 310 es")
         val params = Params(pass, document, paramValues + pass.parameterValues)
         val body = appendExtensionHeader(pass.body, params)
@@ -153,7 +165,7 @@ void main() {
         appendLine("void main() {")
         appendLine("  hook();")
         appendLine("}")
-    })
+    }
 
     // CuNNy fills its tile border with `int ay = xy.y + y; if (ay >= 10) break;`.
     private val tileLoopExit = Regex("""(\bint (a[xy]) = xy\.[xy] \+ [xy];\s*if \(\2 >= \d+\)) break;""")

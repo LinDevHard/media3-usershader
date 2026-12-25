@@ -260,6 +260,82 @@ class UserShaderImageProcessorTest {
         }
     }
 
+    /**
+     * Adreno 730 draws noise when a heavy pass has over 24 KB of `shared` arrays. Eight 3x3
+     * convolutions read eight layers of a plain picture, so the CPU can tell every result.
+     */
+    @Test fun largeSharedMemoryKeepsItsValues() {
+        org.junit.Assume.assumeTrue(GpuCapabilities.probe()?.es31 == true)
+        val color = floatArrayOf(0.2f, 0.6f, 0.4f, 1f)
+        val random = java.util.Random(1)
+        val expected = Array(8) { FloatArray(4) { 0.5f } }
+        val body = buildString {
+            appendLine("shared vec4 tile[8][18][14];\nvoid hook() {")
+            appendLine("ivec2 id = ivec2(gl_LocalInvocationID.xy);\nivec2 base = ivec2(gl_WorkGroupID.xy) * ivec2(12, 16);")
+            appendLine("for (int y = id.y; y < 18; y += 16) for (int x = id.x; x < 14; x += 12) {")
+            for (l in 0 until 8) {
+                appendLine("tile[$l][y][x] = texelFetch(HOOKED_raw, clamp(base + ivec2(x, y) - 1, ivec2(0), ivec2(191, 107)), 0) * ${l + 1}.0;")
+            }
+            appendLine("}\nbarrier();")
+            for (l in 0 until 8) for (n in 0 until 9) appendLine("vec4 v_${l}_$n = tile[$l][id.y + ${n / 3}][id.x + ${n % 3}];")
+            for (r in 0 until 8) appendLine("vec4 r$r = vec4(0.5);")
+            for (r in 0 until 8) {
+                for (i in (0 until 72).filter { (it + r) % 4 == 0 }) {
+                    val matrix = FloatArray(16) { (random.nextInt(2001) - 1000) / 80_000f }
+                    appendLine("r$r += mat4(${matrix.joinToString { "%.7f".format(java.util.Locale.ROOT, it) }}) * v_${i / 9}_${i % 9};")
+                    for (k in 0 until 16) expected[r][k % 4] += matrix[k] * color[k / 4] * (i / 9 + 1)
+                }
+                appendLine("imageStore(out_image, (base + id) * ivec2(4, 2) + ivec2(${r % 4}, ${r / 4}), r$r);")
+            }
+            append("}")
+        }
+        val shader = UserShaderParser.parse(
+            "//!HOOK MAIN\n//!BIND HOOKED\n//!WIDTH HOOKED.w 4 *\n//!HEIGHT HOOKED.h 2 *\n//!COMPUTE 48 32 12 16\n$body\n",
+        )
+        val input = Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888)
+        input.eraseColor(Color.rgb(51, 153, 102))
+        UserShaderImageProcessor(shader).use { processor ->
+            val result = processor.process(input)
+            assertNull(result.stats.degradedReason)
+            val output = result.bitmap
+            assertEquals(768 to 216, output.width to output.height)
+            var worst = 0f
+            for (y in 0 until output.height) for (x in 0 until output.width) {
+                val value = expected[y % 2 * 4 + x % 4]
+                val pixel = output.getPixel(x, y)
+                for ((c, step) in listOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel)).withIndex()) {
+                    worst = maxOf(worst, abs(step - value[c].coerceIn(0f, 1f) * 255))
+                }
+            }
+            assertTrue(worst <= 2f, "differs by $worst steps")
+        }
+    }
+
+    /** Fine stripes, four pixels wide, keep their contrast when the runtime undoes `//!OFFSET`. */
+    @Test fun offsetCorrectionKeepsDetail() {
+        fun wave(x: Float) = 128 + 80 * kotlin.math.cos(Math.PI * x / 2).toFloat()
+        val input = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 32) for (x in 0 until 32) {
+            input.setPixel(x, y, Color.rgb(wave(x.toFloat()).toInt(), wave(y.toFloat()).toInt(), 0))
+        }
+        for (offset in listOf(0f, -0.5f, 0.5f, 1f)) {
+            val shader = UserShaderParser.parse(
+                "//!HOOK MAIN\n//!BIND HOOKED\n//!OFFSET $offset $offset\nvec4 hook() { return HOOKED_tex(HOOKED_pos); }",
+            )
+            UserShaderImageProcessor(shader).use { processor ->
+                val result = processor.process(input)
+                assertNull(result.stats.degradedReason)
+                for (y in 4 until 28) for (x in 4 until 28) {
+                    val pixel = result.bitmap.getPixel(x, y)
+                    // Bitmaps start at the top and textures at the bottom, so y may move the other way.
+                    val red = abs(Color.red(pixel) - wave(x + offset))
+                    val green = minOf(abs(Color.green(pixel) - wave(y + offset)), abs(Color.green(pixel) - wave(y - offset)))
+                    assertTrue(red <= 4 && green <= 4, "offset $offset at ($x, $y): off by $red and $green steps")
+                }
+            }
+        }
+    }
+
     @Test fun computePositionsUseOutputCentersAndOffsetsKeepInputSize() {
         val doc = UserShaderParser.parse("""
             //!HOOK MAIN

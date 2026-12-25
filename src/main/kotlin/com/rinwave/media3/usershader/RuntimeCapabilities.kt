@@ -19,6 +19,8 @@ internal data class RuntimeCapabilities(
      * SSBO/image units, so the planner restricts them to compute passes.
      */
     val ssbo: Boolean,
+    /** Bytes of `shared` memory per workgroup that always work on this GPU, see [SharedMemory]. */
+    val sharedMemoryLimit: Int = Int.MAX_VALUE,
 ) {
     companion object {
         /** ES 3.0: fragment-only, no gather. */
@@ -34,7 +36,12 @@ internal data class RuntimeCapabilities(
             GLES30.glGetIntegerv(GLES30.GL_MAJOR_VERSION, major, 0)
             GLES30.glGetIntegerv(GLES30.GL_MINOR_VERSION, minor, 0)
             val es31 = major[0] > 3 || (major[0] == 3 && minor[0] >= 1)
-            return RuntimeCapabilities(gather = es31, compute = es31, ssbo = es31)
+            return RuntimeCapabilities(
+                gather = es31,
+                compute = es31,
+                ssbo = es31,
+                sharedMemoryLimit = SharedMemory.reliableBytes(GLES30.glGetString(GLES30.GL_RENDERER).orEmpty()),
+            )
         }
     }
 }
