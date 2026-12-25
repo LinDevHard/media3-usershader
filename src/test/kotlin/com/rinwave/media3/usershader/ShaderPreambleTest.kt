@@ -138,6 +138,15 @@ class ShaderPreambleTest {
     }
 
     @Test
+    fun `a shader cannot lower the default precision`() {
+        val body = "#ifdef GL_ES\n  precision mediump float;\n precision  lowp int;\n#endif\n" +
+            "vec4 hook() { mediump float x = 1.0; return vec4(x); }"
+        val shader = ShaderPreamble.fragmentShader(pass(body))
+        assertTrue("#ifdef GL_ES\n  precision highp float;\n precision highp int;\n#endif" in shader)
+        assertTrue("mediump float x = 1.0;" in shader, "an explicit qualifier on a variable stays")
+    }
+
+    @Test
     fun `gather symbols and version 310 appear only with the capability`() {
         val body = "vec4 hook() { return HOOKED_gather(HOOKED_pos, 0); }"
         val baseline = ShaderPreamble.fragmentShader(pass(body))

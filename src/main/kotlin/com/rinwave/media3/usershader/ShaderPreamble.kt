@@ -178,8 +178,17 @@ void main() {
     private fun uniformTileLoops(body: String): String =
         if ("shared " in body && "barrier()" in body) body.replace(tileLoopExit, "$1 continue;") else body
 
-    private fun adapt(shader: String): String =
-        GatherCoordinates.nudge(LocalDeclarations.adapt(PortableMacros.expand(shader)))
+    private val lowDefaultPrecision = Regex("""\bprecision\s+(?:mediump|lowp)\s+(float|int)\b""")
+
+    /**
+     * mpv and libplacebo always compute in `highp`. A shader that lowers the default, such as
+     * AMD FSR 1, also lowers it for texture positions, and Adreno then misses texels. A
+     * qualifier on one variable stays.
+     */
+    private fun adapt(shader: String): String {
+        val precise = shader.replace(lowDefaultPrecision, "precision highp $1")
+        return GatherCoordinates.nudge(LocalDeclarations.adapt(PortableMacros.expand(precise)))
+    }
 
     private val headerToken = Regex("""\s+|//[^\n]*|/\*[\s\S]*?\*/|#[^\n]*(?:(?<=\\)\n[^\n]*)*""")
     private val headerDirective = Regex("""#[ \t]*(\w+)""")

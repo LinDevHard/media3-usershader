@@ -1,6 +1,6 @@
 # mpv shader compatibility
 
-Survey date: 25 December 2026. Runtime: unreleased code after 0.2.0. Devices: Pixel 9 Pro XL
+Survey date: 25 December 2026. Runtime: 0.3.0. Devices: Pixel 9 Pro XL
 (Mali-G715, OpenGL ES 3.2) and Xiaomi 23046RP50C (Adreno 730, Android 15).
 
 The corpus has 467 shader files: the mpv wiki's user shader list, and popular packs such as
@@ -15,7 +15,7 @@ coverage of files, not as a share of what people use.
 | Anime4K | 50 | 44 | 6 | 0 | 0 | 44 | 0 |
 | Neural upscalers | 57 | 35 | 0 | 0 | 22 | 35 | 22 |
 | Classic upscalers | 102 | 93 | 3 | 0 | 6 | 94 | 5 |
-| Sharpening, anti-ringing | 19 | 15 | 2 | 0 | 2 | 14 | 3 |
+| Sharpening, anti-ringing | 19 | 15 | 2 | 0 | 2 | 15 | 2 |
 | Denoise, deblock | 26 | 11 | 2 | 0 | 13 | 11 | 13 |
 | Deband | 5 | 2 | 2 | 0 | 1 | 2 | 1 |
 | Chroma upscalers | 7 | 3 | 0 | 0 | 4 | 3 | 4 |
@@ -27,7 +27,7 @@ coverage of files, not as a share of what people use.
 | Geometry, stretch | 11 | 2 | 3 | 0 | 6 | 2 | 6 |
 | Anti-aliasing | 5 | 2 | 0 | 0 | 3 | 2 | 3 |
 | Deinterlace | 3 | 0 | 0 | 0 | 3 | 0 | 3 |
-| **Total** | **467** | **321** | **39** | **5** | **102** | **323** | **100** |
+| **Total** | **467** | **321** | **39** | **5** | **102** | **324** | **99** |
 
 The first four result columns are for Mali.
 
@@ -35,8 +35,7 @@ The first four result columns are for Mali.
   pixels differ by more than 8 steps.
 - **Run, not confirmed**: the shader compiles and draws, but this test does not prove the
   picture right. Reasons are listed under [Limits](#limits).
-- **Fail**: the runtime falls back to passthrough, or rejects the file. On Adreno this includes one shader
-  that runs but draws a wrong picture.
+- **Fail**: the runtime falls back to passthrough, or rejects the file.
 
 `UserShaderValidator.check` without a device accepts most of the failing files. They fail later, in the
 GLES compiler. `UserShaderValidator.checkOnDevice` runs that compiler before import.
@@ -55,16 +54,13 @@ In 0.2.0, 249 files matched and 118 failed. Since then:
 
 ### Adreno 730
 
-The full survey ran on both GPUs. Five files differ:
+The full survey ran on both GPUs. Four files differ:
 
 - `colorlevel_expand`, `NEDI_Fast_luma_RT` and `gamut-mapping_flores` compile on Adreno, whose compiler is
   less strict than Mali's. The first two match libplacebo.
 - `noise_static_luma_strong` draws random grain, which happened to fall within the tolerance on Adreno.
-- `AMD_FSR1_RT` draws a wrong picture on Adreno: 12 % of pixels are off by more than 8 steps. It asks for
-  `mediump` on GLES, also for coordinates, and Adreno computes them with 16 bits. With `#define FP16 0` in
-  its two passes, the shader matches. It is the only surveyed file with `precision mediump float`.
 
-The runtime works around four Adreno faults, all unreleased:
+0.3.0 fixes five shader families on Adreno:
 
 - CuNNy drew noise, because the driver lost `barrier()` synchronization after an early loop exit.
 - KrigBilateral did not compile.
@@ -74,6 +70,10 @@ The runtime works around four Adreno faults, all unreleased:
 - `gather_*` builds of RAVU and NNEDI3 drew up to 1.1 % wrong pixels at sharp edges. They gather exactly
   between texels, where Adreno may round either way. Every gather position now moves by 1/64 texel, and
   no surveyed `gather_*` build has 0.1 % of pixels over 8 steps.
+
+- `AMD_FSR1_RT` drew 12 % wrong pixels. It asks for `mediump` on GLES, also for coordinates, and Adreno
+  computes them with 16 bits. The runtime now keeps `highp` as the default precision. No other surveyed
+  file uses `mediump`.
 
 ## What is missing
 
@@ -367,7 +367,7 @@ the shader after 0.2.0 and names what was missing.
 | haasn | `antiring.hook` | matches | matches | |
 | hooke007 | `AMD_BCAS_RT.glsl` | matches | matches | |
 | hooke007 | `AMD_CAS_luma_RT.glsl` | matches | matches | |
-| hooke007 | `AMD_FSR1_RT.glsl` | matches | wrong: `mediump` coordinates | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
+| hooke007 | `AMD_FSR1_RT.glsl` | matches | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | hooke007 | `Adaptive_sharpen_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | |
 | hooke007 | `LumaSharpen_RT.glsl` | matches | matches | |
 | hooke007 | `aWarpSharp2_RT.glsl` | matches | matches | |

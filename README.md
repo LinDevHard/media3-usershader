@@ -16,10 +16,11 @@ RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
 ## Installation
 
 Apache-2.0 applies from 0.1.2 onward. If Central is still syncing, build
-the matching tag locally with `git checkout v0.2.0` and `./gradlew publishToMavenLocal`.
+the matching tag locally with `git checkout v0.3.0` and `./gradlew publishToMavenLocal`.
 
 | Version | Source | License | Media3 baseline |
 | --- | --- | --- | --- |
+| [0.3.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.3.0) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 | [0.2.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.2.0) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 | [0.1.3](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.3) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 | [0.1.2](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.2) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
@@ -31,7 +32,7 @@ Enable `google()` and `mavenCentral()` in your settings. In the app module:
 
 ```kotlin
 dependencies {
-    implementation("io.github.lindevhard:media3-usershader:0.2.0")
+    implementation("io.github.lindevhard:media3-usershader:0.3.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2") // video only
 }
 ```
@@ -43,11 +44,11 @@ aligned throughout your app. Bitmap processing does not require ExoPlayer.
 
 <img src="docs/demo.png" width="280" alt="Shader Lab showing the original sunset on the left and Moonlight on the right">
 
-**0.2.0** · Build [Shader Lab](demo) from `v0.2.0` with JDK 21,
+**0.3.0** · Build [Shader Lab](demo) from `v0.3.0` with JDK 21,
 Android SDK 37 and a connected device or emulator.
 
 ```bash
-git clone --branch v0.2.0 https://github.com/LinDevHard/media3-usershader.git
+git clone --branch v0.3.0 https://github.com/LinDevHard/media3-usershader.git
 cd media3-usershader
 ./gradlew :demo:installDebug
 adb shell am start -n com.rinwave.usershader.demo/.MainActivity
@@ -223,7 +224,7 @@ For conditional upscaling, supply the actual display size using
 `OUTPUT` dimensions. The shader's `//!WIDTH` and `//!HEIGHT` determine the
 result size. Without a target, the planner assumes 4× input for these gates.
 
-## GPU profiling and memory budget (0.2.0)
+## GPU profiling and memory budget (0.2.0, fence timing since 0.3.0)
 
 Set options before preparing the player or processing the first bitmap.
 Both `UserShaderGlEffect` and `UserShaderImageProcessor` expose `diagnostics`.
@@ -346,7 +347,7 @@ followed by GLSL. The runtime supports:
 See the [runtime plan](https://github.com/LinDevHard/sakuro/blob/b0a3b08f33e1f2d25f22cebba3c9197796310e27/docs/plans/user-shader-runtime-plan.md)
 for the full feature matrix and implementation details.
 
-### Compute compatibility in 0.2.0
+### Compute compatibility
 
 Place `#extension` directives at the start of each pass body. They may be inside
 `#if` blocks that hold no code.
@@ -398,11 +399,11 @@ We follow [Semantic Versioning 2.0.0](https://semver.org/) for the public Kotlin
 API and documented shader behavior. The library and Sakuro version independently.
 The Maven version is `MAJOR.MINOR.PATCH`. Annotated Git tags add a leading `v`.
 
-| Change | Next version from 0.2.0 |
+| Change | Next version from 0.3.0 |
 | --- | --- |
-| Compatible fix or internal optimization | 0.2.1 |
-| Compatible API addition or deprecation | 0.3.0 |
-| Breaking change during initial development | 0.3.0 with migration notes |
+| Compatible fix or internal optimization | 0.3.1 |
+| Compatible API addition or deprecation | 0.4.0 |
+| Breaking change during initial development | 0.4.0 with migration notes |
 
 Version 1.0.0 marks a stable public API. From then on, breaking changes require
 a major increment. Reset lower components to zero when increasing a major or
@@ -410,7 +411,7 @@ minor component. Never move a published tag or replace an artifact.
 
 Collect pending changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 For a release, set the Gradle version, rename that section to the exact version
-and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.2.0` with the intended tag.
+and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.3.0` with the intended tag.
 The Central workflow accepts stable numeric versions only. Verify the tagged
 commit and publish the GitHub release after Central accepts the upload.
 
@@ -424,7 +425,7 @@ For automated publishing, configure the `maven-central` GitHub environment with
 `SIGNING_KEY` (ASCII-armored private key), `SIGNING_PASSWORD`, `CENTRAL_USERNAME`
 and `CENTRAL_PASSWORD` (the two fields of a Central Portal user token).
 Restrict the environment to trusted release tags. Trigger the workflow manually
-on the matching tag, e.g. `gh workflow run android.yml --ref v0.2.0 -f release=true`.
+on the matching tag, e.g. `gh workflow run android.yml --ref v0.3.0 -f release=true`.
 This requests **automatic, permanent publication** after validation.
 A successful upload records a deployment ID in the job summary. Check the
 Central Portal for the final publication status before retrying.

@@ -311,6 +311,23 @@ class UserShaderImageProcessorTest {
         }
     }
 
+    /** AMD FSR 1 asks for `mediump` on GLES and then computes positions with it. */
+    @Test fun lowerDefaultPrecisionKeepsPositionsExact() {
+        val shader = UserShaderParser.parse(
+            "//!HOOK MAIN\n//!BIND HOOKED\nprecision mediump float;\nvec4 hook() {\n" +
+                "vec2 p = HOOKED_pos * HOOKED_size;\n" +
+                "vec2 f = abs(fract(p) - vec2(0.5));\n" +
+                "return max(f.x, f.y) < 0.02 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}",
+        )
+        UserShaderImageProcessor(shader).use { processor ->
+            val result = processor.process(Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888))
+            assertNull(result.stats.degradedReason)
+            val pixels = IntArray(1920 * 1080)
+            result.bitmap.getPixels(pixels, 0, 1920, 0, 0, 1920, 1080)
+            assertEquals(0, pixels.count { it != Color.GREEN }, "imprecise positions")
+        }
+    }
+
     /** RAVU and NNEDI3 gather at texel centres and expect the group that starts at the texel. */
     @Test fun gatherAtTexelCentresStartsAtTheTexel() {
         org.junit.Assume.assumeTrue(GpuCapabilities.probe()?.es31 == true)

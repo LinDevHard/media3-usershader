@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Support 3D `//!TEXTURE` data as `sampler3D`, used by colour LUT shaders. Three `//!SIZE` values always declare a volume, including `n n 1`. 3D `STORAGE` images are still rejected.
 - Give `//!TYPE ENUM` option names their index in GLSL and in size and `//!WHEN` expressions. `ShaderParam.minimum` and `maximum` now cover the option range.
@@ -13,6 +13,7 @@
 - Fix KrigBilateral on Adreno, whose preprocessor rejects macro names as macro arguments and some comments inside `#define`.
 - Fix noise from ArtCNN C4F32 on Adreno 730. Its driver breaks heavy compute passes with more than 24 KB of `shared` arrays. On Adreno, larger `vec4` arrays are now stored in half precision.
 - Fix wrong pixels at sharp edges from `gather_*` builds of RAVU and NNEDI3 on Adreno. They gather exactly between texels, so the runtime now moves every `textureGather*` position by 1/64 texel.
+- Ignore requests for a lower default precision, such as `precision mediump float`. AMD FSR 1 lowered its texture positions this way and drew a wrong picture on Adreno. It now takes 17 % longer there.
 - Undo `//!OFFSET` with a bicubic filter instead of a bilinear one, which blurred RAVU, NNEDI3 and similar shaders.
 - Accept local `const` values that are known only at run time, and invocation ids mixed with signed numbers. This replaces the ArtCNN-specific rewrite and makes eight more surveyed shaders compile, including FSR 1 and DPID.
 - Accept leading `#extension` directives inside `#if` blocks.

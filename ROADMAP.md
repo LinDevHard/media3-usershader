@@ -1,6 +1,6 @@
 # Media3 UserShader roadmap
 
-Proposed priorities after 0.2.0. Version targets may change as device testing
+Proposed priorities after 0.3.0. Version targets may change as device testing
 reveals issues. See [CHANGELOG.md](CHANGELOG.md) for shipped features.
 
 `[x]` is done and in `main`, though not necessarily released. `[ ]` is still open.
@@ -13,7 +13,7 @@ Priorities draw on two sets of measurements from December 2026:
 - the [Sakuro upscaling benchmark](https://github.com/LinDevHard/sakuro/blob/3d24010f3ba9eea7b7c053d28a996309f9010f12/docs/research/shader-upscaling.md):
   quality and cost on Mali-G715 and Adreno 730.
 
-## P0 · 0.2.1 · Catch rendering regressions
+## P0 · 0.3.0 · Catch rendering regressions
 
 **Reference images**
 
@@ -52,8 +52,8 @@ Priorities draw on two sets of measurements from December 2026:
 - [x] Fix ArtCNN C4F32, which drew noise with and without `mediump`. The cause is not the one in
   CuNNy: the driver breaks heavy passes with more than 24 KB of `shared` arrays.
 
-- [ ] Decide what to do with `precision mediump float`: AMD FSR 1 uses it for coordinates and draws a
-  wrong picture. Forcing `highp` fixes it but may cost speed.
+- [x] Fix AMD FSR 1, which lowered the precision of its texture positions. The runtime now keeps `highp`
+  as the default. It costs FSR 1 17 % of its speed on Adreno and nothing on Mali.
 
 **`//!OFFSET` filter**
 
@@ -80,7 +80,7 @@ Release gate: all mandatory fixtures pass on a physical Mali device and an
 Adreno device. Report missing devices and skipped cases explicitly. Backport
 critical fixes to 0.1.x only when a consumer still needs the old API.
 
-## P1 · 0.3.0 · Explain and measure playback costs
+## P1 · 0.4.0 · Explain and measure playback costs
 
 - [ ] **Shader Lab.** Show active passes, actual output size, estimated graph MiB,
   timing availability, sample count and fallback reason. Support opening a
@@ -114,7 +114,7 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
 Release gate: reproducible results on two GPU families, a downloadable report
 and a regression test for each confirmed resource leak.
 
-## P2 · 0.4.0 · Optimize bottlenecks and widen compatibility
+## P2 · 0.5.0 · Optimize bottlenecks and widen compatibility
 
 - [ ] Measure cold compile time, first frame and repeated preset switches before
   introducing a bounded program cache. Isolate entries by GL context, source
