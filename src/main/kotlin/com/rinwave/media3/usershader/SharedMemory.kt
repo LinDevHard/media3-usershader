@@ -31,7 +31,7 @@ internal object SharedMemory {
         // Only the optional translator accepts these, and it makes them 32-bit.
         "float16_t" to 4L, "f16vec2" to 8L, "f16vec3" to 16L, "f16vec4" to VEC4_BYTES,
     )
-    private val precisions = setOf("highp", "mediump", "lowp")
+    private val precisions = setOf("highp", "mediump", "lowp", ConvolutionPrecision.QUALIFIER)
 
     private const val HELPERS =
         "\nhighp uvec2 us_pack(highp vec4 v) { return uvec2(packHalf2x16(v.xy), packHalf2x16(v.zw)); }\n" +

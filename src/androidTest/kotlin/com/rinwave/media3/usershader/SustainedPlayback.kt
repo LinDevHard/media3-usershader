@@ -116,7 +116,7 @@ class SustainedPlayback {
         effect.diagnostics.passMergingEnabled = arguments.getString("merging") == "true"
         effect.diagnostics.hostProfilingEnabled = arguments.getString("host") == "true"
 
-        effect.mixedPrecisionCompute = arguments.getString("mixed") == "true"
+        arguments.getString("precision")?.let { effect.computePrecision = ComputePrecision.valueOf(it.uppercase()) }
         if (arguments.getString("adaptive") == "true") {
             effect.framePacing = FramePacing.Adaptive(24.0, maxStride = arguments.getString("maxStride")?.toInt() ?: 2)
         }
@@ -187,7 +187,7 @@ class SustainedPlayback {
                 log("intermediateBytes=${it.bytesPerFrame} targetGiBps=${it.gibPerSecond(frameRate.toDouble())}")
             }
             timeline?.mark("start", -1)
-            log("stride=$stride pacing=${effect.framePacing} mixed=${effect.mixedPrecisionCompute}")
+            log("stride=$stride pacing=${effect.framePacing} precision=${effect.computePrecision}")
             fun flow(): Flow {
                 probe.poll()
                 val counts = effect.diagnostics.frameCounts

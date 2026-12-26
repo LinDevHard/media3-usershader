@@ -13,7 +13,8 @@ buffers="${BUFFERS:-1}"
 stride="${STRIDE:-1}"
 [[ "$stride" =~ ^[123]$ ]] || { echo "STRIDE must be 1, 2 or 3" >&2; exit 2; }
 adaptive=false
-mixed=false
+precision="${PRECISION:-high}"
+[[ "$precision" =~ ^(high|mixed|mixed_storage)$ ]] || { echo "PRECISION must be high, mixed_storage or mixed" >&2; exit 2; }
 max_stride="${MAX_STRIDE:-2}"
 fixed="${FIXED:-1}"
 for value in "$max_stride" "$fixed"; do
@@ -24,7 +25,6 @@ if [[ ${ADAPTIVE:-0} == 1 ]]; then
   [[ "$stride" == 1 ]] || { echo "ADAPTIVE requires STRIDE=1" >&2; exit 2; }
   adaptive=true
 fi
-if [[ ${MIXED:-0} == 1 ]]; then mixed=true; fi
 timeline=false
 if [[ ${TIMELINE:-0} == 1 ]]; then
   timeline=true
@@ -68,7 +68,7 @@ for case in "$@"; do
   height="${case##*-}"
   log="$remote/$case.log"
   adb -s "$serial" shell "rm -f $log; nohup sh -c 'am instrument -w -r -e sustained $seconds -e shader $shader \
-    -e adaptive $adaptive -e maxStride $max_stride -e fixed $fixed -e mixed $mixed -e timeline $timeline -e stride $stride -e buffers $buffers -e direct $direct -e merging $merging -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
+    -e adaptive $adaptive -e maxStride $max_stride -e fixed $fixed -e precision $precision -e timeline $timeline -e stride $stride -e buffers $buffers -e direct $direct -e merging $merging -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
     $app.test/androidx.test.runner.AndroidJUnitRunner > $log.part 2>&1; \
     mv $log.part $log' > /dev/null 2>&1 &"
   deadline=$((SECONDS + seconds + 900))
@@ -77,7 +77,7 @@ for case in "$@"; do
     sleep 5
   done
   out="$clips/$(tr -c 'A-Za-z0-9\n' _ <<< "$serial")-$case-b$buffers.txt"
-  if [[ "$adaptive" == true || "$mixed" == true ]]; then out="${out%.txt}-a$adaptive-m$mixed.txt"; fi
+  if [[ "$adaptive" == true || "$precision" != high ]]; then out="${out%.txt}-a$adaptive-$precision.txt"; fi
   if [[ "$stride" != 1 || "$timeline" == true ]]; then out="${out%.txt}-s$stride-t$timeline.txt"; fi
   if [[ "$fixed" != 1 || "$max_stride" != 2 ]]; then out="${out%.txt}-f$fixed-x$max_stride.txt"; fi
   adb -s "$serial" shell cat "$log" | tr -d '\r' > "$out"

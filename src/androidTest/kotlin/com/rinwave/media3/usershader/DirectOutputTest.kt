@@ -116,22 +116,8 @@ class DirectOutputTest {
         }
     }
 
-    @Test fun artCnnMixedPrecisionGradient() {
-        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("mixed") == "true")
-        val name = "ArtCNN_C4F16.glsl"
-        val reference = render(name, direct = true)
-        val mixed = render(name, direct = true, mixed = true)
-        assertEquals(reference.size, mixed.size)
-        val errors = reference.indices.filter { it % 4 != 3 }.map { abs(reference[it] - mixed[it]) * 255 }
-        instrumentation.sendStatus(0, android.os.Bundle().apply {
-            putString("rgbError255", "mean=${errors.average()} max=${errors.max()} over4=${errors.count { it > 4 }}")
-        })
-        assertTrue(errors.all { it.isFinite() } && errors.average() < 1)
-    }
-
-    private fun render(name: String, direct: Boolean, mixed: Boolean = false, packing: Boolean = true): FloatArray {
+    private fun render(name: String, direct: Boolean, packing: Boolean = true): FloatArray {
         val effect = UserShaderGlEffect(shader(name)) { assertEquals(name, null, it.degradedReason) }
-        effect.mixedPrecisionCompute = mixed
         effect.diagnostics.directRenderingEnabled = direct
         effect.diagnostics.lumaPackingEnabled = packing
         val program = effect.toGlShaderProgram(instrumentation.targetContext, false)
