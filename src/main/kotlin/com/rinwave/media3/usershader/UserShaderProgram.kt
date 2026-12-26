@@ -56,6 +56,7 @@ internal class UserShaderProgram(
     private val pacing: FramePacing = FramePacing.Original,
     private val mixedPrecision: Boolean = false,
     private val outputBufferCount: Int = 1,
+    private val programCache: () -> ShaderProgramCache? = { null },
     private val trace: ShaderTrace? = if (diagnostics.tracingEnabled) ShaderTrace() else null,
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, outputBufferCount) {
@@ -125,6 +126,7 @@ internal class UserShaderProgram(
         diagnostics.pipeline = pipeline
         diagnostics.directRenderingActive = false
         diagnostics.traffic = null
+        diagnostics.programsFromCache = 0
         diagnostics.plannedMemory = null
         diagnostics.gpuTimeNs = null
         diagnostics.gpuTimingMethod = null
@@ -212,23 +214,29 @@ internal class UserShaderProgram(
         val stages = step.stages(document, caps, paramValues, isFinal = isFinal, mixedPrecision = mixedPrecision)
         val compute = step.pass.compute
         if (compute != null) {
-            val id = compileComputeProgram(step.pass.desc, stages.single().second)
+            val id = try {
+                program(stages)
+            } catch (failure: UserShaderException) {
+                throw UserShaderException("compute pass '${step.pass.desc}': ${failure.message}", failure)
+            }
             return PassProgram.Compute(graphResources.own(id) { GLES31.glDeleteProgram(it) }, compute)
         }
-        val (vertex, fragment) = stages.map { it.second }
         return try {
-            PassProgram.Fragment(FragmentProgram(vertex, fragment, graphResources))
+            PassProgram.Fragment(FragmentProgram(program(stages), graphResources))
         } catch (failure: UserShaderException) {
             throw if (step.parts.isEmpty()) failure else MergeRejectedException(step, failure)
         }
     }
 
+    private fun program(stages: List<StageSource>): Int =
+        loadOrCompile(stages, programCache()) { diagnostics.programsFromCache++ }
+
     private fun configurePresenter() {
-        presentProgram = FragmentProgram(
-            ShaderPreamble.VERTEX_SHADER,
-            if (comparison == null) PRESENT_FRAGMENT else COMPARE_FRAGMENT,
-            presenterResources,
+        val stages = listOf(
+            StageSource(GLES20.GL_VERTEX_SHADER, ShaderPreamble.VERTEX_SHADER),
+            StageSource(GLES20.GL_FRAGMENT_SHADER, if (comparison == null) PRESENT_FRAGMENT else COMPARE_FRAGMENT),
         )
+        presentProgram = FragmentProgram(program(stages), presenterResources)
         if (degraded) presented = input
         GLES20.glUseProgram(presentProgram.id)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(presentProgram.id, PRESENT_SAMPLER), 0)
@@ -583,13 +591,6 @@ internal class UserShaderProgram(
     // assumed 4× gate would be a made-up size, so report what the graph produces.
     private fun targetSizeUniformWidth(): Int = if (targetSize != null) targetWidth else plan.outputWidth
     private fun targetSizeUniformHeight(): Int = if (targetSize != null) targetHeight else plan.outputHeight
-
-    /** Compiles and links a compute program; failures degrade the chain. */
-    private fun compileComputeProgram(desc: String, source: String): Int = try {
-        compileShaderProgram(listOf(GLES31.GL_COMPUTE_SHADER to source))
-    } catch (failure: UserShaderException) {
-        throw UserShaderException("compute pass '$desc': ${failure.message}", failure)
-    }
 
     override fun release() {
         try {

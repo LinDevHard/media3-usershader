@@ -113,7 +113,7 @@ class PassMergingTest {
     @Test fun bothOutputsAreDeclared() {
         val doc = UserShaderParser.parse(listOf(left, right, blend).joinToString("\n"))
         val pair = plan(listOf(left, right, blend).joinToString("\n")).merged().passes[0]
-        val source = pair.stages(doc, RuntimeCapabilities.ES31, emptyMap()).last().second
+        val source = pair.stages(doc, RuntimeCapabilities.ES31, emptyMap()).last().text
         assertContains(source, "layout(location = 0) out vec4 frag_out;")
         assertContains(source, "layout(location = 1) out vec4 frag_second;")
         assertTrue(source.indexOf("frag_out = hook();") < source.indexOf("frag_second = "))

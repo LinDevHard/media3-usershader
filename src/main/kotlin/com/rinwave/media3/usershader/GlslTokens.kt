@@ -12,6 +12,7 @@ internal object GlslTokens {
     class Macro(val parameters: Set<String>, val names: List<String>, val body: List<String>)
 
     private val builtinType = Regex("""void|bool|double|float(16|32)?(_t)?|u?int(8|16|32|64)?(_t)?|\w*vec[234]|\w*mat[234](x[234])?|[iu]?(sampler|image)\w+""")
+    private val scalars = setOf("void", "bool", "double", "float", "int", "uint")
     private val define = Regex("""^#\s*define\s+(\w+)(\(([^)]*)\))?""")
     private val name = Regex("""(?<![\w.])[A-Za-z_]\w*""")
 
@@ -24,8 +25,8 @@ internal object GlslTokens {
             val start = i
             when {
                 c.isWhitespace() -> i++
-                source.startsWith("//", i) -> i = lineEnd(source, i)
-                source.startsWith("/*", i) -> i = source.indexOf("*/", i + 2).let { if (it < 0) source.length else it + 2 }
+                c == '/' && source.startsWith("//", i) -> i = lineEnd(source, i)
+                c == '/' && source.startsWith("/*", i) -> i = source.indexOf("*/", i + 2).let { if (it < 0) source.length else it + 2 }
                 c == '#' -> {
                     i = lineEnd(source, i)
                     addMacro(source.substring(start, i), macros)
@@ -67,7 +68,11 @@ internal object GlslTokens {
     }
 
     fun isType(name: String, macros: Map<String, List<Macro>>): Boolean =
-        builtinType.matches(name) || macros[name]?.all { it.names.size == 1 && builtinType.matches(it.names[0]) } == true
+        isBuiltinType(name) || macros[name]?.all { it.names.size == 1 && builtinType.matches(it.names[0]) } == true
+
+    /** Most names fail the cheap look at their ending. The pattern costs far more. */
+    private fun isBuiltinType(name: String): Boolean = name in scalars ||
+        (name.last().isDigit() || name.endsWith("_t") || "sampler" in name || "image" in name) && builtinType.matches(name)
 
     /** Index of the token that closes the bracket at [open], or the last token. */
     fun closing(tokens: List<Token>, open: Int): Int {

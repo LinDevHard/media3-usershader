@@ -103,6 +103,10 @@ public class ShaderDiagnostics internal constructor() {
      */
     @Volatile public var passMergingEnabled: Boolean = false
 
+    /** How many programs of the latest graph came from a [ShaderProgramCache]. */
+    @Volatile public var programsFromCache: Int = 0
+        internal set
+
     /** Logical intermediate traffic of the running graph. Null before configuration or on fallback. */
     @Volatile public var traffic: ShaderTrafficEstimate? = null
         internal set

@@ -35,7 +35,7 @@ class DirectRenderingTest {
     }
 
     @Test fun onlyDirectOutputForcesOpaqueAlpha() {
-        fun fragment(direct: Boolean) = step.stages(doc, RuntimeCapabilities.BASELINE, emptyMap(), direct).last().second
+        fun fragment(direct: Boolean) = step.stages(doc, RuntimeCapabilities.BASELINE, emptyMap(), direct).last().text
         assertContains(fragment(false), "frag_out = hook();")
         assertContains(fragment(true), "frag_out = vec4(hook().rgb, 1.0);")
         val flow = FramePipeline()

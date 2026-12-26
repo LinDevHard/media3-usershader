@@ -44,6 +44,9 @@ public class UserShaderImageProcessor(
 
     public val diagnostics: ShaderDiagnostics = ShaderDiagnostics()
 
+    /** Stores compiled programs for the next start. Set before the first image. */
+    @Volatile public var programCache: ShaderProgramCache? = null
+
     private val egl: OffscreenEgl
     private var stats: ShaderGraphRuntimeStats? = null
     private val program: UserShaderProgram
@@ -60,7 +63,7 @@ public class UserShaderImageProcessor(
         }
         egl = OffscreenEgl.create()
             ?: throw UserShaderException("no OpenGL ES 3 context is available on this device")
-        program = UserShaderProgram(document, targetSize, paramValues, parameters = parameters, diagnostics = diagnostics) { stats = it }
+        program = UserShaderProgram(document, targetSize, paramValues, parameters = parameters, diagnostics = diagnostics, programCache = { programCache }) { stats = it }
     }
 
     /**

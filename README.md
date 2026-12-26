@@ -402,6 +402,26 @@ The graph still copies its result when any of these is true:
 `diagnostics.directRenderingEnabled = false` before preparing the player to always
 copy, for example to compare both.
 
+#### Faster repeated starts (0.4.0)
+
+Keep compiled programs on disk, so that a shader which ran before starts without
+the driver's compiler:
+
+```kotlin
+effect.programCache = ShaderProgramCache(context)
+```
+
+Set it before preparing the player. `UserShaderImageProcessor` has the same property.
+The first start of a shader does not get faster. After an app restart, FSRCNNX is
+ready in 20 ms instead of about 160 on Adreno 730, and in about 70 ms instead of 135
+on Mali-G715. [Measurements](docs/startup.md).
+
+The cache takes up to 16 MiB in the app's code cache folder and drops what was unused
+longest. Android empties the folder when the app is updated. A system or driver update
+makes the old programs unused. Files that are damaged or that the driver refuses are
+compiled again. `clear()` deletes everything, and `diagnostics.programsFromCache`
+tells how many programs of the current graph came from the cache.
+
 #### Merging passes (0.4.0)
 
 Set `effect.diagnostics.passMergingEnabled = true` before preparing the player to

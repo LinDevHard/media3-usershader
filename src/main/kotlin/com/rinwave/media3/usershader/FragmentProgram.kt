@@ -16,10 +16,8 @@ import java.nio.FloatBuffer
  * our exception-safe compiler. This wrapper binds the vertex attribute used
  * by the user-shader preamble and presenter; [owner] owns the linked program immediately.
  */
-internal class FragmentProgram(vertex: String, fragment: String, owner: ResourceScope) {
-    val id = owner.own(
-        compileShaderProgram(listOf(GLES20.GL_VERTEX_SHADER to vertex, GLES20.GL_FRAGMENT_SHADER to fragment)),
-    ) { GLES20.glDeleteProgram(it) }
+internal class FragmentProgram(program: Int, owner: ResourceScope) {
+    val id = owner.own(program) { GLES20.glDeleteProgram(it) }
 
     private val position = GLES20.glGetAttribLocation(id, "a_position")
     private val vertices: FloatBuffer = GlUtil.getNormalizedCoordinateBounds().let { values ->

@@ -42,9 +42,11 @@ internal object LocalDeclarations {
         val scopes = ArrayList<MutableMap<String, Boolean>>().apply { add(mutableMapOf()) }
         var parameters = mutableMapOf<String, Boolean>()
 
+        val builtins = mutableMapOf<String, Boolean>()
+
         fun runtime(name: String, depth: Int = 0): Boolean {
             for (i in scopes.indices.reversed()) scopes[i][name]?.let { return it }
-            if (runtimeBuiltin.matches(name)) return true
+            if (builtins.getOrPut(name) { runtimeBuiltin.matches(name) }) return true
             return depth < MACRO_DEPTH && macros[name]?.any { m -> m.names.any { it != name && runtime(it, depth + 1) } } == true
         }
 

@@ -83,7 +83,19 @@ void main() {
         isFinal: Boolean = false,
         paramValues: Map<String, Float> = emptyMap(),
         second: SecondOutput? = null,
-    ): String = adapt(buildString {
+    ): String = adapt(fragmentSource(pass, hook, document, caps, isFinal, paramValues, second))
+
+    /** [fragmentShader] before it is adapted to GLSL ES. */
+    @Suppress("LongParameterList")
+    fun fragmentSource(
+        pass: UserShaderPass,
+        hook: String,
+        document: ShaderDocument,
+        caps: RuntimeCapabilities,
+        isFinal: Boolean,
+        paramValues: Map<String, Float>,
+        second: SecondOutput?,
+    ): String = buildString {
         appendLine(glslVersion(caps))
         val params = Params(pass, document, paramValues + pass.parameterValues)
         val body = appendExtensionHeader(pass.body, params)
@@ -113,7 +125,7 @@ void main() {
         }
         if (second != null) appendLine("  frag_second = ${second.value};")
         appendLine("}")
-    })
+    }
 
     /**
      * Assembles the compute shader for a `//!COMPUTE` pass. The body defines
@@ -129,7 +141,11 @@ void main() {
         mixedPrecision: Boolean = false,
     ): String {
         val layout = requireNotNull(pass.compute) { "not a compute pass: '${pass.desc}'" }
-        val source = computeSource(pass, layout, hook, document, paramValues)
+        return adaptCompute(computeSource(pass, layout, hook, document, paramValues), layout, sharedMemoryLimit, mixedPrecision)
+    }
+
+    /** Turns [computeSource] into what [computeShader] returns. */
+    fun adaptCompute(source: String, layout: ComputeLayout, sharedMemoryLimit: Int, mixedPrecision: Boolean): String {
         val adapted = adapt(source)
         val arithmetic = if (mixedPrecision) adapted.replaceFirst(
             "precision highp float;", "precision mediump float;",
@@ -137,7 +153,7 @@ void main() {
         return SharedMemory.fit(arithmetic, layout, sharedMemoryLimit)
     }
 
-    private fun computeSource(
+    fun computeSource(
         pass: UserShaderPass,
         layout: ComputeLayout,
         hook: String,
@@ -195,7 +211,7 @@ void main() {
      * AMD FSR 1, also lowers it for texture positions, and Adreno then misses texels. A
      * qualifier on one variable stays.
      */
-    private fun adapt(shader: String): String {
+    fun adapt(shader: String): String {
         val precise = shader.replace(lowDefaultPrecision, "precision highp $1")
         return GatherCoordinates.nudge(LocalDeclarations.adapt(PortableMacros.expand(precise)))
     }

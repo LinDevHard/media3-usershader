@@ -1,6 +1,7 @@
 package com.rinwave.media3.usershader
 
 import com.rinwave.media3.usershader.GlslTokens.Token
+import java.util.WeakHashMap
 import kotlin.math.abs
 
 /**
@@ -20,9 +21,15 @@ internal object ComputeCoverage {
     private const val MAX_BLOCK_PIXELS = 1 shl 16
     private const val MAX_FACTOR = 1L shl 24
 
+    /** One configuration asks several times about the same pass. The entries go with the shader document. */
+    private val known = WeakHashMap<String, MutableMap<ComputeLayout, Boolean>>()
+
     fun isComplete(body: String, layout: ComputeLayout): Boolean {
         if (layout.blockWidth.toLong() * layout.blockHeight > MAX_BLOCK_PIXELS) return false
-        return Body(comment.replace(body, " "), layout).isComplete()
+        synchronized(known) { known[body]?.get(layout) }?.let { return it }
+        return Body(comment.replace(body, " "), layout).isComplete().also { complete ->
+            synchronized(known) { known.getOrPut(body) { mutableMapOf() }[layout] = complete }
+        }
     }
 
     /** `constant + group * workgroup id + local * invocation id`, per axis of the ids. */
@@ -46,6 +53,11 @@ internal object ComputeCoverage {
         private val macros = mutableMapOf<String, MutableList<GlslTokens.Macro>>()
         private val tokens = GlslTokens.tokenize(source, macros)
         private val conditionals = conditional.findAll(source).map { it.range.first to (it.groupValues[1] != "endif") }.toList()
+        /** Where every name is used, except as a member after a dot. */
+        private val uses: Map<String, List<Int>> by lazy {
+            tokens.indices.filter { tokens[it].isName && tokens.getOrNull(it - 1)?.text != "." }.groupBy { tokens[it].text }
+        }
+        private val variables = mutableMapOf<String, List<Linear>>()
         private val threads = longArrayOf(layout.threadsWidth.toLong(), layout.threadsHeight.toLong(), 1)
 
         fun isComplete(): Boolean {
@@ -99,13 +111,14 @@ internal object ComputeCoverage {
         }
 
         private fun variable(name: String, depth: Int): List<Linear>? {
+            variables[name]?.let { return it }
             if (depth > 16) return null
-            val uses = tokens.indices.filter { tokens[it].text == name && tokens.getOrNull(it - 1)?.text != "." }
+            val uses = uses[name] ?: return null
             val declaration = uses.singleOrNull { isDeclaration(it) } ?: return null
             if (uses.any { it != declaration && isChanged(it) } || !isUnconditional(declaration)) return null
             val size = integerTypes[tokens[declaration - 1].text] ?: return null
             if (tokens[declaration - 1].text in macros || tokens.getOrNull(declaration + 1)?.text != "=") return null
-            return evaluate(declaration + 2, ";", depth + 1)?.takeIf { it.size == size }
+            return evaluate(declaration + 2, ";", depth + 1)?.takeIf { it.size == size }?.also { variables[name] = it }
         }
 
         private fun isDeclaration(at: Int): Boolean {

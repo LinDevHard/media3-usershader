@@ -159,10 +159,18 @@ public object UserShaderParser {
     private fun decodeHex(owner: String, hex: String): ByteArray {
         if (hex.length % 2 != 0) throw UserShaderException("//!$owner: odd hex data length")
         return ByteArray(hex.length / 2) { i ->
-            val byte = hex.substring(i * 2, i * 2 + 2).toIntOrNull(HEX_RADIX)
-                ?: throw UserShaderException("//!$owner: invalid hex at byte $i")
-            byte.toByte()
+            val high = hexDigit(hex[i * 2])
+            val low = hexDigit(hex[i * 2 + 1])
+            if (high < 0 || low < 0) throw UserShaderException("//!$owner: invalid hex at byte $i")
+            (high * 16 + low).toByte()
         }
+    }
+
+    private fun hexDigit(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        in 'A'..'F' -> c - 'A' + 10
+        else -> -1
     }
 
     private fun buffer(block: Block, body: String): ShaderBuffer {
@@ -217,6 +225,5 @@ public object UserShaderParser {
     /** Pseudo-name of the current hooked stage in mpv (`HOOKED_tex`, `SAVE HOOKED`). */
     internal const val HOOKED: String = "HOOKED"
     private const val DEFAULT_COMPONENTS = 4
-    private const val HEX_RADIX = 16
     private val WHITESPACE = Regex("\\s+")
 }

@@ -49,6 +49,9 @@ public class UserShaderGlEffect(
     /** Opt into mediump as the default float precision for compute passes. Validate each shader on the device. */
     @Volatile public var mixedPrecisionCompute: Boolean = false
 
+    /** Stores compiled programs for the next start. Set before preparation. */
+    @Volatile public var programCache: ShaderProgramCache? = null
+
     public val diagnostics: ShaderDiagnostics = ShaderDiagnostics()
 
     init {
@@ -61,7 +64,7 @@ public class UserShaderGlEffect(
         UserShaderProgram(
             document, targetSize = targetSize, paramValues = paramValues, parameters = parameters,
             diagnostics = diagnostics, allowDirect = !useHdr, outputBufferCount = outputBufferCount,
-            pacing = framePacing, mixedPrecision = mixedPrecisionCompute, onConfigured = onConfigured,
+            pacing = framePacing, mixedPrecision = mixedPrecisionCompute, programCache = { programCache }, onConfigured = onConfigured,
         )
 
     /**
@@ -73,7 +76,7 @@ public class UserShaderGlEffect(
     public fun withComparison(position: () -> Float): GlEffect = object : GlEffect {
         override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
             UserShaderProgram(document, targetSize, paramValues, position, parameters, diagnostics, outputBufferCount = outputBufferCount,
-            pacing = framePacing, mixedPrecision = mixedPrecisionCompute, onConfigured = onConfigured)
+            pacing = framePacing, mixedPrecision = mixedPrecisionCompute, programCache = { programCache }, onConfigured = onConfigured)
 
         override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
     }

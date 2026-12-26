@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.rinwave.media3.usershader.ShaderDocument
 import com.rinwave.media3.usershader.ShaderGraphRuntimeStats
 import com.rinwave.media3.usershader.UserShaderParser
+import com.rinwave.media3.usershader.ShaderProgramCache
 import com.rinwave.media3.usershader.UserShaderGlEffect
 import kotlin.concurrent.thread
 
@@ -260,6 +261,7 @@ class MainActivity : Activity(), Player.Listener {
             if (created === effect) graph = stats
         }
         effect = created
+        effect.programCache = ShaderProgramCache(this)
         effect.diagnostics.passProfilingEnabled = true
         effect.diagnostics.pipelineProfilingEnabled = true
         effect.diagnostics.tracingEnabled = true

@@ -142,9 +142,11 @@ and a regression test for each confirmed resource leak.
 - [x] Test [adaptive pacing and mixed precision](docs/frame-pacing.md) on Mali-G715 and Adreno 730. Both reached about 12 releases/s with ArtCNN at half cadence.
 - [ ] Investigate missing release callbacks at strides above two. Repeat with long thermal runs, seeks and playback speed changes.
 - [ ] Compare mixed precision on full-resolution video frames with fine lines, gradients and motion before recommending it per shader.
-- [ ] Measure cold compile time, first frame and repeated preset switches before
-  introducing a bounded program cache. Isolate entries by GL context, source
-  and capabilities. Invalidate on context loss and release on eviction.
+- [x] Measure cold and repeated starts, prepare shaders faster and add an opt-in
+  `ShaderProgramCache` on disk, bounded in size and separate for every driver.
+  [Results on both GPUs](docs/startup.md).
+- [ ] Shorten the very first start. ArtCNN C4F16 needs 1.6 s on Mali-G715 and 2.8 s on
+  Adreno 730, nearly all of it in the driver. Try compiling before playback or in parallel.
 - [ ] Run post-scale hooks at the target size. This needs a scaler between
   `PREKERNEL` and `POSTKERNEL`. Without it SSimDownscaler never activates, and
   SSimSuperRes and output-size CRT shaders run at the source size.

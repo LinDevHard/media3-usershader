@@ -93,7 +93,7 @@ public object UserShaderValidator {
         for (plan in activePlans(document, caps, paramValues)) {
             plan.checkComputeResources(document)
             for (step in plan.passes) {
-                val stages = step.stages(document, caps, paramValues)
+                val stages = step.stages(document, caps, paramValues).map { it.type to it.text }
                 if (!compiled.add(stages)) continue
                 try {
                     GLES20.glDeleteProgram(compileShaderProgram(stages))
