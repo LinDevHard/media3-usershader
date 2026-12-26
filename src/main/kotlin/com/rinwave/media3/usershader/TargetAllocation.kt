@@ -37,8 +37,8 @@ internal fun GraphPlan.targetSlots(): IntArray {
     }
     (writers[presentSlot] ?: writers[ShaderStages.MAIN])?.let { lastUse[it] = passes.size }
 
-    // A read and write in the same draw must never alias. Partial writes
-    // also need dedicated targets across frames.
+    // A read and write in the same draw must never alias. A pass that may leave
+    // pixels unwritten needs a dedicated target across frames.
     val slots = IntArray(passes.size)
     val retired = List(passes.size + 1) { mutableListOf<Int>() }
     val free = mutableMapOf<Pair<Int, Int>, ArrayDeque<Int>>()
@@ -47,7 +47,7 @@ internal fun GraphPlan.targetSlots(): IntArray {
             val old = passes[prior]
             free.getOrPut(old.outWidth to old.outHeight) { ArrayDeque() }.addLast(slots[prior])
         }
-        val reusable = step.pass.compute == null && "discard" !in step.pass.body
+        val reusable = step.pass.writesEveryPixel()
         slots[index] = if (reusable) {
             if (lastUse[index] < passes.size) retired[lastUse[index] + 1].add(index)
             free[step.outWidth to step.outHeight]?.removeLastOrNull() ?: index
@@ -55,3 +55,6 @@ internal fun GraphPlan.targetSlots(): IntArray {
     }
     return slots
 }
+
+private fun UserShaderPass.writesEveryPixel(): Boolean =
+    if (compute == null) "discard" !in body else ComputeCoverage.isComplete(body, compute)

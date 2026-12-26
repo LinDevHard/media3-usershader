@@ -55,6 +55,16 @@ class TargetAllocationTest {
     }
 
     @Test
+    fun computePassThatWritesEveryPixelSharesTargets() {
+        val compute = copy.copy(
+            body = "void hook() { imageStore(out_image, ivec2(gl_GlobalInvocationID), vec4(1.0)); }",
+            compute = ComputeLayout(8, 8, 8, 8),
+        )
+        val slots = plan(step(pass = compute), step(pass = compute), step(), step(pass = compute)).targetSlots()
+        assertContentEquals(intArrayOf(0, 1, 0, 1), slots)
+    }
+
+    @Test
     fun validatesIntermediateAndStorageSizesBeforeAllocation() {
         val texture = ShaderTexture("image", 64, 129, null, "rgba16f", false, "CLAMP", true, null)
         plan(step(width = 128)).checkTextureSizes(128, emptyList())
