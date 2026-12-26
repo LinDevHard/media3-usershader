@@ -14,6 +14,12 @@ stride="${STRIDE:-1}"
 [[ "$stride" =~ ^[123]$ ]] || { echo "STRIDE must be 1, 2 or 3" >&2; exit 2; }
 adaptive=false
 mixed=false
+max_stride="${MAX_STRIDE:-2}"
+fixed="${FIXED:-1}"
+for value in "$max_stride" "$fixed"; do
+  [[ "$value" =~ ^[1-9]$ ]] || { echo "MAX_STRIDE and FIXED must be 1 to 9" >&2; exit 2; }
+done
+[[ "$fixed" == 1 || ( "$stride" == 1 && ${ADAPTIVE:-0} != 1 ) ]] || { echo "FIXED excludes STRIDE and ADAPTIVE" >&2; exit 2; }
 if [[ ${ADAPTIVE:-0} == 1 ]]; then
   [[ "$stride" == 1 ]] || { echo "ADAPTIVE requires STRIDE=1" >&2; exit 2; }
   adaptive=true
@@ -62,7 +68,7 @@ for case in "$@"; do
   height="${case##*-}"
   log="$remote/$case.log"
   adb -s "$serial" shell "rm -f $log; nohup sh -c 'am instrument -w -r -e sustained $seconds -e shader $shader \
-    -e adaptive $adaptive -e mixed $mixed -e timeline $timeline -e stride $stride -e buffers $buffers -e direct $direct -e merging $merging -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
+    -e adaptive $adaptive -e maxStride $max_stride -e fixed $fixed -e mixed $mixed -e timeline $timeline -e stride $stride -e buffers $buffers -e direct $direct -e merging $merging -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
     $app.test/androidx.test.runner.AndroidJUnitRunner > $log.part 2>&1; \
     mv $log.part $log' > /dev/null 2>&1 &"
   deadline=$((SECONDS + seconds + 900))
@@ -73,6 +79,7 @@ for case in "$@"; do
   out="$clips/$(tr -c 'A-Za-z0-9\n' _ <<< "$serial")-$case-b$buffers.txt"
   if [[ "$adaptive" == true || "$mixed" == true ]]; then out="${out%.txt}-a$adaptive-m$mixed.txt"; fi
   if [[ "$stride" != 1 || "$timeline" == true ]]; then out="${out%.txt}-s$stride-t$timeline.txt"; fi
+  if [[ "$fixed" != 1 || "$max_stride" != 2 ]]; then out="${out%.txt}-f$fixed-x$max_stride.txt"; fi
   adb -s "$serial" shell cat "$log" | tr -d '\r' > "$out"
   echo "== $case"
   sed -n '/sustained=events=/d; s/^INSTRUMENTATION_STATUS: sustained=//p' "$out"

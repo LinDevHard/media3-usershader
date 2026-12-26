@@ -21,7 +21,7 @@ The height after the dash is the size of the clip. `cnn-2160`, which draws 8K, a
 upscalers from `ravu` on are not in the default list. Results are in
 [docs/sustained-playback.md](../../docs/sustained-playback.md). The clip is 24 frames a second, H.264, scaled from the demo's 960x720 source.
 
-The test fails if playback stops, the graph falls back to passthrough, is rebuilt, or has the wrong
+The test fails if playback stops, the video loses its surface, the graph falls back to passthrough, is rebuilt, or has the wrong
 number of passes or output size. Speed never fails it. Each case prints ten slices, after ten seconds
 of warm-up:
 
@@ -163,7 +163,8 @@ after measurement. Run `python3 tools/sustained-playback/timeline.py LOG`
 to reanalyze the saved instrumentation output. The analyzer matches texture
 returns by framebuffer and metadata callbacks by unique PTS. It excludes
 unreturned outputs at the window boundary from the unmatched count.
-The callback is a release decision, not confirmation of panel scanout.
+Media3 calls back just before it renders a frame, so this is a release decision,
+not confirmation of panel scanout.
 
 Use `ADAPTIVE=1` with the 24 fps demo to test the internal frame pacer.
 Keep `STRIDE=1` to avoid a second drop stage. Add `MIXED=1` to request
@@ -174,3 +175,6 @@ skips. Compare submitted, returned and matched counts separately.
 ADAPTIVE=1 PIPELINE=1 TIMELINE=1 ./run.sh SERIAL 10 artcnn-720
 ADAPTIVE=1 MIXED=1 PIPELINE=1 TIMELINE=1 ./run.sh SERIAL 10 artcnn-720
 ```
+
+`MAX_STRIDE=4` lets the adaptive pacer go beyond 2. `FIXED=3` uses the internal
+pacer with a constant stride instead.

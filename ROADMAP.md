@@ -145,7 +145,8 @@ and a regression test for each confirmed resource leak.
 
 - [x] Compare [output buffer capacities](docs/output-buffering.md) and add a host selector for the next program.
 - [x] Test [adaptive pacing and mixed precision](docs/frame-pacing.md) on Mali-G715 and Adreno 730. Both reached about 12 releases/s with ArtCNN at half cadence.
-- [ ] Investigate missing release callbacks at strides above two. Repeat with long thermal runs, seeks and playback speed changes.
+- [x] Explain the missing release callbacks at strides above two. The app had [lost its surface](docs/frame-pacing.md#lost-callbacks-were-a-lost-surface); strides 3 and 4 release every frame.
+- [ ] Repeat adaptive pacing with long thermal runs, seeks and playback speed changes.
 - [ ] Compare mixed precision on full-resolution video frames with fine lines, gradients and motion before recommending it per shader.
 - [x] Measure cold and repeated starts, prepare shaders faster and add an opt-in
   `ShaderProgramCache` on disk, bounded in size and separate for every driver.

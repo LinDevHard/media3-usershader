@@ -350,8 +350,13 @@ has the received, skipped and drawn frames since the last configuration. Mixed p
 the default float precision throughout compute shaders, including unqualified
 coordinates and uniforms. Validate each shader and GPU before use.
 [ArtCNN measurements and limitations](docs/frame-pacing.md). On the 24 fps demo,
-adaptive pacing reached about 12 releases/s on both devices. Keep the
-default `maxStride = 2` until higher strides are verified for your player.
+adaptive pacing reached about 12 releases/s on both devices. Strides 3
+and 4 release every drawn frame too, but look like 8 and 6 fps, so `maxStride` is 2
+by default.
+
+A player that keeps playing without a surface, for example in the background,
+still runs the shader for every frame and shows none of them. Pause it, or
+disable the video track, to save the battery.
 
 #### Experimental output buffering
 

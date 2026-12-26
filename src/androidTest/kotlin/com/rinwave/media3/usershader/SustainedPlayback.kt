@@ -34,12 +34,16 @@ import kotlin.math.roundToLong
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** Shows the video on the real display, so late frames are dropped as in an app. */
 class PlaybackActivity : Activity() {
     val created = CountDownLatch(1)
+
+    /** When the surface went away, or null. Without one, Media3 skips every frame while the shader keeps drawing. */
+    @Volatile var surfaceLostNs: Long? = null
     lateinit var view: SurfaceView
 
     override fun onCreate(state: Bundle?) {
@@ -51,7 +55,9 @@ class PlaybackActivity : Activity() {
         view.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = created.countDown()
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-            override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                if (surfaceLostNs == null) surfaceLostNs = System.nanoTime()
+            }
         })
         setContentView(view)
     }
@@ -111,7 +117,10 @@ class SustainedPlayback {
         effect.diagnostics.hostProfilingEnabled = arguments.getString("host") == "true"
 
         effect.mixedPrecisionCompute = arguments.getString("mixed") == "true"
-        if (arguments.getString("adaptive") == "true") effect.framePacing = FramePacing.Adaptive(24.0)
+        if (arguments.getString("adaptive") == "true") {
+            effect.framePacing = FramePacing.Adaptive(24.0, maxStride = arguments.getString("maxStride")?.toInt() ?: 2)
+        }
+        arguments.getString("fixed")?.toInt()?.takeIf { it > 1 }?.let { effect.framePacing = FramePacing.Fixed(it) }
         val timeline = if (arguments.getString("timeline") == "true") PlaybackTimeline() else null
         val stride = arguments.getString("stride")?.toInt() ?: 1
         require(stride in 1..3 && (stride == 1 || effect.framePacing == FramePacing.Original))
@@ -160,6 +169,7 @@ class SustainedPlayback {
             // Shader compilation and the first frames are not sustained playback.
             Thread.sleep(WARM_UP_MS)
             assertNull(error, "$error")
+            assertNull(activity.surfaceLostNs, "the video left the screen during warm-up")
             val shown = synchronized(stats) { stats.last() }
             assertNull(shown.degradedReason)
             // The runtime adds its own passes, such as <extract-luma>.
@@ -243,6 +253,9 @@ class SustainedPlayback {
             timeline?.mark("stop", -1)
             timeline?.snapshot()?.chunked(20)?.forEach { log("events=" + it.joinToString(";")) }
             assertEquals(1, synchronized(stats) { stats.size }, "the graph was rebuilt")
+            activity.surfaceLostNs?.let {
+                fail("the video left the screen after %.1f s, so the later counts mean nothing".format(Locale.ROOT, (it - first.timeNs) / 1e9))
+            }
         } finally {
             onMain { player.release() }
             instrumentation.runOnMainSync { activity.finish() }

@@ -60,9 +60,8 @@ are the last reported rolling percentiles. Releases use metadata callbacks.
 | Adreno 730 | highp | 12.07 | 121 / 121 | 79.44 / 81.49 |
 | Adreno 730 | mediump | 11.94 | 120 / 120 | 72.28 / 73.57 |
 
-An earlier 20-second trial allowing strides up to 4 produced only 1.17
-releases/s on Mali and zero on Adreno at stride 3 with highp. The cause
-is unresolved. Avoid higher caps until verified on the target device.
+Earlier 20-second trials allowing strides up to 4 lost their callbacks. That
+was [not caused by the stride](#lost-callbacks-were-a-lost-surface).
 
 With instrumentation argument `mixed=true`, DirectOutputTest compares
 ArtCNN on a 161×91 gradient. Mean / maximum absolute RGB errors in
@@ -85,3 +84,32 @@ Fifteen seconds of the same ArtCNN clip on 27 December 2026, counted up to Surfa
 Without pacing, more than half of the dropped frames never reach the shader. The GPU draws the others
 for nothing, because Media3 does not release them in time. The screen loses almost no released frame.
 [What the counts mean](../tools/sustained-playback/README.md).
+
+## Lost callbacks were a lost surface
+
+Four of the 16 timeline logs stop reporting releases while the shader goes on: strides 3 and 4 on
+Adreno, 3 and 2 on Mali. In all four the device's usage log shows that the test's activity left the
+screen for the launcher and a game, at the second of the last callback.
+
+Without an output surface Media3 skips every frame when it is due. It calls
+`VideoFrameMetadataListener` just before it renders a frame, so skipped frames give no callback.
+The shader still draws all of them.
+
+We checked both halves on 27 December 2026, 20 seconds each, 25 at 1080p:
+
+| Case | GPU | Drawn/s | Released/s | Shown/s |
+| --- | --- | ---: | ---: | ---: |
+| ArtCNN 720p, stride 3 | Mali-G715 | 8.0 | 8.0 | 8.0 |
+| ArtCNN 720p, stride 3 | Adreno 730 | 8.0 | 8.0 | 8.0 |
+| ArtCNN 720p, stride 4 | Mali-G715 | 6.0 | 6.0 | 6.0 |
+| ArtCNN 720p, stride 4 | Adreno 730 | 6.0 | 6.0 | 6.0 |
+| ArtCNN 1080p, adaptive up to 4 | Adreno 730 | 5.7 | 5.2 | 5.1 |
+| ArtCNN 1080p, adaptive up to 4 | Mali-G715 | 6.0 | 6.0 | 6.0 |
+| Anime4K 720p, every frame, after pressing Home | Mali-G715 | 24.0 | 0 | 0 |
+| Anime4K 720p, every frame, after pressing Home | Adreno 730 | 23.9 | 0 | 0 |
+
+Pressing Home also freed the surface's buffers, as in the old logs: graphics memory fell from 160 to
+80 MiB on Mali and from 130 to 30 MiB on Adreno. At 1080p ArtCNN
+is too slow for stride 4 on Adreno, so some frames are still dropped there.
+
+The playback test now fails when the video loses its surface.
