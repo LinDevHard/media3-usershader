@@ -168,7 +168,8 @@ class SustainedPlayback {
                     log("slice=$slice pipelineMs frames=$frames inFlight=$outputsInFlight " +
                         "input=${inputInterval.ms()} setup=${queueToDraw.ms()} draw=${drawWall.ms()} " +
                         "present=${presentWall.ms()} hold=${outputHold.ms()} gap=${inputGap.ms()} " +
-                        "graphGpu=${graphGpu.ms()} presentGpu=${presentGpu.ms()}")
+                        "graphGpu=${graphGpu.ms()} presentGpu=${presentGpu.ms()} " +
+                        "gpuQueue=${gpuQueueLatency.ms()} gpuIdleEst=${gpuIdleEstimate.ms()}")
                 }
                 dropped = total
                 samples = timed

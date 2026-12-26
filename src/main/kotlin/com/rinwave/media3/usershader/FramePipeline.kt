@@ -24,6 +24,10 @@ public data class FramePipelineStats(
     public val outputsInFlight: Int,
     public val graphGpu: FrameDurations?,
     public val presentGpu: FrameDurations?,
+    /** Time from inserting the graph start fence until it signals, clamped at zero. */
+    public val gpuQueueLatency: FrameDurations? = null,
+    /** Gap from previous graph completion to next submission. Other GPU clients may still be busy. */
+    public val gpuIdleEstimate: FrameDurations? = null,
 )
 
 private class DurationWindow {
@@ -59,6 +63,8 @@ internal class FramePipeline {
     private val gap = DurationWindow()
     private val graphGpu = DurationWindow()
     private val presentGpu = DurationWindow()
+    private val queueLatency = DurationWindow()
+    private val idleEstimate = DurationWindow()
     private var frames = 0L
     private var lastInput = 0L
     private var released = 0L
@@ -99,6 +105,11 @@ internal class FramePipeline {
         released = now
     }
 
+    @Synchronized fun graphFence(queueNs: Long, idleNs: Long?) {
+        queueLatency.add(queueNs)
+        if (idleNs != null) idleEstimate.add(idleNs)
+    }
+
     @Synchronized fun gpu(pass: Int, ns: Long) {
         when (pass) {
             GraphTimer.GRAPH -> graphGpu.add(ns)
@@ -109,5 +120,6 @@ internal class FramePipeline {
     @Synchronized fun snapshot(): FramePipelineStats = FramePipelineStats(
         frames, interval.snapshot(), setup.snapshot(), draw.snapshot(), present.snapshot(),
         hold.snapshot(), gap.snapshot(), if (pendingFbo < 0) 0 else 1, graphGpu.snapshot(), presentGpu.snapshot(),
+        queueLatency.snapshot(), idleEstimate.snapshot(),
     )
 }

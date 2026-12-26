@@ -366,6 +366,14 @@ samples. A missing duration has no valid samples yet.
 - `graphGpu` includes presentation. `presentGpu` isolates it on separate frames.
   Sampling rotates through the graph, optional individual passes and presentation.
   Wall times remain available without a GPU timer.
+- With native fences, each cycle starts with two whole-graph frames.
+  `gpuQueueLatency` measures submission to the start fence signal, including
+  fence insertion and driver overhead. A stale signal counts as zero.
+  `gpuIdleEstimate` measures the positive part of the time from the previous
+  graph's end fence to the next submission. Overlapping submissions count as
+  zero. Only adjacent valid graph samples qualify. A missed sample, pass
+  measurement or flush breaks the pair. This is a gap in this effect's work,
+  not device-wide GPU idle time. Both fields are null with timer queries.
 
 Flush resets frame counts and wall times. Configuration resets all windows.
 The rolling windows overlap and percentiles cannot be added. For a device test

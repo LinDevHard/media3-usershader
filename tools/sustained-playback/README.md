@@ -50,6 +50,9 @@ Each slice adds a `pipelineMs` line with rolling p50/p95 pairs for the latest
 `gpuMs` field may repeat the last graph value on presentation sampling turns.
 Compare `hold` (draw end to output release) and `gap` (release to next input)
 with the frame interval and the baseline. Either can include playback pacing.
+With native fences, `gpuQueue` estimates start-fence latency and `gpuIdleEst`
+reports gaps before the next graph submission on adjacent measured frames.
+A dash means no valid observations. Other GPU work may fill these gaps.
 
 ### Perfetto
 

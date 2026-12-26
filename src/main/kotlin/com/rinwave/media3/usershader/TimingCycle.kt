@@ -6,6 +6,9 @@ package com.rinwave.media3.usershader
  * what the extra measuring points inside the graph would cost.
  */
 internal class TimingCycle(private val timer: GraphTimer, private val passCount: Int, private val present: Boolean = false) {
+    // Only fence timing can measure gaps. Keep query sampling and graph-only mode unchanged.
+    private val pairGraphs = present && timer.method == GpuTimingMethod.FENCE
+    private var secondGraph = false
     private var turn = GraphTimer.GRAPH
 
     fun beginFrame() {
@@ -31,6 +34,10 @@ internal class TimingCycle(private val timer: GraphTimer, private val passCount:
         timer.end()
         if (!sampled) return
         sampled = false
+        if (pairGraphs && turn == GraphTimer.GRAPH) {
+            secondGraph = !secondGraph
+            if (secondGraph) return
+        }
         turn = when {
             turn == GraphTimer.PRESENT -> GraphTimer.GRAPH
             turn + 1 < passCount -> turn + 1

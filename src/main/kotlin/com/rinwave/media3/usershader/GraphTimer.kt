@@ -18,6 +18,8 @@ internal interface GraphTimer {
 
     /** The newest whole-graph sample completed since the last call, or null. Pass samples go to the diagnostics. */
     fun poll(): Long?
+    /** Never compare adjacent graphs across a Media3 discontinuity. */
+    fun discontinuity() {}
     fun release()
 
     companion object {
@@ -61,7 +63,7 @@ internal class FenceTimer(
     private val clock: () -> Long = System::nanoTime,
     private val fence: () -> GraphFence?,
 ) : GraphTimer {
-    private class Sample(val pass: Int, val submittedNs: Long, val start: GraphFence, val end: GraphFence) {
+    private class Sample(val sequence: Long, val pass: Int, val submittedNs: Long, val start: GraphFence, val end: GraphFence) {
         var delayed = false
 
         fun close() {
@@ -77,7 +79,17 @@ internal class FenceTimer(
     private var submittedNs = 0L
     private var pass = GraphTimer.GRAPH
 
+    private var sequence = 0L
+    private var lastGraphSequence = -1L
+    private var lastGraphEnd = 0L
+
+    override fun discontinuity() {
+        sequence++
+    }
+
     override fun begin(pass: Int): Boolean {
+        // Count all attempts, including missing fences and non-graph turns.
+        sequence++
         poll()
         // The GPU is behind: skip this frame's sample instead of piling up fences.
         for (sample in pending) sample.delayed = true
@@ -100,7 +112,7 @@ internal class FenceTimer(
             start.close()
             diagnostics.countDropped()
         } else {
-            pending.addLast(Sample(pass, submittedNs, start, end))
+            pending.addLast(Sample(sequence, pass, submittedNs, start, end))
         }
     }
 
@@ -116,7 +128,17 @@ internal class FenceTimer(
             val start = maxOf(signalled, sample.submittedNs)
             if (!invalid && end > start) {
                 diagnostics.pipeline?.gpu(sample.pass, end - start)
-                if (sample.pass == GraphTimer.GRAPH) latest = end - start else diagnostics.addPassSample(sample.pass, end - start)
+                if (sample.pass == GraphTimer.GRAPH) {
+                    latest = end - start
+                    val idle = if (sample.sequence == lastGraphSequence + 1 && start >= lastGraphEnd) {
+                        (sample.submittedNs - lastGraphEnd).coerceAtLeast(0L)
+                    } else null
+                    diagnostics.pipeline?.graphFence(start - sample.submittedNs, idle)
+                    lastGraphSequence = sample.sequence
+                    lastGraphEnd = end
+                } else {
+                    diagnostics.addPassSample(sample.pass, end - start)
+                }
                 diagnostics.countCompleted(sample.delayed)
             } else {
                 diagnostics.countDisjoint()

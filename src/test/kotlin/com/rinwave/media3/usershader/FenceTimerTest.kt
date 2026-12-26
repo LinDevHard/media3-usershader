@@ -21,6 +21,51 @@ class FenceTimerTest {
 
     private fun frame() { timer.begin(); timer.end() }
 
+    @Test fun queueAndIdleUseAdjacentGraphsEvenWhenResultsArriveTogether() {
+        diagnostics.pipeline = FramePipeline()
+        now = 100
+        frame()
+        now = 150
+        frame()
+        now = 300
+        frame()
+        listOf(120L, 180L, 190L, 220L, 220L, 350L).forEachIndexed { i, time -> fences[i].time = time }
+        timer.poll()
+        val stats = checkNotNull(diagnostics.framePipeline)
+        assertEquals(FrameDurations(3, 20, 40), stats.gpuQueueLatency)
+        assertEquals(FrameDurations(2, 0, 80), stats.gpuIdleEstimate)
+    }
+
+    @Test fun gapsNeverBridgeUnmeasuredFramesOrFlush() {
+        diagnostics.pipeline = FramePipeline()
+        fun graph() {
+            now += 100
+            frame()
+            fences[fences.size - 2].time = now
+            fences.last().time = now + 50
+            timer.poll()
+        }
+        graph()
+        available = false
+        frame()
+        available = true
+        graph()
+        timer.discontinuity()
+        graph()
+        timer.begin(GraphTimer.PRESENT)
+        timer.end()
+        fences[fences.size - 2].time = now + 60
+        fences.last().time = now + 70
+        graph()
+        frame()
+        fences[fences.size - 2].time = GraphFence.INVALID
+        graph()
+        assertNull(diagnostics.framePipeline?.gpuIdleEstimate)
+        assertEquals(5, diagnostics.framePipeline?.gpuQueueLatency?.samples)
+        graph()
+        assertEquals(FrameDurations(1, 50, 50), diagnostics.framePipeline?.gpuIdleEstimate)
+    }
+
     @Test fun reportsTheTimeBetweenFencesOnceBothSignal() {
         frame()
         assertNull(timer.poll())

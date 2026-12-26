@@ -50,6 +50,7 @@ private fun pipelineReport(stats: FramePipelineStats): String = with(stats) {
         "Input ${inputInterval.pair()} · Setup ${queueToDraw.pair()}",
         "Draw ${drawWall.pair()} · Present ${presentWall.pair()}",
         "Output hold ${outputHold.pair()} · Input gap ${inputGap.pair()}",
+        if (gpuQueueLatency != null) "GPU queue ${gpuQueueLatency.pair()} · Idle est. ${gpuIdleEstimate.pair()}" else null,
         if (graphGpu != null || presentGpu != null) "GPU graph ${graphGpu.pair()} · Present ${presentGpu.pair()}" else null,
     ).joinToString("\n")
 }

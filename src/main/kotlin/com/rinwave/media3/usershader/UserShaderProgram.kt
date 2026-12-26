@@ -256,6 +256,7 @@ internal class UserShaderProgram(
 
     override fun flush() {
         trace?.release()
+        timer?.discontinuity()
         pipeline?.resetFlow()
         super.flush()
     }

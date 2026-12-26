@@ -50,7 +50,7 @@ class FramePipelineTest {
             override fun begin(pass: Int): Boolean {
                 assertFalse(active)
                 turns += pass
-                active = turns.size != 3
+                active = turns.size != 4
                 return active
             }
             override fun end() { active = false }
@@ -58,7 +58,7 @@ class FramePipelineTest {
             override fun release() = Unit
         }
         val cycle = TimingCycle(timer, 1, present = true)
-        repeat(5) {
+        repeat(6) {
             cycle.beginFrame()
             cycle.pass(0) {}
             cycle.beginPresent()
@@ -66,6 +66,6 @@ class FramePipelineTest {
             cycle.endFrame()
             assertFalse(timer.active)
         }
-        assertEquals(listOf(GraphTimer.GRAPH, 0, GraphTimer.PRESENT, GraphTimer.PRESENT, GraphTimer.GRAPH), turns)
+        assertEquals(listOf(GraphTimer.GRAPH, GraphTimer.GRAPH, 0, GraphTimer.PRESENT, GraphTimer.PRESENT, GraphTimer.GRAPH), turns)
     }
 }
