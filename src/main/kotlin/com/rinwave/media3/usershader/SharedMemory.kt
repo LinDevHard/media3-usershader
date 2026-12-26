@@ -28,6 +28,8 @@ internal object SharedMemory {
         "vec3" to 16L, "ivec3" to 16L, "uvec3" to 16L,
         "vec4" to VEC4_BYTES, "ivec4" to 16L, "uvec4" to 16L,
         "mat2" to 16L, "mat3" to 48L, "mat4" to 64L,
+        // Only the optional translator accepts these, and it makes them 32-bit.
+        "float16_t" to 4L, "f16vec2" to 8L, "f16vec3" to 16L, "f16vec4" to VEC4_BYTES,
     )
     private val precisions = setOf("highp", "mediump", "lowp")
 

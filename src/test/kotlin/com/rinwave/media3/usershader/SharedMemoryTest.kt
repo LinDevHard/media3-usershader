@@ -31,6 +31,15 @@ class SharedMemoryTest {
         assertTrue("T(us_unpack(a[0][0][0]))" in fit(source, 12799))
     }
 
+    /** Only the optional translator accepts these types, and it makes them 32-bit. */
+    @Test fun `explicit half types count as full ones`() {
+        val source = "#define V4 f16vec4\nshared V4 a[65];\nshared float16_t b[4];\nvoid f() { a[0] = V4(1.0); V4 c = a[1]; }"
+        assertEquals(source, fit(source, 1056))
+        val packed = fit(source, 1055)
+        assertTrue("a[0] = us_pack(vec4( V4(1.0)))" in packed, packed)
+        assertTrue("V4 c = V4(us_unpack(a[1]));" in packed, packed)
+    }
+
     @Test fun `an array that cannot be packed stays`() {
         for (body in listOf("a[0].x = 1.0;", "a[0] += vec4(1.0);", "vec4 b[65] = a;", "g(a);")) {
             val source = "shared vec4 a[65];\nvoid f() { $body }"
