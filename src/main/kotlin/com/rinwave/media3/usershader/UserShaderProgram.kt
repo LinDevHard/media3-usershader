@@ -110,6 +110,7 @@ internal class UserShaderProgram(
         diagnostics.gpuTimeNs = null
         diagnostics.gpuTimingMethod = null
         diagnostics.startPasses(emptyList())
+        diagnostics.timingSamples = ShaderTimingSamples()
         presenterResources.release()
         // A presenter must exist even when graph construction falls back to passthrough.
         presentProgram = FragmentProgram(

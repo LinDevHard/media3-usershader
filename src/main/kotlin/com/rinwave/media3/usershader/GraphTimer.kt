@@ -61,6 +61,8 @@ internal class FenceTimer(
     private val fence: () -> GraphFence?,
 ) : GraphTimer {
     private class Sample(val pass: Int, val submittedNs: Long, val start: GraphFence, val end: GraphFence) {
+        var delayed = false
+
         fun close() {
             start.close()
             end.close()
@@ -77,10 +79,15 @@ internal class FenceTimer(
     override fun begin(pass: Int): Boolean {
         poll()
         // The GPU is behind: skip this frame's sample instead of piling up fences.
-        if (pending.size == CAPACITY) return false
+        for (sample in pending) sample.delayed = true
+        if (pending.size == CAPACITY) {
+            diagnostics.countDropped()
+            return false
+        }
         this.pass = pass
         submittedNs = clock()
         started = fence()
+        if (started == null) diagnostics.countDropped()
         return started != null
     }
 
@@ -88,7 +95,12 @@ internal class FenceTimer(
         val start = started ?: return
         started = null
         val end = fence()
-        if (end == null) start.close() else pending.addLast(Sample(pass, submittedNs, start, end))
+        if (end == null) {
+            start.close()
+            diagnostics.countDropped()
+        } else {
+            pending.addLast(Sample(pass, submittedNs, start, end))
+        }
     }
 
     override fun poll(): Long? {
@@ -103,6 +115,9 @@ internal class FenceTimer(
             val start = maxOf(signalled, sample.submittedNs)
             if (!invalid && end > start) {
                 if (sample.pass == GraphTimer.GRAPH) latest = end - start else diagnostics.addPassSample(sample.pass, end - start)
+                diagnostics.countCompleted(sample.delayed)
+            } else {
+                diagnostics.countDisjoint()
             }
             pending.removeFirst().close()
         }

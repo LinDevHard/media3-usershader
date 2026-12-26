@@ -35,6 +35,22 @@ public data class ShaderPassTiming(
     public val samples: Int,
 )
 
+/**
+ * What became of the timing samples since the last configuration. Every timed frame ends up in
+ * [completed], [dropped] or [disjoint]; the newest ones may still be on their way.
+ *
+ * @property completed samples that gave a time
+ * @property delayed the part of [completed] that was not ready when the next frame started
+ * @property dropped frames without a sample, because earlier ones were still pending or the timer was not available
+ * @property disjoint samples without a usable time, for example because the GPU changed its clock
+ */
+public data class ShaderTimingSamples(
+    public val completed: Long = 0,
+    public val delayed: Long = 0,
+    public val dropped: Long = 0,
+    public val disjoint: Long = 0,
+)
+
 /** Diagnostics for the most recent configuration. Set options before preparing the player. */
 public class ShaderDiagnostics internal constructor() {
     /** Hard cap on estimated graph bytes. An over-budget graph falls back to passthrough. */
@@ -72,7 +88,23 @@ public class ShaderDiagnostics internal constructor() {
     @Volatile public var passTimings: List<ShaderPassTiming> = emptyList()
         internal set
 
+    /** Counts samples of the whole graph and of single passes. All zero while profiling is off. */
+    @Volatile public var timingSamples: ShaderTimingSamples = ShaderTimingSamples()
+        internal set
+
     private var passSamples: List<ArrayDeque<Long>> = emptyList()
+
+    internal fun countCompleted(delayed: Boolean) {
+        timingSamples = timingSamples.run { copy(completed = completed + 1, delayed = this.delayed + if (delayed) 1 else 0) }
+    }
+
+    internal fun countDropped() {
+        timingSamples = timingSamples.run { copy(dropped = dropped + 1) }
+    }
+
+    internal fun countDisjoint(samples: Int = 1) {
+        timingSamples = timingSamples.run { copy(disjoint = disjoint + samples) }
+    }
 
     internal fun startPasses(passes: List<RuntimeShaderPass>) {
         passSamples = passes.map { ArrayDeque(PASS_SAMPLES) }
@@ -132,6 +164,7 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer
     override val method: GpuTimingMethod get() = GpuTimingMethod.TIMER_QUERY
     private val ids = IntArray(4)
     private val passes = IntArray(4)
+    private val delayed = BooleanArray(4)
     private val result = IntArray(1)
     private var head = 0
     private var pending = 0
@@ -146,6 +179,7 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer
         glGetIntegerv(DISJOINT, result, 0)
         if (result[0] != 0) {
             diagnostics.gpuTimeNs = null
+            diagnostics.countDisjoint(pending)
             glDeleteQueries(ids.size, ids, 0)
             glGenQueries(ids.size, ids, 0)
             pending = 0
@@ -157,6 +191,9 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer
             val ns = result[0].toLong() and 0xffffffffL
             if (ns in 1 until 0xffffffffL) {
                 if (passes[head] == GraphTimer.GRAPH) latest = ns else diagnostics.addPassSample(passes[head], ns)
+                diagnostics.countCompleted(delayed[head])
+            } else {
+                diagnostics.countDisjoint()
             }
             head = (head + 1) % ids.size
             pending--
@@ -167,11 +204,16 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer
 
     override fun begin(pass: Int): Boolean {
         poll()
-        if (pending == ids.size) return false
+        for (i in 0 until pending) delayed[(head + i) % ids.size] = true
+        // Another client's query may be active, and queries must not nest.
         glGetQueryiv(ELAPSED, GL_CURRENT_QUERY, result, 0)
-        if (result[0] != 0) return false
+        if (pending == ids.size || result[0] != 0) {
+            diagnostics.countDropped()
+            return false
+        }
         val next = (head + pending) % ids.size
         passes[next] = pass
+        delayed[next] = false
         glBeginQuery(ELAPSED, ids[next])
         active = true
         return true

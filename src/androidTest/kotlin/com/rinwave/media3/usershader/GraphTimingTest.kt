@@ -42,6 +42,8 @@ class GraphTimingTest {
             val timings = diagnostics.passTimings
             Log.i("GraphTiming", "passes us: ${timings.map { (it.gpuTimeNs ?: 0) / 1000 }} graph=${diagnostics.gpuTimeNs?.div(1000)}")
             assertTrue(timings.all { it.samples == 9 }, "$timings")
+            // Each frame is finished before the next one, so no sample may be lost.
+            assertEquals(ShaderTimingSamples(completed = 5L * FRAMES), diagnostics.timingSamples.copy(delayed = 0))
             val times = timings.map { checkNotNull(it.gpuTimeNs) }
             for (heavy in listOf(1, 3)) for (cheap in listOf(0, 2)) assertTrue(times[heavy] > 3 * times[cheap], "$times")
             val share = times.sum().toDouble() / assertNotNull(diagnostics.gpuTimeNs)

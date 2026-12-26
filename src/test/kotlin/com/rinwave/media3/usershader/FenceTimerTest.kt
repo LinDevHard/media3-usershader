@@ -98,6 +98,49 @@ class FenceTimerTest {
         assertFalse(timer.begin(pass = 0))
     }
 
+    @Test fun framesWithoutASampleAreCountedAsDropped() {
+        repeat(6) { frame() }
+        assertEquals(ShaderTimingSamples(completed = 0, delayed = 0, dropped = 2, disjoint = 0), diagnostics.timingSamples)
+        available = false
+        fences.forEach { it.time = 10 }
+        frame()
+        assertEquals(3, diagnostics.timingSamples.dropped)
+    }
+
+    @Test fun aSampleThatIsNotReadyByTheNextFrameIsDelayed() {
+        frame()
+        fences[0].time = 0
+        fences[1].time = 10
+        frame()
+        assertEquals(ShaderTimingSamples(completed = 1), diagnostics.timingSamples)
+        // The second sample misses two frames but counts once.
+        repeat(2) { frame() }
+        fences[2].time = 10
+        fences[3].time = 30
+        timer.poll()
+        assertEquals(ShaderTimingSamples(completed = 2, delayed = 1), diagnostics.timingSamples)
+    }
+
+    @Test fun samplesWithoutAUsableTimeAreCountedAsDisjoint() {
+        repeat(2) { frame() }
+        fences[0].time = GraphFence.INVALID
+        fences[1].time = 50
+        fences[2].time = 60
+        fences[3].time = 60
+        timer.poll()
+        assertEquals(ShaderTimingSamples(disjoint = 2), diagnostics.timingSamples)
+    }
+
+    @Test fun passSamplesAreCountedToo() {
+        diagnostics.startPasses(passes(1))
+        timer.begin(pass = 0)
+        timer.end()
+        fences[0].time = 0
+        fences[1].time = 10
+        timer.poll()
+        assertEquals(1, diagnostics.timingSamples.completed)
+    }
+
     @Test fun releaseClosesEverything() {
         frame()
         timer.begin()
