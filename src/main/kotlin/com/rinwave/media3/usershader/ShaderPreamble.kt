@@ -121,10 +121,15 @@ void main() {
         document: ShaderDocument = ShaderDocument.EMPTY,
         paramValues: Map<String, Float> = emptyMap(),
         sharedMemoryLimit: Int = Int.MAX_VALUE,
+        mixedPrecision: Boolean = false,
     ): String {
         val layout = requireNotNull(pass.compute) { "not a compute pass: '${pass.desc}'" }
         val source = computeSource(pass, layout, hook, document, paramValues)
-        return SharedMemory.fit(adapt(source), layout, sharedMemoryLimit)
+        val adapted = adapt(source)
+        val arithmetic = if (mixedPrecision) adapted.replaceFirst(
+            "precision highp float;", "precision mediump float;",
+        ) else adapted
+        return SharedMemory.fit(arithmetic, layout, sharedMemoryLimit)
     }
 
     private fun computeSource(

@@ -53,9 +53,12 @@ internal class UserShaderProgram(
     private val parameters: DynamicShaderParameters = DynamicShaderParameters(document),
     private val diagnostics: ShaderDiagnostics = ShaderDiagnostics(),
     private val allowDirect: Boolean = false,
+    private val pacing: FramePacing = FramePacing.Original,
+    private val mixedPrecision: Boolean = false,
+    private val outputBufferCount: Int = 1,
     private val trace: ShaderTrace? = if (diagnostics.tracingEnabled) ShaderTrace() else null,
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
-) : BaseGlShaderProgram(HIGH_PRECISION, TEXTURE_POOL_CAPACITY) {
+) : BaseGlShaderProgram(HIGH_PRECISION, outputBufferCount) {
 
     private class TexRef(
         var texId: Int,
@@ -96,6 +99,7 @@ internal class UserShaderProgram(
     private var degraded = false
     private var degradedReason: String? = null
     private var timer: GraphTimer? = null
+    private val pacer = if (pacing == FramePacing.Original) null else FramePacer(pacing)
     private var queuedAt = 0L
     /** Media3 queued this frame and will release its output, unlike a direct [drawFrame] call. */
     private var queued = false
@@ -108,6 +112,7 @@ internal class UserShaderProgram(
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size = trace.section("UserShader.configure") {
         trace?.release()
+        resetPacing()
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
         val target = resolveTargetSize(inputWidth, inputHeight, targetSize)
@@ -152,7 +157,7 @@ internal class UserShaderProgram(
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
             val programs = plan.passes.mapIndexed { index, planned ->
                 val compute = planned.pass.compute
-                val stages = planned.stages(document, caps, paramValues, isFinal = direct && index == plan.passes.lastIndex)
+                val stages = planned.stages(document, caps, paramValues, isFinal = direct && index == plan.passes.lastIndex, mixedPrecision = mixedPrecision)
                 if (compute != null) {
                     PassProgram.Compute(
                         graphResources.own(compileComputeProgram(planned.pass.desc, stages.single().second)) {
@@ -175,8 +180,8 @@ internal class UserShaderProgram(
             bufferObjects = createBuffers()
             prepareDraws(programs, targets, lutTextures)
             val eachPass = diagnostics.passProfilingEnabled
-            if (diagnostics.profilingEnabled || eachPass || pipeline != null) {
-                timer = GraphTimer.create(diagnostics, hasCompute = plan.passes.any { it.pass.compute != null })
+            if (diagnostics.profilingEnabled || eachPass || pipeline != null || pacing is FramePacing.Adaptive) {
+                timer = GraphTimer.create(diagnostics, hasCompute = plan.passes.any { it.pass.compute != null }, pacer = pacer)
                 timing = timer?.let {
                     TimingCycle(it, if (eachPass) plan.passes.size else 0,
                         present = pipeline != null && !direct, pipeline = pipeline != null)
@@ -251,6 +256,15 @@ internal class UserShaderProgram(
     internal fun pollGpuTimeNs(): Long? = timer?.poll()
 
     override fun queueInputFrame(provider: GlObjectsProvider, inputTexture: GlTextureInfo, presentationTimeUs: Long) {
+        if (pacer != null && !degraded && inputTexture.width == inputWidth && inputTexture.height == inputHeight) {
+            diagnostics.frameStride = pacer.stride
+            if (!pacer.accept(presentationTimeUs)) {
+                diagnostics.skippedByPacing = pacer.skipped
+                getInputListener().onInputFrameProcessed(inputTexture)
+                getInputListener().onReadyToAcceptInputFrame()
+                return
+            }
+        }
         // BaseGlShaderProgram configures lazily inside the first queue call.
         queued = true
         if (pipeline != null || diagnostics.pipelineProfilingEnabled) queuedAt = System.nanoTime()
@@ -269,7 +283,20 @@ internal class UserShaderProgram(
         trace.section("UserShader.releaseOutput") { super.releaseOutputFrame(outputTexture) }
     }
 
+    private fun resetPacing() {
+        pacer?.reset()
+        diagnostics.frameStride = pacer?.stride ?: 1
+        diagnostics.skippedByPacing = 0
+    }
+
+    override fun signalEndOfCurrentInputStream() {
+        resetPacing()
+        timer?.discontinuity()
+        super.signalEndOfCurrentInputStream()
+    }
+
     override fun flush() {
+        resetPacing()
         trace?.release()
         timer?.discontinuity()
         pipeline?.resetFlow()
@@ -278,6 +305,7 @@ internal class UserShaderProgram(
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) = trace.section("UserShader.drawFrame") {
+        if (queued && pacer != null) pacer.started(presentationTimeUs)
         drawGraph(inputTexId, presentationTimeUs)
         if (queued) trace?.submitted(outputFbo[0])
     }
@@ -662,7 +690,6 @@ internal class UserShaderProgram(
         /** Grep tag for on-device diagnostics: `adb logcat | grep UserShader`. */
         const val TAG = "UserShader"
         const val HIGH_PRECISION = true
-        const val TEXTURE_POOL_CAPACITY = 1
         const val MAIN = "MAIN"
         const val PRESENT_SAMPLER = "uTex"
         const val PRESENT_OFFSET = "uOffset"

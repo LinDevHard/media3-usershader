@@ -138,6 +138,10 @@ and a regression test for each confirmed resource leak.
 
 ## P2 · 0.5.0 · Optimize bottlenecks and widen compatibility
 
+- [x] Compare [output buffer capacities](docs/output-buffering.md) and add a host selector for the next program.
+- [x] Test [adaptive pacing and mixed precision](docs/frame-pacing.md) on Mali-G715 and Adreno 730. Both reached about 12 releases/s with ArtCNN at half cadence.
+- [ ] Investigate missing release callbacks at strides above two. Repeat with long thermal runs, seeks and playback speed changes.
+- [ ] Compare mixed precision on full-resolution video frames with fine lines, gradients and motion before recommending it per shader.
 - [ ] Measure cold compile time, first frame and repeated preset switches before
   introducing a bounded program cache. Isolate entries by GL context, source
   and capabilities. Invalidate on context loss and release on eviction.

@@ -46,4 +46,16 @@ class ShaderTraceTest {
         assertTrue(name.startsWith("UserShader.compute[2] a b c"))
         assertEquals("UserShader.fragment[0]", ShaderTrace.passName(0, false, ""))
     }
+
+    @Test fun overlappingLeasesUseDistinctCookiesAndCloseOnce() {
+        val trace = ShaderTrace(sink)
+        trace.submitted(7)
+        trace.submitted(8)
+        trace.submitted(9)
+        assertEquals(3, events.toSet().size)
+        trace.release(8)
+        trace.release(8)
+        trace.release()
+        assertEquals(listOf(1, 0, 2).map { events[it].replace('+', '-') }, events.drop(3))
+    }
 }

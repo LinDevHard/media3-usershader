@@ -16,6 +16,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -92,6 +93,7 @@ class SustainedPlayback {
         val effect = UserShaderGlEffect(UserShaderParser.parse(case.source), targetSize = output) {
             synchronized(stats) { stats += it }
         }
+        effect.outputBufferCount = arguments.getString("buffers")?.toInt() ?: 1
         effect.diagnostics.profilingEnabled = arguments.getString("gpuTime") != "false"
 
         effect.diagnostics.pipelineProfilingEnabled = arguments.getString("pipeline") == "true"
@@ -99,6 +101,15 @@ class SustainedPlayback {
         effect.diagnostics.directRenderingEnabled = arguments.getString("direct") != "false"
         effect.diagnostics.hostProfilingEnabled = arguments.getString("host") == "true"
 
+        effect.mixedPrecisionCompute = arguments.getString("mixed") == "true"
+        if (arguments.getString("adaptive") == "true") effect.framePacing = FramePacing.Adaptive(24.0)
+        val timeline = if (arguments.getString("timeline") == "true") PlaybackTimeline() else null
+        val stride = arguments.getString("stride")?.toInt() ?: 1
+        require(stride in 1..3 && (stride == 1 || effect.framePacing == FramePacing.Original))
+        val effects = buildList {
+            if (stride > 1) add(FrameDropEffect.createSimpleFrameDropEffect(24f, 24f / stride))
+            add(timeline?.observe(effect) ?: effect)
+        }
         val activity = instrumentation.startActivitySync(
             Intent(context, PlaybackActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         ) as PlaybackActivity
@@ -116,13 +127,14 @@ class SustainedPlayback {
                     addListener(object : Player.Listener {
                         override fun onPlayerError(cause: PlaybackException) { error = cause }
                     })
-                    setVideoFrameMetadataListener { _, releaseTimeNs, _, _ ->
+                    setVideoFrameMetadataListener { pts, releaseTimeNs, _, _ ->
+                        timeline?.mark("display", pts)
                         synchronized(releases) {
                             releases += releaseTimeNs
                             effect.diagnostics.gpuTimeNs?.let { gpu += it }
                         }
                     }
-                    setVideoEffects(listOf(effect))
+                    setVideoEffects(effects)
                     setVideoSurfaceView(activity.view)
                     setMediaItem(MediaItem.fromUri(clip.toURI().toString()))
                     prepare()
@@ -138,7 +150,7 @@ class SustainedPlayback {
             assertEquals(case.passes, shown.passes.count { !it.description.startsWith("<") }, "${shown.passes}")
             assertEquals(output.width to output.height, shown.outputWidth to shown.outputHeight)
             log("case=$name input=${height * 16 / 9}x$height output=${output.width}x${output.height} " +
-                "passes=${shown.passes.size} direct=${effect.diagnostics.directRenderingActive} graphMiB=${effect.diagnostics.plannedMemory!!.totalBytes shr 20} " +
+                "buffers=${effect.outputBufferCount} passes=${shown.passes.size} direct=${effect.diagnostics.directRenderingActive} graphMiB=${effect.diagnostics.plannedMemory!!.totalBytes shr 20} " +
                 "timing=${effect.diagnostics.gpuTimingMethod} hz=${activity.view.display.refreshRate} " +
                 "device=${Build.MODEL} android=${Build.VERSION.RELEASE}")
 
@@ -148,6 +160,8 @@ class SustainedPlayback {
             effect.diagnostics.traffic?.let {
                 log("intermediateBytes=${it.bytesPerFrame} targetGiBps=${it.gibPerSecond(frameRate.toDouble())}")
             }
+            timeline?.mark("start", -1)
+            log("stride=$stride pacing=${effect.framePacing} mixed=${effect.mixedPrecisionCompute}")
             var dropped = dropped(player)
             var samples = effect.diagnostics.timingSamples
             synchronized(releases) { releases.clear(); gpu.clear() }
@@ -167,11 +181,12 @@ class SustainedPlayback {
                     "frameMs=${percentiles(times.zipWithNext { a, b -> b - a })} gpuMs=${percentiles(gpuTimes)} " +
                     "samples=${timed.completed - samples.completed}/${timed.delayed - samples.delayed}/" +
                     "${timed.dropped - samples.dropped}/${timed.disjoint - samples.disjoint} ${device()}")
+                log("slice=$slice frameStride=${effect.diagnostics.frameStride} pacingSkips=${effect.diagnostics.skippedByPacing}")
                 val pipeline = effect.diagnostics.framePipeline
                 pipeline?.run {
                     fun FrameDurations?.ms() = if (this == null) "-" else
                         "%.2f/%.2f".format(java.util.Locale.ROOT, p50Ns / 1e6, p95Ns / 1e6)
-                    log("slice=$slice pipelineMs frames=$frames inFlight=$outputsInFlight " +
+                    log("slice=$slice pipelineMs frames=$frames inFlight=$outputsInFlight peak=$peakOutputsInFlight " +
                         "input=${inputInterval.ms()} setup=${queueToDraw.ms()} draw=${drawWall.ms()} " +
                         "present=${presentWall.ms()} hold=${outputHold.ms()} gap=${inputGap.ms()} " +
                         "graphGpu=${graphGpu.ms()} presentGpu=${presentGpu.ms()} " +
@@ -192,6 +207,8 @@ class SustainedPlayback {
                 dropped = total
                 samples = timed
             }
+            timeline?.mark("stop", -1)
+            timeline?.snapshot()?.chunked(20)?.forEach { log("events=" + it.joinToString(";")) }
             assertEquals(1, synchronized(stats) { stats.size }, "the graph was rebuilt")
         } finally {
             onMain { player.release() }

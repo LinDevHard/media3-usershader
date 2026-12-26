@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add opt-in fixed and adaptive playback pacing, stride and skip counters, and a timestamp matching tool for Media3 release callbacks.
+- Add experimental `mixedPrecisionCompute`. See [ArtCNN timing and RGB error measurements](docs/frame-pacing.md) before enabling it.
+- Allow one to three output textures and select capacity for the next program from [measured playback trials](docs/output-buffering.md). The default remains one.
 - Add the optional artifact `media3-usershader-translator`. It translates passes that the GPU driver rejects from desktop GLSL to GLSL ES, so SGSR, NVScaler, nlmeans, CfL Prediction and crt-royale run. Adding the dependency is enough. On Adreno 730 the same 70 of 72 rejected files run.
 - Add `ShaderTranslator`, the interface that the library looks up for this.
 - Submit every compute pass to the GPU separately. Adreno 730 resets the GPU when one submission takes about 2 s, so ArtCNN C4F32 at 720p lost its context. It now finishes, at 3 s a frame.

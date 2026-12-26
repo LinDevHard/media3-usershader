@@ -8,6 +8,22 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../.."
 serial="$1"
 seconds="${2:-600}"
+buffers="${BUFFERS:-1}"
+[[ "$buffers" =~ ^[123]$ ]] || { echo "BUFFERS must be 1, 2 or 3" >&2; exit 2; }
+stride="${STRIDE:-1}"
+[[ "$stride" =~ ^[123]$ ]] || { echo "STRIDE must be 1, 2 or 3" >&2; exit 2; }
+adaptive=false
+mixed=false
+if [[ ${ADAPTIVE:-0} == 1 ]]; then
+  [[ "$stride" == 1 ]] || { echo "ADAPTIVE requires STRIDE=1" >&2; exit 2; }
+  adaptive=true
+fi
+if [[ ${MIXED:-0} == 1 ]]; then mixed=true; fi
+timeline=false
+if [[ ${TIMELINE:-0} == 1 ]]; then
+  timeline=true
+  [[ "$seconds" =~ ^[1-9][0-9]*$ && "$seconds" -le 45 ]] || { echo "Use 1–45 seconds for a single timeline" >&2; exit 2; }
+fi
 direct=true
 if [[ ${DIRECT:-1} == 0 ]]; then direct=false; fi
 host=false
@@ -44,7 +60,7 @@ for case in "$@"; do
   height="${case##*-}"
   log="$remote/$case.log"
   adb -s "$serial" shell "rm -f $log; nohup sh -c 'am instrument -w -r -e sustained $seconds -e shader $shader \
-    -e direct $direct -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
+    -e adaptive $adaptive -e mixed $mixed -e timeline $timeline -e stride $stride -e buffers $buffers -e direct $direct -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
     $app.test/androidx.test.runner.AndroidJUnitRunner > $log.part 2>&1; \
     mv $log.part $log' > /dev/null 2>&1 &"
   deadline=$((SECONDS + seconds + 900))
@@ -52,10 +68,16 @@ for case in "$@"; do
     [ $SECONDS -lt $deadline ] || { echo "$case: no result"; exit 1; }
     sleep 5
   done
-  out="$clips/$(tr -c 'A-Za-z0-9\n' _ <<< "$serial")-$case.txt"
+  out="$clips/$(tr -c 'A-Za-z0-9\n' _ <<< "$serial")-$case-b$buffers.txt"
+  if [[ "$adaptive" == true || "$mixed" == true ]]; then out="${out%.txt}-a$adaptive-m$mixed.txt"; fi
+  if [[ "$stride" != 1 || "$timeline" == true ]]; then out="${out%.txt}-s$stride-t$timeline.txt"; fi
   adb -s "$serial" shell cat "$log" | tr -d '\r' > "$out"
   echo "== $case"
-  sed -n 's/^INSTRUMENTATION_STATUS: sustained=//p' "$out"
-  grep -q '^OK (1 test)' "$out" || { grep -E '^(java|kotlin|org)|crash|^OK' "$out" || cat "$out"; }
+  sed -n '/sustained=events=/d; s/^INSTRUMENTATION_STATUS: sustained=//p' "$out"
+  if ! grep -q '^OK (1 test)' "$out"; then
+    grep -E '^(java|kotlin|org)|crash|^OK' "$out" || cat "$out"
+    exit 1
+  fi
+  if [[ "$timeline" == true ]]; then python3 "$here/timeline.py" "$out"; fi
 done
 adb -s "$serial" shell rm -r "$remote"

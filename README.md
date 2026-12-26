@@ -332,6 +332,53 @@ how the current graph is timed:
 - `null` if neither works, or for compute graphs on Adreno without fences,
   where timer queries leave the compute passes out.
 
+#### Experimental playback controls
+
+Set these independently before creating the GL program. Both default to off.
+
+```kotlin
+effect.framePacing = FramePacing.Adaptive(sourceFps = 24.0)
+// Alternatively, use FramePacing.Fixed(2) for predictable half cadence.
+effect.mixedPrecisionCompute = true
+```
+
+Use pacing only for playback where dropping frames is acceptable. Supply the
+actual source rate and playback speed. Adaptive pacing keeps every frame
+without native fence timing. Inspect `diagnostics.frameStride` and
+`diagnostics.skippedByPacing` since the last reset. Mixed precision changes
+the default float precision throughout compute shaders, including unqualified
+coordinates and uniforms. Validate each shader and GPU before use.
+[ArtCNN measurements and limitations](docs/frame-pacing.md). On the 24 fps demo,
+adaptive pacing reached about 12 releases/s on both devices. Keep the
+default `maxStride = 2` until higher strides are verified for your player.
+
+#### Experimental output buffering
+
+`effect.outputBufferCount` defaults to 1. Set it to 1, 2 or 3 before
+preparing the player. Media3 fixes capacity when it creates the GL program.
+Changes apply to the next program, including comparison mode. Each extra
+RGBA16F output costs about 28.1 MiB at 2560×1440 or 63.3 MiB at 4K, outside
+`maxGraphBytes`. Larger pools can extend output hold times.
+
+Use [matched trials](tools/sustained-playback/README.md#output-buffer-trials)
+to adapt the next program to a device and workload. For example, with
+ArtCNN on the tested Pixel:
+
+```kotlin
+effect.outputBufferCount = AdaptiveBuffering.select(
+    releasedFps = mapOf(1 to 5.07, 2 to 5.20, 3 to 4.80),
+    targetFps = 24.0,
+    outputWidth = 2560,
+    outputHeight = 1440,
+    maxExtraBytes = 64L * 1024 * 1024,
+)
+```
+
+The selector picks the smallest affordable pool within 5% of the best
+measured rate capped at the target. Supply rates from the same device,
+shader, output size and playback speed. It does not run benchmarks or
+rebuild an active graph. [Device results](docs/output-buffering.md).
+
 #### Direct output (0.4.0)
 
 The last pass of an SDR video graph writes straight into the Media3 frame when
@@ -420,9 +467,11 @@ samples. A missing duration has no valid samples yet.
   setup and the first frame's configuration.
 - `drawWall` measures elapsed time on the GL thread including driver stalls and
   the initial context check. `presentWall` is the final output draw within it.
-- `outputHold` runs from draw completion to Media3 returning the single output
-  texture. `outputsInFlight` is zero or one. `inputGap` then runs to the next
-  queue entry and includes normal video pacing. Neither measures display latency.
+- `outputHold` tracks each output texture from draw completion to its return.
+  `outputsInFlight` counts outstanding textures and `peakOutputsInFlight`
+  records the high-water mark since configure or flush. `inputGap` measures
+  time from the most recent return between submissions to the next queue
+  entry, including playback pacing. Neither measures display latency.
 - `graphGpu` includes presentation. `presentGpu` isolates it on separate frames.
   Sampling rotates through the graph, optional individual passes and presentation.
   Wall times remain available without a GPU timer.

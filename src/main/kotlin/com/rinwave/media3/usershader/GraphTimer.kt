@@ -27,9 +27,9 @@ internal interface GraphTimer {
         const val PRESENT = -2
 
         /** Call on the GL thread. Null when this context has no trustworthy timing. */
-        fun create(diagnostics: ShaderDiagnostics, hasCompute: Boolean): GraphTimer? {
+        fun create(diagnostics: ShaderDiagnostics, hasCompute: Boolean, pacer: FramePacer? = null): GraphTimer? {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && NativeFence.supported()) {
-                return FenceTimer(diagnostics, fence = NativeFence::create)
+                return FenceTimer(diagnostics, pacer = pacer, fence = NativeFence::create)
             }
             // Adreno leaves compute passes out of timer queries. No number beats a wrong one.
             val misleading = hasCompute && GLES20.glGetString(GLES20.GL_RENDERER).orEmpty().contains("Adreno")
@@ -61,6 +61,7 @@ internal interface GraphFence {
 internal class FenceTimer(
     private val diagnostics: ShaderDiagnostics,
     private val clock: () -> Long = System::nanoTime,
+    private val pacer: FramePacer? = null,
     private val fence: () -> GraphFence?,
 ) : GraphTimer {
     private class Sample(val sequence: Long, val pass: Int, val submittedNs: Long, val start: GraphFence, val end: GraphFence) {
@@ -80,11 +81,12 @@ internal class FenceTimer(
     private var pass = GraphTimer.GRAPH
 
     private var sequence = 0L
+    private var pacingAfter = 0L
     private var lastGraphSequence = -1L
     private var lastGraphEnd = 0L
 
     override fun discontinuity() {
-        sequence++
+        pacingAfter = ++sequence
     }
 
     override fun begin(pass: Int): Boolean {
@@ -130,6 +132,7 @@ internal class FenceTimer(
                 diagnostics.pipeline?.gpu(sample.pass, end - start)
                 if (sample.pass == GraphTimer.GRAPH) {
                     latest = end - start
+                    if (sample.sequence > pacingAfter) pacer?.sample(end - start)
                     val idle = if (sample.sequence == lastGraphSequence + 1 && start >= lastGraphEnd) {
                         (sample.submittedNs - lastGraphEnd).coerceAtLeast(0L)
                     } else null

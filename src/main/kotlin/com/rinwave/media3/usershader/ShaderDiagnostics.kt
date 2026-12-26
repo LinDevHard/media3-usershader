@@ -82,6 +82,12 @@ public class ShaderDiagnostics internal constructor() {
     /** Read on demand, e.g. once per second. Null when disabled. */
     public val framePipeline: FramePipelineStats? get() = pipeline?.snapshot()
 
+    /** Current input stride and intentional skips since configure or flush. */
+    @Volatile public var frameStride: Int = 1
+        internal set
+    @Volatile public var skippedByPacing: Long = 0
+        internal set
+
     /** Allow eligible SDR video graphs to write directly to the current Media3 framebuffer. */
     @Volatile public var directRenderingEnabled: Boolean = true
 

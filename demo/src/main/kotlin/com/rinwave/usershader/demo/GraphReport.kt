@@ -76,7 +76,7 @@ private fun pipelineReport(stats: FramePipelineStats): String = with(stats) {
     fun FrameDurations?.pair() = if (this == null) "—" else
         "%.1f/%.1f".format(Locale.ROOT, p50Ns / 1e6, p95Ns / 1e6)
     listOfNotNull(
-        "Pipeline p50/p95 (ms) · $frames frames · $outputsInFlight in flight",
+        "Pipeline p50/p95 (ms) · $frames frames · $outputsInFlight in flight (peak $peakOutputsInFlight)",
         "Input ${inputInterval.pair()} · Setup ${queueToDraw.pair()}",
         "Draw ${drawWall.pair()} · Present ${presentWall.pair()}",
         "Output hold ${outputHold.pair()} · Input gap ${inputGap.pair()}",

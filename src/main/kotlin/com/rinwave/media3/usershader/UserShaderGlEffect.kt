@@ -36,6 +36,19 @@ public class UserShaderGlEffect(
     /** Shared by all programs and comparison views created from this effect. */
     public val parameters: DynamicShaderParameters = DynamicShaderParameters(document)
 
+    /** Media3 output textures per GL program. Set before preparation. Each adds 8 bytes per output pixel. */
+    @Volatile public var outputBufferCount: Int = 1
+        set(value) {
+            require(value in 1..3) { "outputBufferCount must be 1, 2 or 3" }
+            field = value
+        }
+
+    /** Defaults to processing all frames. Configure before preparing playback. */
+    @Volatile public var framePacing: FramePacing = FramePacing.Original
+
+    /** Opt into mediump as the default float precision for compute passes. Validate each shader on the device. */
+    @Volatile public var mixedPrecisionCompute: Boolean = false
+
     public val diagnostics: ShaderDiagnostics = ShaderDiagnostics()
 
     init {
@@ -47,7 +60,8 @@ public class UserShaderGlEffect(
     public override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         UserShaderProgram(
             document, targetSize = targetSize, paramValues = paramValues, parameters = parameters,
-            diagnostics = diagnostics, allowDirect = !useHdr, onConfigured = onConfigured,
+            diagnostics = diagnostics, allowDirect = !useHdr, outputBufferCount = outputBufferCount,
+            pacing = framePacing, mixedPrecision = mixedPrecisionCompute, onConfigured = onConfigured,
         )
 
     /**
@@ -58,7 +72,8 @@ public class UserShaderGlEffect(
      */
     public fun withComparison(position: () -> Float): GlEffect = object : GlEffect {
         override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-            UserShaderProgram(document, targetSize, paramValues, position, parameters, diagnostics, onConfigured = onConfigured)
+            UserShaderProgram(document, targetSize, paramValues, position, parameters, diagnostics, outputBufferCount = outputBufferCount,
+            pacing = framePacing, mixedPrecision = mixedPrecisionCompute, onConfigured = onConfigured)
 
         override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
     }

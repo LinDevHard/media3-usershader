@@ -68,4 +68,34 @@ class FramePipelineTest {
         }
         assertEquals(listOf(GraphTimer.GRAPH, GraphTimer.GRAPH, 0, GraphTimer.PRESENT, GraphTimer.PRESENT, GraphTimer.GRAPH), turns)
     }
+
+    @Test fun multipleOutputsCanReturnOutOfOrder() {
+        val flow = FramePipeline()
+        for (id in 1..3) {
+            val t = id * 10L
+            flow.submitted(t, t, t, t, t, id)
+        }
+        assertEquals(3, flow.snapshot().outputsInFlight)
+        flow.release(2, 40)
+        flow.release(2, 41)
+        flow.release(1, 50)
+        assertEquals(1, flow.snapshot().outputsInFlight)
+        flow.submitted(60, 60, 60, 60, 60, 2)
+        flow.release(3, 90)
+        assertEquals(FrameDurations(3, 40, 60), flow.snapshot().outputHold)
+        assertEquals(3, flow.snapshot().peakOutputsInFlight)
+        flow.resetFlow()
+        flow.release(2, 100)
+        assertEquals(0, flow.snapshot().peakOutputsInFlight)
+        assertNull(flow.snapshot().outputHold)
+    }
+
+    @Test fun capacityIsBoundedAndDefaultsToOne() {
+        val effect = UserShaderGlEffect(ShaderDocument.EMPTY)
+        assertEquals(1, effect.outputBufferCount)
+        effect.outputBufferCount = 3
+        assertFailsWith<IllegalArgumentException> { effect.outputBufferCount = 4 }
+        assertFailsWith<IllegalArgumentException> { effect.outputBufferCount = 0 }
+        assertEquals(3, effect.outputBufferCount)
+    }
 }

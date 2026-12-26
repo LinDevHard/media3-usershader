@@ -32,6 +32,8 @@ public data class FramePipelineStats(
     public val baselineGpuNs: Long? = null,
     /** Median change for the latest 30 subsequent graph samples. Positive means slower. */
     public val gpuChangePercent: Double? = null,
+    /** Maximum simultaneous output leases since configuration or flush. */
+    public val peakOutputsInFlight: Int = 0,
 )
 
 internal class DurationWindow(capacity: Int = 120) {
@@ -57,7 +59,7 @@ internal class DurationWindow(capacity: Int = 120) {
     }
 }
 
-/** Single-output Media3 pool. GL thread writes, UI reads on demand. */
+/** Media3 pool with up to three concurrent output leases. GL thread writes, UI reads on demand. */
 internal class FramePipeline {
     private val interval = DurationWindow()
     private val setup = DurationWindow()
@@ -75,8 +77,9 @@ internal class FramePipeline {
     private var frames = 0L
     private var lastInput = 0L
     private var released = 0L
-    private var ready = 0L
-    private var pendingFbo = -1
+    private val ready = LongArray(3)
+    private val pending = IntArray(3) { -1 }
+    private var peak = 0
 
     @Synchronized fun resetFlow() {
         interval.clear()
@@ -86,7 +89,8 @@ internal class FramePipeline {
         hold.clear()
         gap.clear()
         frames = 0
-        pendingFbo = -1
+        pending.fill(-1)
+        peak = 0
         released = 0L
     }
 
@@ -100,15 +104,21 @@ internal class FramePipeline {
         setup.add(start - input)
         draw.add(end - start)
         if (!direct) present.add(presentEnd - presentStart)
-        ready = end
-        pendingFbo = fbo
+        val slot = pending.indexOf(fbo).takeIf { it >= 0 } ?: pending.indexOf(-1)
+        if (slot >= 0) {
+            ready[slot] = end
+            pending[slot] = fbo
+            peak = maxOf(peak, pending.count { it >= 0 })
+        }
         released = 0L
     }
 
     @Synchronized fun release(fbo: Int, now: Long) {
-        if (pendingFbo < 0 || pendingFbo != fbo) return
-        hold.add(now - ready)
-        pendingFbo = -1
+        if (fbo < 0) return
+        val slot = pending.indexOf(fbo)
+        if (slot < 0) return
+        hold.add(now - ready[slot])
+        pending[slot] = -1
         released = now
     }
 
@@ -136,8 +146,8 @@ internal class FramePipeline {
         } else null
         return FramePipelineStats(
             frames, interval.snapshot(), setup.snapshot(), draw.snapshot(), present.snapshot(),
-            hold.snapshot(), gap.snapshot(), if (pendingFbo < 0) 0 else 1, graphGpu.snapshot(), presentGpu.snapshot(),
-            queueLatency.snapshot(), idleEstimate.snapshot(), reference, change,
+            hold.snapshot(), gap.snapshot(), pending.count { it >= 0 }, graphGpu.snapshot(), presentGpu.snapshot(),
+            queueLatency.snapshot(), idleEstimate.snapshot(), reference, change, peak,
         )
     }
 }

@@ -23,21 +23,25 @@ private object AndroidTraceSink : TraceSink {
     }
 }
 
-/** GL-thread only. One output can be outstanding per program. */
+/** GL-thread only. Each outstanding output needs a distinct async cookie. */
 internal class ShaderTrace(val sink: TraceSink = AndroidTraceSink) {
-    private val cookie = cookies.incrementAndGet()
-    private var pending = -1
+    private val ids = IntArray(3) { cookies.incrementAndGet() }
+    private val pending = IntArray(ids.size) { -1 }
 
     fun submitted(fbo: Int) {
-        release()
-        pending = fbo
-        sink.beginHold(cookie)
+        release(fbo)
+        val slot = pending.indexOf(-1)
+        if (slot < 0) return
+        pending[slot] = fbo
+        sink.beginHold(ids[slot])
     }
 
-    fun release(fbo: Int = pending) {
-        if (pending < 0 || pending != fbo) return
-        pending = -1
-        sink.endHold(cookie)
+    fun release(fbo: Int? = null) {
+        for (i in pending.indices) {
+            if (pending[i] < 0 || (fbo != null && pending[i] != fbo)) continue
+            pending[i] = -1
+            sink.endHold(ids[i])
+        }
     }
 
     companion object {

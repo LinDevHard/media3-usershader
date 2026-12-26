@@ -20,8 +20,9 @@ internal fun PlannedPass.stages(
     caps: RuntimeCapabilities,
     paramValues: Map<String, Float>,
     isFinal: Boolean = false,
+    mixedPrecision: Boolean = false,
 ): List<Pair<Int, String>> = if (pass.compute != null) {
-    listOf(GLES31.GL_COMPUTE_SHADER to ShaderPreamble.computeShader(pass, hook, document, paramValues, caps.sharedMemoryLimit))
+    listOf(GLES31.GL_COMPUTE_SHADER to ShaderPreamble.computeShader(pass, hook, document, paramValues, caps.sharedMemoryLimit, mixedPrecision))
 } else {
     listOf(
         GLES20.GL_VERTEX_SHADER to ShaderPreamble.vertexShader(caps),

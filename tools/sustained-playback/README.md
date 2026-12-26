@@ -106,3 +106,51 @@ adb -s "$serial" shell am instrument -w -r \
 ```
 
 See the [device results and known Adreno failure](../../docs/direct-output.md).
+
+### Output buffer trials
+
+```bash
+for n in 1 2 3; do
+  BUFFERS=$n PIPELINE=1 tools/sustained-playback/run.sh SERIAL 60 artcnn-720 cnn-720
+done
+```
+
+The runner stores separate files ending in `-b1.txt`, `-b2.txt` or `-b3.txt`.
+Check `buffers` in the header and `peak` in the pipeline snapshots. Compare
+released FPS, output hold time, estimated GPU queue latency and graphics
+memory. Reverse the order on repeat runs to check for temperature drift.
+
+### Match shader outputs to Media3 release callbacks
+
+Run a single 24 fps demo clip without looping. Requires Python 3.9+.
+
+```bash
+for stride in 1 2 3; do
+  TIMELINE=1 STRIDE=$stride PIPELINE=1 tools/sustained-playback/run.sh SERIAL 10 artcnn-720
+done
+```
+
+`STRIDE=1` keeps all frames. Values 2 and 3 put Media3's simple frame drop
+effect before the shader, keeping one of every two or three input frames.
+The original clip still runs at normal speed. The existing `lost` estimate
+includes intentional skips. Use released FPS and the timeline to distinguish
+these skips from work submitted without a subsequent metadata callback.
+
+`TIMELINE=1` records up to 12,000 events including warm-up and limits runs
+to 45 seconds. Each record contains stage, presentation timestamp in µs,
+elapsed monotonic time in µs and framebuffer ID. The test dumps events only
+after measurement. Run `python3 tools/sustained-playback/timeline.py LOG`
+to reanalyze the saved instrumentation output. The analyzer matches texture
+returns by framebuffer and metadata callbacks by unique PTS. It excludes
+unreturned outputs at the window boundary from the unmatched count.
+The callback is a release decision, not confirmation of panel scanout.
+
+Use `ADAPTIVE=1` with the 24 fps demo to test the internal frame pacer.
+Keep `STRIDE=1` to avoid a second drop stage. Add `MIXED=1` to request
+mediump compute. With internal pacing, timeline inputs include intentional
+skips. Compare submitted, returned and matched counts separately.
+
+```sh
+ADAPTIVE=1 PIPELINE=1 TIMELINE=1 ./run.sh SERIAL 10 artcnn-720
+ADAPTIVE=1 MIXED=1 PIPELINE=1 TIMELINE=1 ./run.sh SERIAL 10 artcnn-720
+```
