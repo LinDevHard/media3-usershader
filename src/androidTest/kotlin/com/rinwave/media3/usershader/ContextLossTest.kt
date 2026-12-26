@@ -44,14 +44,37 @@ class ContextLossTest {
         }
     }
 
+    /** Only the second image is too heavy, so the loss shows up while its result is on the way. */
+    @Test fun lossInsideABatchIsReported() {
+        val shader = UserShaderParser.parse(
+            "//!PARAM steps\n//!TYPE DYNAMIC float\n//!MINIMUM 1\n//!MAXIMUM 400000\n1\n" +
+                passSource(1, "int(steps)"),
+        )
+        UserShaderImageProcessor(shader).use { processor ->
+            val good = mutableListOf<Int>()
+            val inputs = Iterable {
+                iterator {
+                    yield(input())
+                    processor.parameters["steps"] = 400_000f
+                    repeat(3) { yield(input()) }
+                }
+            }
+            val failure = runCatching { processor.processAll(inputs) { good += it.bitmap.getPixel(100, 100) } }
+            assertEquals(emptyList(), good.filter { it != Color.GREEN }, "a broken image was delivered")
+            assumeTrue("this GPU finished the pass", good.size < 4)
+            assertFailsWith<GpuContextLostException> { failure.getOrThrow() }
+            assertFailsWith<GpuContextLostException> { processor.process(input()) }
+        }
+    }
+
     private fun input() = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
 
-    private fun passes(count: Int, steps: Int) = UserShaderParser.parse(
-        (1..count).joinToString("\n") {
-            "//!HOOK MAIN\n//!BIND HOOKED\n//!COMPUTE 8 8\n//!DESC slow $it\nvoid hook() {\n" +
-                "float x = HOOKED_tex(HOOKED_pos).g + HOOKED_pos.x;\n" +
-                "for (int i = 0; i < $steps; i++) x = fract(sin(x * 12.9898 + HOOKED_pos.y) * 437.5);\n" +
-                "imageStore(out_image, ivec2(gl_GlobalInvocationID.xy), vec4(0.0, x < 2.0 ? 1.0 : 0.0, 0.0, 1.0));\n}\n"
-        },
-    )
+    private fun passes(count: Int, steps: Int) =
+        UserShaderParser.parse((1..count).joinToString("\n") { passSource(it, "$steps") })
+
+    private fun passSource(number: Int, steps: String) =
+        "//!HOOK MAIN\n//!BIND HOOKED\n//!COMPUTE 8 8\n//!DESC slow $number\nvoid hook() {\n" +
+            "float x = HOOKED_tex(HOOKED_pos).g + HOOKED_pos.x;\n" +
+            "for (int i = 0; i < $steps; i++) x = fract(sin(x * 12.9898 + HOOKED_pos.y) * 437.5);\n" +
+            "imageStore(out_image, ivec2(gl_GlobalInvocationID.xy), vec4(0.0, x < 2.0 ? 1.0 : 0.0, 0.0, 1.0));\n}\n"
 }

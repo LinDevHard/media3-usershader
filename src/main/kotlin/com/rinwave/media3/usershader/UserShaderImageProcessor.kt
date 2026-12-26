@@ -2,14 +2,11 @@ package com.rinwave.media3.usershader
 
 import android.graphics.Bitmap
 import android.opengl.GLES30
-import android.opengl.GLUtils
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import java.io.Closeable
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /** A processed image plus what the shader graph actually did to it. */
 public data class UserShaderImageResult(
@@ -30,6 +27,9 @@ public data class UserShaderImageResult(
  * Images are treated as opaque sRGB: the output alpha is 1, so transparency
  * is lost (premultiplied edges darken). Input and output must fit the GPU's
  * maximum texture size.
+ *
+ * The input and output textures and the read-back buffer stay allocated for the
+ * next image of the same size, until [close].
  */
 @UnstableApi
 public class UserShaderImageProcessor(
@@ -49,6 +49,7 @@ public class UserShaderImageProcessor(
     private val program: UserShaderProgram
     private var configuredSize: Size? = null
     private var outputSize = Size(0, 0)
+    private val resources = ImageResources()
     private var closed = false
     /** Set once the GPU has reset. Using the dead context again can end the process. */
     private var lost: GpuContextLostException? = null
@@ -68,26 +69,62 @@ public class UserShaderImageProcessor(
      * size. Throws [UserShaderException] when the GL work fails.
      */
     @Synchronized
-    public fun process(input: Bitmap): UserShaderImageResult {
+    public fun process(input: Bitmap): UserShaderImageResult = withContext {
+        draw(input)
+        val pixels = resources.readPixels()
+        proveContextAlive()
+        checkGlError()
+        result(pixels, outputSize, checkNotNull(stats))
+    }
+
+    /**
+     * Runs the chain on every image of [inputs] and gives the results to [onResult] in the same order.
+     * Faster than calling [process] in a loop, because the next image is prepared while the GPU
+     * works on the last one.
+     *
+     * Takes the next image only when it is needed, so [inputs] may decode lazily, and holds at most
+     * two results. Both run on the calling thread; an input may be changed or recycled once the next
+     * one is requested. The first failure ends the batch, and a result that was not delivered by then
+     * is lost.
+     */
+    @Synchronized
+    public fun processAll(inputs: Iterable<Bitmap>, onResult: (UserShaderImageResult) -> Unit) {
+        val free = ArrayDeque<PendingImage>()
+        var pending: PendingImage? = null
+        try {
+            for (input in inputs) {
+                val previous = pending
+                val (next, result) = withContext {
+                    draw(input)
+                    val image = free.removeFirstOrNull() ?: PendingImage()
+                    image.start(outputSize, checkNotNull(stats))
+                    checkGlError()
+                    image to previous?.finish()
+                }
+                pending = next
+                if (previous != null) free += previous
+                result?.let(onResult)
+            }
+            pending?.let { last -> onResult(withContext { last.finish() }) }
+        } finally {
+            val images = free + listOfNotNull(pending)
+            if (images.isNotEmpty() && !closed && lost == null && egl.makeCurrent()) {
+                try {
+                    images.forEach { it.release() }
+                } finally {
+                    egl.releaseCurrent()
+                }
+            }
+        }
+    }
+
+    /** Runs [work] with the private context and turns GL failures into [UserShaderException]. */
+    private fun <T> withContext(work: () -> T): T {
         check(!closed) { "processor is closed" }
         lost?.let { throw it }
         bindContext()
-        var converted: Bitmap? = null
         try {
-            checkTextureSize(input.width, input.height)
-            val source = if (input.config == Bitmap.Config.ARGB_8888) {
-                input
-            } else {
-                input.copy(Bitmap.Config.ARGB_8888, false)?.also { converted = it }
-                    ?: throw UserShaderException("bitmap conversion failed")
-            }
-            if (configuredSize != Size(source.width, source.height)) {
-                outputSize = program.configure(source.width, source.height)
-                configuredSize = Size(source.width, source.height)
-            }
-            checkTextureSize(outputSize.width, outputSize.height)
-            val output = render(source)
-            return UserShaderImageResult(output, checkNotNull(stats))
+            return work()
         } catch (e: VideoFrameProcessingException) {
             (e.cause as? GpuContextLostException)?.let { lost = it; throw it }
             throw UserShaderException("shader graph failed: ${e.message}", e)
@@ -97,9 +134,31 @@ public class UserShaderImageProcessor(
         } catch (e: GlUtil.GlException) {
             throw UserShaderException("GL setup failed: ${e.message}", e)
         } finally {
-            converted?.recycle()
             egl.releaseCurrent()
         }
+    }
+
+    /** Leaves the processed [input] in the bound framebuffer of [resources]. */
+    private fun draw(input: Bitmap) {
+        checkTextureSize(input.width, input.height)
+        val converted = if (input.config == Bitmap.Config.ARGB_8888) null else {
+            input.copy(Bitmap.Config.ARGB_8888, false) ?: throw UserShaderException("bitmap conversion failed")
+        }
+        try {
+            val size = Size(input.width, input.height)
+            if (configuredSize != size) {
+                outputSize = program.configure(size.width, size.height)
+                configuredSize = size
+            }
+            checkTextureSize(outputSize.width, outputSize.height)
+            resources.upload(converted ?: input)
+            resources.bindOutput(outputSize)
+        } finally {
+            converted?.recycle()
+        }
+        // The program presents into whatever framebuffer is bound — ours.
+        program.drawFrame(resources.inputTexture, 0)
+        resources.bindOutput(outputSize)
     }
 
     private fun bindContext() {
@@ -112,64 +171,18 @@ public class UserShaderImageProcessor(
         closed = true
         try {
             // Destroying the context frees what a lost one still holds.
-            if (lost == null && egl.makeCurrent()) program.release()
+            if (lost == null && egl.makeCurrent()) {
+                program.release()
+                resources.release()
+            }
         } finally {
             egl.destroy()
         }
     }
 
-    private fun render(source: Bitmap): Bitmap {
-        val textures = IntArray(2)
-        val fbo = IntArray(1)
-        GLES30.glGenTextures(2, textures, 0)
-        GLES30.glGenFramebuffers(1, fbo, 0)
-        try {
-            val (inputTex, outputTex) = textures.toList()
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, inputTex)
-            setSampling()
-            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, source, 0)
-
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, outputTex)
-            setSampling()
-            allocateReadbackStorage(outputSize.width, outputSize.height)
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
-            GLES30.glFramebufferTexture2D(
-                GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, outputTex, 0,
-            )
-            if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
-                throw UserShaderException("output framebuffer is incomplete")
-            }
-
-            // The program presents into whatever framebuffer is bound — ours.
-            program.drawFrame(inputTex, 0)
-
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
-            val pixels = ByteBuffer.allocateDirect(outputSize.width * outputSize.height * BYTES_PER_PIXEL)
-                .order(ByteOrder.nativeOrder())
-            GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
-            GLES30.glReadPixels(
-                0, 0, outputSize.width, outputSize.height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels,
-            )
-            proveContextAlive()
-            val error = GLES30.glGetError()
-            if (error != GLES30.GL_NO_ERROR) throw UserShaderException("reading the result failed: GL error $error")
-            // Texture row 0 is the bitmap's top row and stays row 0 through the
-            // graph, so the read-back rows are already in bitmap order.
-            return Bitmap.createBitmap(outputSize.width, outputSize.height, Bitmap.Config.ARGB_8888).apply {
-                copyPixelsFromBuffer(pixels.rewind())
-            }
-        } finally {
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
-            GLES30.glDeleteFramebuffers(1, fbo, 0)
-            GLES30.glDeleteTextures(2, textures, 0)
-        }
-    }
-
-    private fun setSampling() {
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+    private fun checkGlError() {
+        val error = GLES30.glGetError()
+        if (error != GLES30.GL_NO_ERROR) throw UserShaderException("reading the result failed: GL error $error")
     }
 
     private fun checkTextureSize(width: Int, height: Int) {
@@ -181,8 +194,6 @@ public class UserShaderImageProcessor(
     }
 
     internal companion object {
-        private const val BYTES_PER_PIXEL = 4
-
         /**
          * Gives the bound `GL_TEXTURE_2D` RGBA8 storage that `glReadPixels` can
          * read as `GL_RGBA`/`GL_UNSIGNED_BYTE`.

@@ -50,7 +50,7 @@ internal fun proveContextAlive() {
     checkContextAlive()
 }
 
-private fun throwContextLost(): Nothing {
+internal fun throwContextLost(): Nothing {
     // A lost context leaves errors behind. The next owner of this thread must not find them.
     for (i in 0 until 8) if (glGetError() == GL_NO_ERROR) break
     throw GpuContextLostException("the GPU reset and the GL context is lost; the shader is probably too heavy")

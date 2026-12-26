@@ -128,6 +128,73 @@ class UserShaderImageProcessorTest {
         }
     }
 
+    /** Different pictures in a changing order of sizes, one of them in another format. */
+    private fun mixedImages() = listOf(64 to 48, 64 to 48, 100 to 40, 100 to 40, 33 to 77, 64 to 48).mapIndexed { i, (w, h) ->
+        val image = Bitmap.createBitmap(IntArray(w * h) { Color.rgb(it * 7 % 256, it / w * 5 % 256, i * 40) }, w, h, Bitmap.Config.ARGB_8888)
+        if (i == 3) image.copy(Bitmap.Config.RGB_565, false) else image
+    }
+
+    @Test
+    fun reusedTexturesDoNotLeakTheLastImage() {
+        UserShaderImageProcessor(doubleShader).use { reused ->
+            for (image in mixedImages()) {
+                val expected = UserShaderImageProcessor(doubleShader).use { it.process(image).bitmap }
+                assertTrue(expected.sameAs(reused.process(image).bitmap))
+            }
+        }
+    }
+
+    @Test
+    fun aBatchGivesTheSameImagesInOrder() {
+        val images = mixedImages()
+        val expected = UserShaderImageProcessor(doubleShader).use { p -> images.map { p.process(it) } }
+        UserShaderImageProcessor(doubleShader).use { processor ->
+            val results = mutableListOf<UserShaderImageResult>()
+            processor.processAll(images) { results += it }
+            assertEquals(expected.size, results.size)
+            for ((a, b) in expected.zip(results)) {
+                assertTrue(a.bitmap.sameAs(b.bitmap))
+                assertEquals(a.stats, b.stats)
+            }
+            results.clear()
+            processor.processAll(emptyList()) { results += it }
+            processor.processAll(images.take(1)) { results += it }
+            assertTrue(expected[0].bitmap.sameAs(results.single().bitmap))
+        }
+    }
+
+    @Test
+    fun aBatchReadsInputsLazilyAndLeavesTheCallersContextAlone() {
+        val events = mutableListOf<String>()
+        fun record(event: String) {
+            assertEquals(EGL14.EGL_NO_CONTEXT, EGL14.eglGetCurrentContext())
+            events += event
+        }
+        UserShaderImageProcessor(copyShader).use { processor ->
+            val inputs = Iterable { (0 until 3).asSequence().map { record("in$it"); quadrants() }.iterator() }
+            processor.processAll(inputs) {
+                record("out")
+                // The processor stays usable inside the callback, even at another size.
+                assertQuadrants(processor.process(quadrants(32, 32)).bitmap)
+                assertQuadrants(it.bitmap)
+            }
+        }
+        assertEquals(listOf("in0", "in1", "out", "in2", "out", "out"), events)
+    }
+
+    @Test
+    fun aFailedBatchLeavesTheProcessorUsable() {
+        UserShaderImageProcessor(copyShader).use { processor ->
+            assertFailsWith<IllegalStateException> {
+                processor.processAll(listOf(quadrants(), quadrants(), quadrants())) { error("stop") }
+            }
+            assertQuadrants(processor.process(quadrants()).bitmap)
+            assertFailsWith<IllegalStateException> {
+                processor.processAll(listOf(quadrants(), quadrants(), quadrants())) { processor.close() }
+            }
+        }
+    }
+
     @Test
     fun aClosedProcessorRefusesWork() {
         val processor = UserShaderImageProcessor(copyShader)

@@ -1,5 +1,6 @@
 package com.rinwave.media3.usershader
 
+import android.graphics.Bitmap
 import android.opengl.GLES30.*
 import android.os.Bundle
 import android.util.Log
@@ -84,6 +85,36 @@ class ShaderBenchmark {
         }
     }
 
+    /** Milliseconds per picture of [UserShaderImageProcessor], one by one and as a batch. `-e images true`. */
+    @Test fun images() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("images") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val cnn = context.assets.open("usershader/Anime4K_Upscale_CNN_x2_S.glsl").bufferedReader().use { it.readText() }
+        for ((name, shader) in listOf("blur" to document, "cnn" to UserShaderParser.parse(cnn))) for (height in listOf(720, 1080, 2160)) {
+            val images = List(2) { seed ->
+                val w = height * 16 / 9
+                Bitmap.createBitmap(IntArray(w * height) { (it * 31 + seed * 77) or (0xff shl 24) }, w, height, Bitmap.Config.ARGB_8888)
+            }
+            UserShaderImageProcessor(shader).use { processor ->
+                val single = mutableListOf<Double>()
+                val batch = mutableListOf<Double>()
+                fun time(into: MutableList<Double>, work: () -> Unit) {
+                    val start = System.nanoTime()
+                    work()
+                    into += (System.nanoTime() - start) / 1e6 / IMAGES
+                }
+                images.forEach { processor.process(it).bitmap.recycle() }
+                // Alternate, so that heat and clock changes hit both alike.
+                repeat(5) {
+                    time(single) { repeat(IMAGES) { processor.process(images[it % 2]).bitmap.recycle() } }
+                    time(batch) { processor.processAll(List(IMAGES) { images[it % 2] }) { it.bitmap.recycle() } }
+                }
+                val text = "%s %dp one by one %.2f ms, batch %.2f ms".format(name, height, single.sorted()[2], batch.sorted()[2])
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("images", text) })
+            }
+        }
+    }
+
     private fun measure(w: Int, h: Int) {
         val effect = UserShaderGlEffect(document) { check(it.degradedReason == null && it.passes.size == 2) }
         val diagnostics = effect.diagnostics
@@ -130,5 +161,9 @@ class ShaderBenchmark {
         } finally {
             program.release()
         }
+    }
+
+    private companion object {
+        const val IMAGES = 12
     }
 }
