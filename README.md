@@ -84,6 +84,12 @@ a local file. Switch between Moonlight, Mono and Amber and adjust **Intensity** 
 same decoded frame. The [sample generator](tools/sample.py), clip and presets
 stay outside the published AAR.
 
+**0.4.0** · A panel under the presets shows the active passes, output size, estimated memory,
+GPU time, samples and the slowest passes, or the reason why the shader does not run.
+**Open shader** loads your own `.glsl` file and asks for your consent before running it. The switch next to
+it turns the shader off. After a restart the app returns to a preset, so a broken shader does not
+run again by itself.
+
 The comparison API requires 0.2.0. Given a
 `UserShaderGlEffect` named `effect`, set it before preparing the player.
 
@@ -305,6 +311,15 @@ Each frame times either the whole graph or one pass, in turn, so a graph of 20 p
 needs 21 frames for one round. A value is the median of up to 9 samples. The first pass
 reads up to 3 ms too high when the GPU was idle before the frame. Pass times are for
 comparison: their sum was 96 to 128 % of the graph time in our tests.
+
+`diagnostics.timingSamples` tells how far to trust the numbers. It counts samples of the graph
+and of single passes since the last configuration:
+
+- `completed`: gave a time. `delayed` is the part that was not ready when the next frame started.
+- `dropped`: the frame was not timed. Four samples were still pending, or the timer was not available.
+- `disjoint`: the sample has no usable time, for example because the GPU changed its clock.
+
+Many delayed or dropped samples mean that the GPU does not keep up with the video.
 
 ArtCNN C4F16 from 720p to 1440p spends its time in five equal convolutions: 13 ms each on
 Mali-G715 and 15 ms each on Adreno 730. To print such a table for a shader file:

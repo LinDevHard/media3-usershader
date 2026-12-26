@@ -82,14 +82,14 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
 
 ## P1 · 0.4.0 · Explain and measure playback costs
 
-- [ ] **Shader Lab.** Show active passes, actual output size, estimated graph MiB,
+- [x] **Shader Lab.** Show active passes, actual output size, estimated graph MiB,
   timing availability, sample count and fallback reason. Support opening a
   local shader with an explicit trust prompt and a quick way to disable it.
 - [x] **Graph timing.** Time the whole graph with fences, compute included. Checked on
   Mali-G715 and Adreno 730.
 - [x] **Per-pass timings.** An optional mode that times one pass per frame, without nested
   GPU queries or blocking reads. Off by default.
-- [ ] **Lost samples.** Report dropped, delayed and disjoint samples separately.
+- [x] **Lost samples.** Report dropped, delayed and disjoint samples separately.
 - [x] **Slow convolutions on Adreno.** Smaller workgroups make ArtCNN C4F16 about 5 times faster on
   Adreno 730: 83 ms a frame at 720p instead of about 410. Mali keeps the size in the shader.
 - [ ] **ArtCNN C4F32 on Adreno.** Smaller workgroups make it slower. In C4F16, a pass that writes one

@@ -1,11 +1,13 @@
 package com.rinwave.usershader.demo
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -14,8 +16,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import com.rinwave.media3.usershader.ShaderDocument
+import com.rinwave.media3.usershader.ShaderGraphRuntimeStats
 import com.rinwave.media3.usershader.UserShaderParser
 import com.rinwave.media3.usershader.UserShaderGlEffect
+import kotlin.concurrent.thread
 
 @UnstableApi
 class MainActivity : Activity(), Player.Listener {
@@ -28,7 +33,15 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var status: TextView
     private lateinit var restore: TextView
     private val cards = mutableListOf<View>()
-    private lateinit var effect: UserShaderGlEffect
+    @Volatile private lateinit var effect: UserShaderGlEffect
+    private lateinit var toggle: Switch
+    private lateinit var report: TextView
+    private lateinit var localName: TextView
+    private lateinit var intensity: View
+    @Volatile private var graph: ShaderGraphRuntimeStats? = null
+    /** Kept over rotation, but not over a restart: a shader that broke the app must not run again by itself. */
+    private var local: LocalShader? = null
+    private var enabled = true
     private var strength = 1000
     private var look = Look.entries.first()
     private var player: ExoPlayer? = null
@@ -73,6 +86,8 @@ class MainActivity : Activity(), Player.Listener {
         position = state?.getLong("position") ?: 0L
         autoplay = state?.getBoolean("play") ?: true
         look = Look.entries[state?.getInt("look") ?: 0]
+        enabled = state?.getBoolean("enabled", true) ?: true
+        local = lastNonConfigurationInstance as? LocalShader
         preview = ComparisonView(this)
         val body = group(true)
         body.setPadding(dp(20), dp(18), dp(20), dp(32))
@@ -91,7 +106,7 @@ class MainActivity : Activity(), Player.Listener {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         type = "video/*"
                         addCategory(Intent.CATEGORY_OPENABLE)
-                    }, 1)
+                    }, OPEN_VIDEO)
                 }
             }, 108, 48)
         })
@@ -116,7 +131,31 @@ class MainActivity : Activity(), Player.Listener {
             put(status, 0)
             put(restore, -2, 48)
         }, h = 48)
-        body.put(label("Shader", 19), top = 14)
+        toggle = Switch(this).apply {
+            contentDescription = "Shader on"
+            isChecked = enabled
+            thumbTintList = ColorStateList.valueOf(mint)
+            setOnCheckedChangeListener { _, on ->
+                enabled = on
+                select()
+                refreshPaused()
+            }
+        }
+        body.put(group().apply {
+            put(label("Shader", 19), 0)
+            put(label("Open shader", 14, mint).apply {
+                gravity = Gravity.CENTER
+                background = box(panel, 24)
+                setOnClickListener {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        // Shader files have no registered type.
+                        type = "*/*"
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                    }, OPEN_SHADER)
+                }
+            }, 116, 48)
+            put(toggle, -2, 48, left = 10)
+        }, top = 14)
         body.put(group().apply {
             for (item in Look.entries) {
                 val card = group(true).apply {
@@ -125,6 +164,7 @@ class MainActivity : Activity(), Player.Listener {
                     put(label(item.label, 14).apply { gravity = Gravity.CENTER }, h = 36)
                     setOnClickListener {
                         look = item
+                        local = null
                         select()
                         refreshPaused()
                     }
@@ -133,18 +173,29 @@ class MainActivity : Activity(), Player.Listener {
                 put(card, 0, left = if (item.ordinal == 0) 0 else 10)
             }
         }, top = 12)
+        localName = label("", 14, mint)
+        body.put(localName, top = 10)
+        report = label("", 13, muted).apply {
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = box(panel, 16)
+            setTextIsSelectable(true)
+        }
+        body.put(report, top = 12)
+        val controls = group(true)
+        intensity = controls
         strength = state?.getInt("strength", 1000) ?: 1000
         val amount = label("${strength / 10}%", 16, mint)
-        body.put(group().apply {
+        controls.put(group().apply {
             put(label("Intensity", 19), 0)
             put(amount, -2)
         }, top = 20)
-        body.put(slider("Intensity") { value ->
+        controls.put(slider("Intensity") { value ->
             strength = value
             amount.text = "${value / 10}%"
-            effect.parameters["strength"] = value / 1000f
+            if (local == null && enabled) effect.parameters["strength"] = value / 1000f
             refreshPaused()
         }.apply { progress = strength }, h = 48)
+        body.put(controls)
         val percent = label("", 16, mint)
         val split = slider("Split position") { preview.onDrag(it / 1000f) }
         preview.onDrag = {
@@ -174,15 +225,73 @@ class MainActivity : Activity(), Player.Listener {
 
     private fun select() {
         cards.forEachIndexed { index, card ->
-            card.isSelected = index == look.ordinal
+            card.isSelected = local == null && index == look.ordinal
             card.background = box(panel, 16, if (card.isSelected) mint else Color.TRANSPARENT)
         }
-        effect = UserShaderGlEffect(UserShaderParser.parse(look.source)) { stats ->
-            stats.degradedReason?.let { runOnUiThread { status.text = it } }
+        val shader = local
+        localName.text = shader?.let { "From file: ${it.name}" }
+        localName.visibility = if (shader == null) View.GONE else View.VISIBLE
+        intensity.visibility = if (shader == null) View.VISIBLE else View.GONE
+        graph = null
+        val document = when {
+            // An empty document is a no-op: Media3 leaves the effect out.
+            !enabled -> ShaderDocument.EMPTY
+            shader != null -> shader.document
+            else -> UserShaderParser.parse(look.source)
         }
-        effect.parameters["strength"] = strength / 1000f
+        lateinit var created: UserShaderGlEffect
+        created = UserShaderGlEffect(document) { stats ->
+            // The previous effect may still report while it is being replaced.
+            if (created === effect) graph = stats
+        }
+        effect = created
+        effect.diagnostics.passProfilingEnabled = true
+        effect.diagnostics.maxGraphBytes = MAX_GRAPH_BYTES
+        if (enabled && shader == null) effect.parameters["strength"] = strength / 1000f
+        showReport()
         player?.setVideoEffects(listOf(effect.withComparison { preview.fraction }))
     }
+
+    private fun showReport() {
+        val text = if (!enabled) "Shader off" else effect.diagnostics.run {
+            graphReport(graph, plannedMemory, gpuTimingMethod, gpuTimeNs, timingSamples, passTimings)
+        }
+        // Setting the same text would drop the user's selection.
+        if (report.text.toString() != text) report.text = text
+    }
+
+    private fun openShader(source: Uri) {
+        thread {
+            val result = runCatching { LocalShader.read(contentResolver, source) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess(::askForTrust).onFailure {
+                    AlertDialog.Builder(this).setTitle("Cannot open this shader")
+                        .setMessage(it.message ?: it.javaClass.simpleName)
+                        .setPositiveButton("Close", null).show()
+                }
+            }
+        }
+    }
+
+    private fun askForTrust(shader: LocalShader) {
+        val size = Formatter.formatShortFileSize(this, shader.bytes.toLong())
+        AlertDialog.Builder(this).setTitle("Run this shader?")
+            .setMessage(
+                "${shader.name}\n$size\n\n" +
+                    "A shader is a program for your GPU. A faulty or malicious one can freeze the screen " +
+                    "or restart the device. Run it only if you trust where it came from.\n\n" +
+                    "The switch next to “Open shader” turns it off.",
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Run shader") { _, _ ->
+                local = shader
+                if (enabled) select() else toggle.isChecked = true
+                refreshPaused()
+            }.show()
+    }
+
+    override fun onRetainNonConfigurationInstance(): Any? = local
 
     private fun load(source: Uri, start: Long = 0) {
         uri = source
@@ -198,7 +307,9 @@ class MainActivity : Activity(), Player.Listener {
     @Deprecated("Platform document picker callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 1 && resultCode == RESULT_OK) data?.data?.let { load(it) }
+        val picked = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
+        if (requestCode == OPEN_VIDEO) load(picked)
+        if (requestCode == OPEN_SHADER) openShader(picked)
     }
 
     override fun onStart() {
@@ -227,6 +338,7 @@ class MainActivity : Activity(), Player.Listener {
             val length = p.duration.coerceAtLeast(0)
             if (!timeline.isPressed && length > 0) timeline.progress = (p.currentPosition * 1000 / length).toInt()
             clock.text = "${time(p.currentPosition)} / ${time(length)}"
+            showReport()
             preview.postDelayed(this, 200)
         }
     }
@@ -253,6 +365,7 @@ class MainActivity : Activity(), Player.Listener {
         out.putInt("strength", strength)
         out.putFloat("split", preview.fraction)
         out.putInt("look", look.ordinal)
+        out.putBoolean("enabled", enabled)
     }
 
     override fun onStop() {
@@ -265,5 +378,11 @@ class MainActivity : Activity(), Player.Listener {
         }
         player = null
         super.onStop()
+    }
+
+    private companion object {
+        const val OPEN_VIDEO = 1
+        const val OPEN_SHADER = 2
+        const val MAX_GRAPH_BYTES = 512L * 1024 * 1024
     }
 }
