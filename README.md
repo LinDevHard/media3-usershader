@@ -6,7 +6,8 @@
 Run mpv/libplacebo-style `.glsl` and `.hook` shaders on Android. Apply a
 multi-pass chain as a single Media3 `GlEffect` in ExoPlayer, or use the same
 chain to process a `Bitmap` offscreen. You supply the shader text. The AAR
-contains no native libraries or bundled shader packs.
+contains no native libraries or bundled shader packs. An optional
+[translator](#desktop-glsl-shaders) with native code runs shaders written in desktop GLSL.
 
 **Requirements** · Android 8.0 (API 26) or newer · OpenGL ES 3.0 with renderable
 RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
@@ -39,6 +40,31 @@ dependencies {
 
 The library exports `media3-common` and `media3-effect`. Keep Media3 versions
 aligned throughout your app. Bitmap processing does not require ExoPlayer.
+
+### Desktop GLSL shaders
+
+Many mpv shaders use desktop GLSL that Android drivers reject, such as
+SGSR, NVScaler, nlmeans, CfL Prediction and crt-royale. The optional
+translator converts them to GLSL ES with glslang and SPIRV-Cross. It is not
+released yet and will come with 0.4.0, in the same version as the library:
+
+```kotlin
+implementation("io.github.lindevhard:media3-usershader-translator:0.4.0")
+```
+
+No code is needed. The library finds the translator itself and uses it only
+for passes that the driver rejected, in video, bitmaps and `checkOnDevice`.
+In the shader survey on a Pixel 9 Pro XL, 70 of the 72 files rejected for
+desktop GLSL or `float16_t` ran with it
+([details](docs/shader-compatibility.md#translating-desktop-glsl)). It has
+not been tested on Adreno yet.
+
+- It adds about 0.9 MB of compressed native code per ABI. Ship an app bundle,
+  so each device downloads one.
+- Translation usually takes a few milliseconds per file, but up to 1.7 s for the
+  largest neural networks, each time the graph is configured. It runs on the GL thread.
+- It parses the shader with native code inside your process. Consider that
+  before you let users open shaders from unknown sources.
 
 ## Before/After demo
 
@@ -75,7 +101,8 @@ A paused player needs a new frame to display changes.
 
 ### Local Maven build
 
-Run `./gradlew publishToMavenLocal` from the desired checkout. Use the version
+Run `./gradlew :publishToMavenLocal` from the desired checkout. The translator is
+`:translator:publishToMavenLocal`; Gradle then also needs NDK 28.2.13676358 and CMake 3.22.1. Use the version
 in its `build.gradle.kts` and add this to the consuming project's
 `dependencyResolutionManagement.repositories` block in `settings.gradle.kts`.
 
@@ -314,6 +341,7 @@ networks can take tens of seconds.
 | `ShaderCheck.Unsupported` | The probe found missing GPU features, or `checkOnDevice` got a compiler error; `reason` has the details. Try a fragment-only chain on ES 3.0. |
 | `ShaderCheck.Ok` but unchanged output | Validation plans at a nominal size. Check actual `targetSize`, conditional passes and `stats.degradedReason`. |
 | Output is a plain copy | A non-null `degradedReason` indicates fallback during graph setup. Inspect `adb logcat -s UserShader` for driver or shader errors. |
+| `shader compile failed` although the file works in mpv | It is probably desktop GLSL. Add the [translator](#desktop-glsl-shaders). |
 | Upscaling fails on large inputs | Check intermediate sizes as well as the final output against `GL_MAX_TEXTURE_SIZE`. |
 
 ### After a GPU reset

@@ -19,7 +19,7 @@ echo "Candidate $candidate against release $baseline"
 "$root/gradlew" -q -p "$here" "-Pbaseline=$baseline" "-Pcandidate=$candidate" releaseCheck
 echo "Signatures, POM and AAR, and a new build of the client: OK"
 
-[ $# -gt 0 ] || echo "SKIPPED: no device given, the old client was built but not run"
+[ $# -gt 0 ] || echo "SKIPPED: no device given, the old client and the minified app were built but not run"
 status=0
 for serial in "$@"; do
   adb -s "$serial" install -r -t "$here/runner/build/outputs/apk/debug/runner-debug.apk" > /dev/null
@@ -29,6 +29,15 @@ for serial in "$@"; do
   adb -s "$serial" uninstall com.rinwave.releasecheck > /dev/null
   if grep -q '^OK (' <<< "$log"; then
     echo "The client built with $baseline runs unchanged on $serial: OK"
+  else
+    echo "$log"
+    status=1
+  fi
+  adb -s "$serial" install -r "$here/translator-client/build/outputs/apk/release/translator-client-release.apk" > /dev/null
+  log="$(adb -s "$serial" shell am instrument -w com.rinwave.releasecheck.translator/.TranslatorCheck)"
+  adb -s "$serial" uninstall com.rinwave.releasecheck.translator > /dev/null
+  if grep -q 'translator=Ok' <<< "$log"; then
+    echo "The translator works in a minified app on $serial: OK"
   else
     echo "$log"
     status=1

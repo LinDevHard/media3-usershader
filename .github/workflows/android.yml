@@ -35,7 +35,8 @@ jobs:
             args+=("-PreleaseTag=$GITHUB_REF_NAME")
           fi
           ./gradlew --no-daemon "${args[@]}" verifyReleaseVersion testDebugUnitTest lintRelease \
-            :demo:assembleDebug :assembleDebugAndroidTest publishReleasePublicationToStagingRepository
+            :demo:assembleDebug :assembleDebugAndroidTest :translator:assembleDebugAndroidTest \
+            publishReleasePublicationToStagingRepository
       - name: Check the staged library as a client sees it
         run: tools/release-check/check.sh
 

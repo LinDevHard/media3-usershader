@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the optional artifact `media3-usershader-translator`. It translates passes that the GPU driver rejects from desktop GLSL to GLSL ES, so SGSR, NVScaler, nlmeans, CfL Prediction and crt-royale run on a Pixel 9 Pro XL. Adding the dependency is enough. Not tested on Adreno yet.
+- Add `ShaderTranslator`, the interface that the library looks up for this.
 - Submit every compute pass to the GPU separately. Adreno 730 resets the GPU when one submission takes about 2 s, so ArtCNN C4F32 at 720p lost its context. It now finishes, at 3 s a frame.
 - Report a GPU reset as `GpuContextLostException`. Before, `UserShaderImageProcessor` returned an empty picture, and on Adreno the app process could be killed.
 - Add device tests for seeking, surface replacement, backgrounding, resolution changes, repeated graph swaps and GPU object leaks.

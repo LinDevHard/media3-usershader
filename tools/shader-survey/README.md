@@ -17,7 +17,10 @@ tools/shader-survey/survey.py report mali
 `report mali earlier-run` prints only the shaders whose result changed. `-k <regex>` limits any command
 to matching names, such as `-k 'KrigBilateral|ravu'`. Runs on different devices can go in parallel.
 
-A full run takes several minutes, mostly in the driver's compiler. If a shader ends the process, it is
+To survey with the [translator](../../translator), build `:translator:assembleDebugAndroidTest` and add
+`--translator` to `run`.
+
+Keep the screen on: a phone that dozes runs the survey many times slower. A full run takes several minutes, mostly in the driver's compiler. If a shader ends the process, it is
 recorded as `CRASH` and the run goes on.
 
 ## How shaders are compared

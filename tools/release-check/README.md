@@ -9,10 +9,12 @@ sees it:
    from the staged POM, so a missing or wrong dependency fails the build.
 3. **Old client.** `old-client` builds the same source against the released AAR. `runner` puts it on top
    of the staged AAR, without recompiling it, and runs it on a device.
+4. **Translator.** `translator-client` is a minified app that only adds the translator artifact. On a
+   device it compiles a desktop GLSL shader, which fails if R8 removed something.
 
 ```bash
-tools/release-check/check.sh                 # steps 1 and 2, as in CI
-tools/release-check/check.sh <adb serial>…   # and step 3
+tools/release-check/check.sh                 # builds everything, as in CI
+tools/release-check/check.sh <adb serial>…   # and runs steps 3 and 4
 ```
 
 `BASELINE=0.1.3` compares with another release. The client in `client/Client.kt` uses the API of 0.2.0.

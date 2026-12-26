@@ -41,6 +41,7 @@ fun Project.libraryFrom(staged: Boolean) = repositories {
 project(":old-client") { libraryFrom(staged = false) }
 project(":new-client") { libraryFrom(staged = true) }
 project(":runner") { libraryFrom(staged = true) }
+project(":translator-client") { libraryFrom(staged = true) }
 libraryFrom(staged = false)
 
 val published = configurations.create("published") { isTransitive = false }
@@ -86,5 +87,8 @@ tasks.register("compareApi") {
 tasks.register("releaseCheck") {
     group = "verification"
     description = "Everything that needs no device."
-    dependsOn("compareApi", ":new-client:assembleRelease", ":runner:assembleDebug", ":runner:assembleDebugAndroidTest")
+    dependsOn(
+        "compareApi", ":new-client:assembleRelease", ":runner:assembleDebug", ":runner:assembleDebugAndroidTest",
+        ":translator-client:assembleRelease",
+    )
 }

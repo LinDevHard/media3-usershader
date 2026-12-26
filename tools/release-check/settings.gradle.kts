@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 rootProject.name = "release-check"
-include(":old-client", ":new-client", ":runner")
+include(":old-client", ":new-client", ":runner", ":translator-client")

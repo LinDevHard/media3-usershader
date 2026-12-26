@@ -81,11 +81,11 @@ The counts are for Mali.
 
 | Gap | Files | Examples | Possible fix | Fix |
 | --- | ---: | --- | --- | --- |
-| Desktop GLSL that GLSL ES rejects: `int` to `float` conversion, `{ }` initialisers, non-constant global `const`, `.x` on a scalar, `fma` | 68 | SGSR, NVScaler, NVSharpen, nlmeans, hdeband, CfL Prediction, JointBilateral, film grain, NLS, crt-royale | Translate with glslang and SPIRV-Cross, or rewrite the source | |
+| Desktop GLSL that GLSL ES rejects: `int` to `float` conversion, `{ }` initialisers, non-constant global `const`, `.x` on a scalar, `fma` | 68 | SGSR, NVScaler, NVSharpen, nlmeans, hdeband, CfL Prediction, JointBilateral, film grain, NLS, crt-royale | Add the [translator](#translating-desktop-glsl): 66 of them run | |
 | SPIR-V intrinsics (`dp4a`) | 16 | CuNNy `-Q` builds | None in GLES; use the regular builds | |
 | 3D `//!TEXTURE` | 0, was 6 | Colour LUTs, HDR toys `lut` | Bind `sampler3D` | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1) |
 | `//!BUFFER` in a fragment pass | 5 | HDR toys dynamic tone mapping, Vibe Deblock | Allow it where the GPU reports fragment storage blocks | |
-| `float16_t` without a fallback | 4 | AnimeJaNai, W2xEX, ESPCN, QuickSRNet | Define the types as `mediump` | |
+| `float16_t` without a fallback | 4 | AnimeJaNai, W2xEX, ESPCN, QuickSRNet | Add the [translator](#translating-desktop-glsl), which uses `float`: all 4 match | |
 | `r16f` storage images | 4 | nlmeans temporal | Store as `r32f` | |
 | Option names of `//!TYPE ENUM` parameters | 0, was 4 | HDR toys `bt2390`, `transform` | Emit each name as a constant; the names are pasted in as the value today | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1) |
 | `linearize` defined by the shader | 0, was 2 | crt-lottes, gba | Also define a macro with that name, so `#ifndef linearize` works | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1) |
@@ -105,8 +105,25 @@ Two more gaps produce no error:
 
 On a desktop validator, `GL_EXT_shader_implicit_conversions` and related extensions fix 33
 files. The Pixel's driver does not support that extension: a prototype that enabled all of them
-fixed 6 of the 72 that failed this way in 0.2.0. The desktop GLSL front end of glslang accepts at least 67 of the
-72. Converting the result back to GLSL ES was not tested.
+fixed 6 of the 72 that failed this way in 0.2.0. Translation works
+better.
+
+### Translating desktop GLSL
+
+The optional [translator](../README.md#desktop-glsl-shaders) turns a rejected pass into SPIR-V with glslang
+and back into GLSL ES with SPIRV-Cross. The tables on this page show the library without it.
+
+| Check on Mali-G715 | Result |
+| --- | --- |
+| Files rejected for desktop GLSL (68) or `float16_t` (4) that now run | 70 of 72 |
+| of those, match libplacebo, or change nothing as it does | 56 |
+| of those, not confirmed | 14: 5 random grain, 6 CRT, `dots`, 2 without a usable reference |
+| Working files that got worse when a prototype translated every pass | 0 of 365 |
+| Library size, arm64 | 2.2 MB, 0.93 MB compressed |
+| Translation time per file | median 6 ms, 1.7 s for the slowest; the first call adds 0.1 to 0.3 s |
+
+`k7plus_modernAnime_v2` and `crt-royale-fb-intel` still fail in glslang. The CRT pictures look like the
+reference, except `crt-gdv-mini`, where the reference itself has black areas. Not tested on Adreno.
 
 ## Limits
 

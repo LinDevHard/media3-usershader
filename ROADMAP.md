@@ -100,11 +100,14 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   the 4 surveyed files that require it.
 - [x] **Heavy shaders.** ArtCNN C4F32 at 720p no longer resets the GPU on Adreno. A
   context loss is detected and reported, and the host app can recover with a new player.
-- [ ] **Desktop GLSL prototype.** GLSL ES rejects 68 surveyed files, including SGSR,
-  NVScaler and nlmeans. Enabling GLES extensions fixed only 6 on the Pixel.
-  Try glslang with SPIRV-Cross, and record how many files then match
-  libplacebo, the added binary size and the translation time. Ship it only if
-  those costs are acceptable.
+- [x] **Desktop GLSL prototype.** glslang with SPIRV-Cross makes 70 of 72 rejected files
+  run on Mali, and 56 of them match libplacebo. It costs 0.93 MB compressed per ABI and
+  usually a few milliseconds per file. See the
+  [results](docs/shader-compatibility.md#translating-desktop-glsl).
+- [x] **Desktop GLSL translator.** A separate optional artifact, `media3-usershader-translator`,
+  so the core library stays free of native code. It translates only what the driver rejects.
+- [ ] **Translator on Adreno.** Survey it on Adreno 730 before the release, and check that the
+  workarounds for its driver survive the translation.
 - [ ] **Compute target memory.** Reuse compute targets when a pass is known to write
   every pixel. Today each keeps its own; ArtCNN C4F16 needs 241 MiB at 720p.
 - [x] **Lifecycle.** Exercise seek, pause, surface replacement, backgrounding,

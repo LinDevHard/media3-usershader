@@ -56,6 +56,7 @@ android {
     // test checks the list against the fixtures.
     sourceSets["test"].kotlin.srcDir("src/sharedTest/kotlin")
     sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/kotlin")
+    sourceSets["androidTest"].kotlin.srcDir("src/survey/kotlin")
 }
 
 kotlin {
@@ -74,48 +75,19 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
 
-val release = publishing.publications.register<MavenPublication>("release") {
-    afterEvaluate { from(components["release"]) }
-    pom {
-        name.set("Media3 UserShader")
-        description.set("Multi-pass shaders for AndroidX Media3 and Android bitmaps with mpv/libplacebo format support")
-        url.set("https://github.com/LinDevHard/media3-usershader")
-        licenses {
-            license {
-                name.set("Apache License, Version 2.0")
-                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
-            }
-        }
-        developers {
-            developer {
-                id.set("LinDevHard")
-                name.set("LinDevHard")
-            }
-        }
-        scm {
-            url.set("https://github.com/LinDevHard/media3-usershader")
-            connection.set("scm:git:https://github.com/LinDevHard/media3-usershader.git")
-            developerConnection.set("scm:git:ssh://git@github.com/LinDevHard/media3-usershader.git")
-        }
-    }
-}
-
-publishing.repositories.maven {
-    name = "staging"
-    url = layout.buildDirectory.dir("staging").get().asFile.toURI()
-}
-
-providers.environmentVariable("SIGNING_KEY").orNull?.let { key ->
-    signing {
-        useInMemoryPgpKeys(key, System.getenv("SIGNING_PASSWORD"))
-        sign(release.get())
-    }
-}
+extra["pomName"] = "Media3 UserShader"
+extra["pomDescription"] =
+    "Multi-pass shaders for AndroidX Media3 and Android bitmaps with mpv/libplacebo format support"
+apply(from = "gradle/publish.gradle.kts")
 
 tasks.register<Zip>("centralBundle") {
-    dependsOn("publishReleasePublicationToStagingRepository")
+    for (artifact in listOf(project, project(":translator"))) {
+        dependsOn("${artifact.path.removeSuffix(":")}:publishReleasePublicationToStagingRepository")
+    }
     from(layout.buildDirectory.dir("staging")) {
-        include("io/github/lindevhard/${project.name}/${project.version}/**")
+        for (name in listOf(project.name, "${project.name}-translator")) {
+            include("io/github/lindevhard/$name/${project.version}/**")
+        }
     }
     destinationDirectory.set(layout.buildDirectory)
     archiveFileName.set("central.zip")

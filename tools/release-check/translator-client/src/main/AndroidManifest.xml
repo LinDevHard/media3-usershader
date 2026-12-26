@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Translator check" />
+    <instrumentation
+        android:name=".TranslatorCheck"
+        android:targetPackage="com.rinwave.releasecheck.translator" />
+</manifest>

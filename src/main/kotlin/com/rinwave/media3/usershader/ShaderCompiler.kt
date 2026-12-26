@@ -32,6 +32,7 @@ internal fun PlannedPass.stages(
 internal fun compileShaderProgram(
     stages: List<Pair<Int, String>>,
     driver: ShaderCompilerApi = GlesShaderCompiler,
+    translator: () -> ShaderTranslator? = { installedTranslator },
 ): Int {
     val program = driver.createProgram()
     var linked = false
@@ -39,7 +40,7 @@ internal fun compileShaderProgram(
         stages.forEach { (type, source) ->
             val shader = driver.createShader(type)
             try {
-                driver.compileShader(shader, source)
+                driver.compileOrTranslate(shader, type, source, translator)
                 driver.attachShader(program, shader)
             } finally {
                 driver.deleteShader(shader)
@@ -50,6 +51,27 @@ internal fun compileShaderProgram(
         return program
     } finally {
         if (!linked) driver.deleteProgram(program)
+    }
+}
+
+/** Compiles [source] as it is. Only when the driver rejects it, tries again with its translation. */
+private fun ShaderCompilerApi.compileOrTranslate(
+    shader: Int,
+    type: Int,
+    source: String,
+    translator: () -> ShaderTranslator?,
+) {
+    try {
+        compileShader(shader, source)
+    } catch (rejected: UserShaderException) {
+        // The vertex shader is ours. Another version of the text cannot help it.
+        if (type == GLES20.GL_VERTEX_SHADER) throw rejected
+        val available = translator() ?: throw rejected
+        try {
+            compileShader(shader, available.translate(source, compute = type == GLES31.GL_COMPUTE_SHADER))
+        } catch (failure: UserShaderException) {
+            throw UserShaderException("${rejected.message} | after translation: ${failure.message}", failure)
+        }
     }
 }
 

@@ -6,7 +6,8 @@
     ./survey.py run <serial> <run>         run the corpus on a device
     ./survey.py report <run> [<earlier>]   print the table, or what changed since <earlier>
 
-`-k <regex>` limits any command to matching shaders. See README.md.
+`-k <regex>` limits any command to matching shaders, `--translator` runs with the translator
+artifact. See README.md.
 """
 import argparse
 import collections
@@ -24,10 +25,12 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 WORK = ROOT / "build/shader-survey"
 INPUTS = ROOT / "src/androidTest/assets/oracle"
-APK = ROOT / "build/outputs/apk/androidTest/debug/media3-usershader-debug-androidTest.apk"
+APKS = {
+    False: ("com.rinwave.media3.usershader.test", ROOT / "build/outputs/apk/androidTest/debug/media3-usershader-debug-androidTest.apk"),
+    True: ("com.rinwave.media3.usershader.translator.test", ROOT / "translator/build/outputs/apk/androidTest/debug/translator-debug-androidTest.apk"),
+}
 PACKAGE = "com.rinwave.media3.usershader"
 REMOTE = "/data/local/tmp/usershader-survey"
-RESULTS = f"/sdcard/Android/data/{PACKAGE}.test/files/survey"
 WIDTH, HEIGHT = 192, 108
 OFFSET = re.compile(rb"(?m)^\s*//!OFFSET\b.*\n?")
 
@@ -109,7 +112,9 @@ def references(cases):
         print(f"no reference: {name}: {problem.splitlines()[0] if problem else ''}")
 
 
-def run(cases, serial, name):
+def run(cases, serial, name, translator):
+    package, apk = APKS[translator]
+    results = f"/sdcard/Android/data/{package}/files/survey"
     folder = shaders(cases)
     push = WORK / f"push-{name}"
     shutil.rmtree(push, ignore_errors=True)
@@ -124,13 +129,13 @@ def run(cases, serial, name):
     adb("shell", "rm", "-rf", REMOTE)
     adb("push", push, REMOTE)
     adb("shell", "chmod", "-R", "a+rX", REMOTE)
-    adb("install", "-r", "-t", APK)
-    adb("shell", "rm", "-rf", RESULTS, check=False)
+    adb("install", "-r", "-t", apk)
+    adb("shell", "rm", "-rf", results, check=False)
     # A driver crash ends the process. The test then records that shader and goes on.
     for _ in range(50):
         log = adb(
             "shell", "am", "instrument", "-w", "-e", "class", f"{PACKAGE}.ShaderSurvey", "-e", "survey", REMOTE,
-            f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner", check=False,
+            f"{package}/androidx.test.runner.AndroidJUnitRunner", check=False,
         ).stdout
         if "OK (1 test)" in log:
             break
@@ -138,7 +143,7 @@ def run(cases, serial, name):
     out = WORK / "runs" / name
     shutil.rmtree(out, ignore_errors=True)
     out.parent.mkdir(exist_ok=True)
-    adb("pull", RESULTS, out)
+    adb("pull", results, out)
     adb("shell", "rm", "-rf", REMOTE)
     shutil.rmtree(push)
     print(f"{len((out / 'results.tsv').read_text().splitlines())} of {len(cases)} results in {out}")
@@ -200,6 +205,7 @@ def main():
     parser.add_argument("command", choices=["fetch", "references", "run", "report"])
     parser.add_argument("arguments", nargs="*")
     parser.add_argument("-k", default="", metavar="REGEX")
+    parser.add_argument("--translator", action="store_true")
     options = parser.parse_intermixed_args()
     cases = load(options.k)
     arguments = options.arguments
@@ -208,7 +214,7 @@ def main():
     elif options.command == "references" and not arguments:
         references(cases)
     elif options.command == "run" and len(arguments) == 2:
-        run(cases, *arguments)
+        run(cases, *arguments, options.translator)
     elif options.command == "report" and len(arguments) in (1, 2):
         report(cases, arguments[0], arguments[1] if len(arguments) == 2 else None)
     else:
