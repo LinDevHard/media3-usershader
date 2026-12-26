@@ -183,6 +183,8 @@ internal class PassMerging(plan: GraphPlan, private val maxReads: Int) {
         val result = text
             .replace(Regex("""\b${name}_tex\s*\(\s*${name}_pos\s*\)"""), value)
             .replace(Regex("""\b${name}_texOff\s*\(\s*$ZERO\s*\)"""), value)
+            // [fits] gives both passes the same size.
+            .replace(Regex("""\btexelFetch\s*\(\s*${name}_raw\s*,\s*ivec2\(gl_FragCoord\.xy\)\s*,\s*0\s*\)"""), value)
             .replace(Regex("""\b${name}_pos\b"""), "v_texcoord")
             .replace(Regex("""\b${name}_size\b"""), size)
             .replace(Regex("""\b${name}_pt\b"""), "(1.0 / $size)")

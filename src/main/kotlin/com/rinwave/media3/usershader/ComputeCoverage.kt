@@ -32,6 +32,17 @@ internal object ComputeCoverage {
         }
     }
 
+    /** Four stores that begin at [starts] in [source], the body without comments. Store `k` writes pixel `2 * y + x == channels[k]`. */
+    class QuadStores(val source: String, val starts: List<Int>, val channels: List<Int>)
+
+    /** The stores of a complete pass whose invocation `id` writes the four pixels from `2 * id` on, or null. */
+    fun quadStores(body: String, layout: ComputeLayout): QuadStores? {
+        if (layout.blockWidth != 2 * layout.threadsWidth || layout.blockHeight != 2 * layout.threadsHeight) return null
+        if (!isComplete(body, layout)) return null
+        val source = comment.replace(body, " ")
+        return Body(source, layout).quadStores()?.let { stores -> QuadStores(source, stores.map { it.first }, stores.map { it.second }) }
+    }
+
     /** `constant + group * workgroup id + local * invocation id`, per axis of the ids. */
     private class Linear(val constant: Long, val group: LongArray = LongArray(3), val local: LongArray = LongArray(3)) {
         val isConstant get() = group.all { it == 0L } && local.all { it == 0L }
@@ -75,6 +86,19 @@ internal object ComputeCoverage {
             return written.all { it }
         }
 
+        /** Start and channel of the only four stores of a complete pass. */
+        fun quadStores(): List<Pair<Int, Int>>? {
+            val stores = tokens.indices.filter { tokens[it].text == "imageStore" }
+            if (stores.size != 4) return null
+            val found = stores.map { at ->
+                val (x, y) = position(at) ?: return null
+                val own = x.local.contentEquals(longArrayOf(2, 0, 0)) && y.local.contentEquals(longArrayOf(0, 2, 0))
+                if (!own || x.constant !in 0..1 || y.constant !in 0..1) return null
+                tokens[at].start to (2 * y.constant + x.constant).toInt()
+            }
+            return found.takeIf { it.map { store -> store.second }.toSet().size == 4 }
+        }
+
         /** First tokens of the statements that always run: those of the block at [open] and of plain blocks inside. */
         private fun statements(open: Int, end: Int) = sequence {
             var i = open + 1
@@ -89,13 +113,19 @@ internal object ComputeCoverage {
         private fun isUnconditional(at: Int): Boolean =
             conditionals.filter { it.first < tokens[at].start }.let { seen -> seen.count { it.second } * 2 == seen.size }
 
-        private fun markStore(at: Int, written: BooleanArray) {
-            if (listOf("(", "out_image", ",").withIndex().any { (k, text) -> tokens.getOrNull(at + 1 + k)?.text != text }) return
-            val position = evaluate(at + 4, ",", 0)?.takeIf { it.size == 2 } ?: return
+        /** Where the store at [at] writes. */
+        private fun position(at: Int): List<Linear>? {
+            if (listOf("(", "out_image", ",").withIndex().any { (k, text) -> tokens.getOrNull(at + 1 + k)?.text != text }) return null
+            val position = evaluate(at + 4, ",", 0)?.takeIf { it.size == 2 } ?: return null
             val (x, y) = position
             // Every workgroup has to write its own block, and nothing may depend on the other axis.
-            if (!x.group.contentEquals(longArrayOf(layout.blockWidth.toLong(), 0, 0))) return
-            if (!y.group.contentEquals(longArrayOf(0, layout.blockHeight.toLong(), 0))) return
+            if (!x.group.contentEquals(longArrayOf(layout.blockWidth.toLong(), 0, 0))) return null
+            if (!y.group.contentEquals(longArrayOf(0, layout.blockHeight.toLong(), 0))) return null
+            return position
+        }
+
+        private fun markStore(at: Int, written: BooleanArray) {
+            val (x, y) = position(at) ?: return
             for (ly in 0 until layout.threadsHeight) for (lx in 0 until layout.threadsWidth) {
                 val px = x.constant + x.local[0] * lx + x.local[1] * ly
                 val py = y.constant + y.local[0] * lx + y.local[1] * ly

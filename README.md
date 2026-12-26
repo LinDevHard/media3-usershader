@@ -445,6 +445,19 @@ Adreno. [Measurements](docs/pass-merging.md).
 `ShaderGraphRuntimeStats.passes` and `passTimings` list merged passes as one, with
 ` + ` between their descriptions.
 
+#### Luma packing (0.4.0)
+
+CuNNy and RAVU-Lite compute four luma pixels at once. The library keeps them in the
+four channels of one texel instead of four texels, which saves 47 MiB of planned memory
+from 1080p to 4K. CuNNy takes 3 to 6% less time, RAVU-Lite r3 38% less on Mali-G715 and
+20% less on Adreno 730. The picture stays the same. This happens on its own
+when the source proves that it is safe and the graph needs no more memory for it.
+`ShaderGraphRuntimeStats.passes` then lists the last pass of the shader at half the
+width and height.
+
+Set `effect.diagnostics.lumaPackingEnabled = false` before preparing the player to
+turn it off. [Measurements](docs/luma-packing.md).
+
 #### Perfetto system tracing
 
 Set `effect.diagnostics.tracingEnabled = true` before preparing the player.

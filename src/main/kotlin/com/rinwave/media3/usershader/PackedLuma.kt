@@ -1,0 +1,101 @@
+package com.rinwave.media3.usershader
+
+import com.rinwave.media3.usershader.GlslTokens.Token
+
+/**
+ * Keeps the four pixels that a luma doubler computes per invocation in the channels of one texel.
+ *
+ * CuNNy and RAVU-Lite end with a compute pass that stores a 2x2 block as four RGBA16F texels and uses only their
+ * red channel. The target gets a quarter of the size, and `<merge-planes>` picks the channel. The
+ * values do not change. Returns null unless the source proves that:
+ *
+ * - every invocation writes exactly its own 2x2 block, in four stores next to each other;
+ * - nothing in the pass depends on the size of the target;
+ * - only `<merge-planes>` reads the result.
+ *
+ * The smaller target can still cost memory when the graph has a free one of the full size, so the
+ * caller compares both plans.
+ */
+internal fun GraphPlan.packedLuma(): GraphPlan? {
+    val merge = passes.indexOfLast { ShaderGraphPlanner.isPlaneMerge(it.pass) }
+    if (merge < 0) return null
+    fun PlannedPass.slot(name: String) = ShaderGraphPlanner.canonicalStage(name, stage)
+    val writer = (0 until merge).lastOrNull { passes[it].run { slot(pass.save) } == ShaderStages.LUMA } ?: return null
+    if ((writer + 1 until passes.size).any { i -> i != merge && passes[i].run { pass.binds.any { slot(it) == ShaderStages.LUMA } } }) return null
+    val step = passes[writer]
+    val target = passes[merge]
+    if (step.second != null || step.outWidth != target.outWidth || step.outHeight != target.outHeight) return null
+    if (step.outWidth % 2 != 0 || step.outHeight % 2 != 0) return null
+    val packed = PackedLuma.pack(step.pass) ?: return null
+    return copy(
+        passes = passes.toMutableList().also {
+            it[writer] = step.copy(pass = packed, outWidth = step.outWidth / 2, outHeight = step.outHeight / 2)
+            it[merge] = target.copy(pass = target.pass.copy(body = ShaderGraphPlanner.unpackingMerge(target.pass)))
+        },
+    )
+}
+
+internal object PackedLuma {
+    private val assignments = setOf("=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "++", "--")
+
+    /** [pass] with one store of four values instead of four stores, or null when that may change them. */
+    fun pack(pass: UserShaderPass): UserShaderPass? {
+        val layout = pass.compute ?: return null
+        val stores = ComputeCoverage.quadStores(pass.body, layout) ?: return null
+        val macros = mutableMapOf<String, MutableList<GlslTokens.Macro>>()
+        val tokens = GlslTokens.tokenize(stores.source, macros)
+        if ("##" in stores.source || tokens.count { it.text == "out_image" } != 4) return null
+        // These read the size of `out_image`. A shader may call its own variables `local_pos`.
+        val sized = (pass.binds + UserShaderParser.HOOKED + pass.hooks).flatMap { listOf("${it}_pos", "${it}_texOff") } + "imageSize"
+        if ((tokens.map { it.text } + macros.values.flatten().flatMap { it.body }).any { it in sized }) return null
+
+        val values = arrayOfNulls<String>(4)
+        var next = tokens.indexOfFirst { it.start == stores.starts.first() }
+        val from = tokens[next].start
+        for ((k, start) in stores.starts.withIndex()) {
+            // The stores follow each other, so moving a value past the others cannot change it.
+            if (tokens.getOrNull(next)?.start != start) return null
+            val value = redValue(tokens, next, macros, pass.binds) ?: return null
+            values[stores.channels[k]] = stores.source.substring(tokens[value.first].start, tokens[value.last + 1].start).trim()
+            val close = GlslTokens.closing(tokens, next + 1)
+            if (tokens.getOrNull(close + 1)?.text != ";") return null
+            next = close + 2
+        }
+        val end = tokens[next - 1].start + 1
+        // A directive between the stores is not a token.
+        if ('#' in stores.source.substring(from, end)) return null
+        // Exactly one value per channel, because the four stores fill the block.
+        val list = values.map { it ?: return null }.joinToString(",\n        ")
+        val store = "imageStore(out_image, ivec2(gl_GlobalInvocationID.xy), vec4(\n        $list));"
+        return pass.copy(
+            body = stores.source.replaceRange(from, end, store),
+            compute = layout.copy(blockWidth = layout.threadsWidth, blockHeight = layout.threadsHeight),
+        )
+    }
+
+    /** The tokens of `x` in `imageStore(out_image, position, vec4(x, y, z, w))` at [at]. */
+    private fun redValue(
+        tokens: List<Token>, at: Int, macros: Map<String, List<GlslTokens.Macro>>, binds: List<String>,
+    ): IntRange? {
+        val close = GlslTokens.closing(tokens, at + 1)
+        val constructor = GlslTokens.expressionEnd(tokens, at + 4) + 1
+        if ("vec4" in macros || tokens.getOrNull(constructor)?.text != "vec4" || tokens.getOrNull(constructor + 1)?.text != "(") return null
+        if (GlslTokens.closing(tokens, constructor + 1) + 1 != close) return null
+        // Four arguments are four scalars.
+        val ends = mutableListOf<Int>()
+        var i = constructor + 2
+        while (i < close) {
+            i = GlslTokens.expressionEnd(tokens, i)
+            ends += i++
+        }
+        if (ends.size != 4) return null
+        for (k in at + 2 until close) {
+            val text = tokens[k].text
+            if (text in assignments || text in macros && !GlslTokens.isType(text, macros)) return null
+            // A function of the shader could change what the next value reads.
+            val called = tokens[k].isName && tokens.getOrNull(k + 1)?.text == "("
+            if (called && !GlslTokens.isType(text, macros) && binds.none { text == "${it}_tex" }) return null
+        }
+        return (constructor + 2 until ends[0]).takeIf { !it.isEmpty() }
+    }
+}

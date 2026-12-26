@@ -526,9 +526,21 @@ internal object ShaderGraphPlanner {
     private const val SCALE_CHROMA_BODY =
         "vec4 hook() { return CHROMA_tex(CHROMA_pos); }"
 
+    // LUMA has the size of the output. Adreno misses the centre of the texel a little when it filters.
+    private const val MERGE_LUMA = "texelFetch(LUMA_raw, ivec2(gl_FragCoord.xy), 0).x"
+
+    /** The channel of a 2x2 block that [packedLuma] stored in one texel. */
+    private const val UNPACK_LUMA =
+        "texelFetch(LUMA_raw, ivec2(gl_FragCoord.xy) / 2, 0)[2 * (int(gl_FragCoord.y) & 1) + (int(gl_FragCoord.x) & 1)]"
+
+    fun isPlaneMerge(pass: UserShaderPass): Boolean =
+        pass.binds.size == 2 && pass.binds[0] == ShaderStages.LUMA && pass.body == mergeBody(pass.binds[1])
+
+    fun unpackingMerge(pass: UserShaderPass): String = pass.body.replace(MERGE_LUMA, UNPACK_LUMA)
+
     private fun mergeBody(chroma: String) = """
         vec4 hook() {
-          float y = LUMA_tex(LUMA_pos).x;
+          float y = $MERGE_LUMA;
           vec2 cbcr = ${chroma}_tex(${chroma}_pos).xy - vec2(0.5);
           return vec4(
               y + 1.5748 * cbcr.y,

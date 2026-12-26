@@ -46,6 +46,15 @@ class DirectOutputTest {
         }
     }
 
+    @Test fun packedLumaIsTheSamePicture() {
+        for (name in listOf("CuNNy-2x12-DS.glsl", "CuNNy-fast-DS.glsl", "ravu-lite-r3.hook")) for (direct in listOf(true, false)) {
+            val separate = render(name, direct, packing = false)
+            val packed = render(name, direct)
+            assertEquals(name, separate.size, packed.size)
+            assertEquals("$name: different values", 0, separate.indices.count { separate[it] != packed[it] })
+        }
+    }
+
     @Test fun copiesWhenTheFrameNeedsMoreThanTheLastPass() {
         val effect = UserShaderGlEffect(shader("adaptive-sharpen.glsl"))
         assertTrue(active(effect, effect.diagnostics))
@@ -120,10 +129,11 @@ class DirectOutputTest {
         assertTrue(errors.all { it.isFinite() } && errors.average() < 1)
     }
 
-    private fun render(name: String, direct: Boolean, mixed: Boolean = false): FloatArray {
+    private fun render(name: String, direct: Boolean, mixed: Boolean = false, packing: Boolean = true): FloatArray {
         val effect = UserShaderGlEffect(shader(name)) { assertEquals(name, null, it.degradedReason) }
         effect.mixedPrecisionCompute = mixed
         effect.diagnostics.directRenderingEnabled = direct
+        effect.diagnostics.lumaPackingEnabled = packing
         val program = effect.toGlShaderProgram(instrumentation.targetContext, false)
         try {
             val output = draw(program)

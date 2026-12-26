@@ -163,6 +163,9 @@ and a regression test for each confirmed resource leak.
   76 surveyed files with several of them has a pair that works on single pixels.
 - [ ] Turn pass merging on by default. First explain why ten surveyed shaders differ by more
   than 0.002 on Adreno 730.
+- [x] Store the four luma pixels of a CuNNy or RAVU-Lite invocation in one texel, and read luma without
+  filtering when the planes are merged. [Results on both GPUs](docs/luma-packing.md).
+  ArtCNN C4F16 could skip its last pass the same way, but gains only about 1 %.
 - [ ] Prototype opt-in quality tiers selected by the host app. Test a smaller
   chain before passthrough when a plan exceeds its budget. Require sustained
   pressure to switch down and a recovery window before switching back.

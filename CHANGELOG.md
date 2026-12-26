@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the four luma pixels that CuNNy and RAVU-Lite compute together in one texel. At 1080p this plans 47 MiB less, with the same picture. CuNNy takes 3 to 6 % less time on Mali-G715 and Adreno 730, RAVU-Lite r3 takes 38 % less on Mali and 20 % less on Adreno. It is on by default, and `diagnostics.lumaPackingEnabled = false` turns it off. [Measurements](docs/luma-packing.md).
+- Read luma without filtering when the planes are merged. Adreno 730 is now closer to libplacebo for shaders that change luma. The picture on Mali-G715 stays the same.
 - Add `diagnostics.frameCounts`: frames received, skipped by pacing on purpose and drawn. A repeated clip or a seek does not reset it.
 - Time every frame with fences while the GPU is up to eight samples behind, before four. ArtCNN at full rate lost a third of its samples or more.
 - Add `ShaderProgramCache`, off by default, which keeps compiled programs on disk. A graph that ran before the app restarted is ready 4 to 40 times sooner on Adreno 730, for example ArtCNN C4F16 in 0.05 to 0.07 s instead of 0.8 to 2.2, and 1.3 to 4 times sooner on Mali-G715. `diagnostics.programsFromCache` counts its hits. [Measurements](docs/startup.md).

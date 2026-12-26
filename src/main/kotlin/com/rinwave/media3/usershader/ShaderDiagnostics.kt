@@ -121,6 +121,13 @@ public class ShaderDiagnostics internal constructor() {
      */
     @Volatile public var passMergingEnabled: Boolean = false
 
+    /**
+     * Store four luma pixels in one texel where a doubler such as CuNNy or RAVU-Lite computes them together and
+     * the graph needs no more memory for it. The picture stays the same. The last pass of the
+     * shader then reports half the width and height. Takes effect at the next configuration.
+     */
+    @Volatile public var lumaPackingEnabled: Boolean = true
+
     /** How many programs of the latest graph came from a [ShaderProgramCache]. */
     @Volatile public var programsFromCache: Int = 0
         internal set

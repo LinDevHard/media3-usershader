@@ -156,12 +156,24 @@ internal class UserShaderProgram(
             plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound }, volumeLimit[0])
             plan.checkComputeResources(document)
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
-            if (diagnostics.passMergingEnabled) plan = plan.merged(caps.mergedReads)
+            fun rendersDirectly(plan: GraphPlan) =
+                allowDirect && comparison == null && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
+            fun merged(plan: GraphPlan) = if (diagnostics.passMergingEnabled) plan.merged(caps.mergedReads) else plan
+            fun targetBytes(plan: GraphPlan) =
+                plan.estimateMemory(plan.targetSlots(), document, bound, rendersDirectly(plan)).targetBytes
+            val packed = if (diagnostics.lumaPackingEnabled) plan.packedLuma()?.let(::merged) else null
+            plan = merged(plan)
+            /** What runs if the driver rejects the packed graph. */
+            var unpacked: GraphPlan? = null
+            if (packed != null && targetBytes(packed) <= targetBytes(plan)) {
+                unpacked = plan
+                plan = packed
+            }
             var slots: IntArray
             var programs: List<PassProgram>
             val compiled = mutableMapOf<Pair<PlannedPass, Boolean>, PassProgram>()
             while (true) {
-                direct = allowDirect && comparison == null && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
+                direct = rendersDirectly(plan)
                 slots = plan.targetSlots()
                 diagnostics.checkBudget(plan.estimateMemory(slots, document, bound, direct))
                 try {
@@ -173,6 +185,10 @@ internal class UserShaderProgram(
                 } catch (rejected: MergeRejectedException) {
                     Log.i(TAG, "'${rejected.step.pass.desc}' stays separate: ${rejected.cause?.message}")
                     plan = plan.split(rejected.step)
+                } catch (rejected: UserShaderException) {
+                    plan = unpacked ?: throw rejected
+                    unpacked = null
+                    Log.i(TAG, "luma stays unpacked: ${rejected.message}")
                 }
             }
             val allocated = mutableMapOf<Int, Target>()
