@@ -332,6 +332,23 @@ how the current graph is timed:
 - `null` if neither works, or for compute graphs on Adreno without fences,
   where timer queries leave the compute passes out.
 
+#### Direct output (0.4.0)
+
+The last pass of an SDR video graph writes straight into the Media3 frame when
+it can. This saves one full-frame copy and, in most graphs, the memory of the
+largest target. The picture stays the same. Light shaders gain the most.
+Heavy ones hardly change, because the copy is a small part of their time.
+
+The graph still copies its result when any of these is true:
+
+- the last pass is a compute pass, uses `discard` or does not write the shown picture
+- the shader leaves a `//!OFFSET` to undo
+- the video is HDR, or `withComparison` or `UserShaderImageProcessor` is used
+
+`diagnostics.directRenderingActive` tells which way the current graph runs. Set
+`diagnostics.directRenderingEnabled = false` before preparing the player to always
+copy, for example to compare both.
+
 #### Perfetto system tracing
 
 Set `effect.diagnostics.tracingEnabled = true` before preparing the player.
