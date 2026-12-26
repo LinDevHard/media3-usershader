@@ -63,6 +63,14 @@ public class ShaderDiagnostics internal constructor() {
     /** Request asynchronous GPU timings at the next configuration. */
     @Volatile public var profilingEnabled: Boolean = false
 
+    /** Enable Media3 frame flow and rotating GPU graph/present samples at configure time. */
+    @Volatile public var pipelineProfilingEnabled: Boolean = false
+
+    @Volatile internal var pipeline: FramePipeline? = null
+
+    /** Read on demand, e.g. once per second. Null when disabled. */
+    public val framePipeline: FramePipelineStats? get() = pipeline?.snapshot()
+
     /** Includes the rejected plan when the budget is exceeded. */
     @Volatile public var plannedMemory: ShaderMemoryEstimate? = null
         internal set
@@ -190,6 +198,7 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer
             glGetQueryObjectuiv(ids[head], GL_QUERY_RESULT, result, 0)
             val ns = result[0].toLong() and 0xffffffffL
             if (ns in 1 until 0xffffffffL) {
+                diagnostics.pipeline?.gpu(passes[head], ns)
                 if (passes[head] == GraphTimer.GRAPH) latest = ns else diagnostics.addPassSample(passes[head], ns)
                 diagnostics.countCompleted(delayed[head])
             } else {

@@ -8,6 +8,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../.."
 serial="$1"
 seconds="${2:-600}"
+pipeline=false
+if [[ ${PIPELINE:-0} == 1 ]]; then pipeline=true; fi
 shift; [ $# -eq 0 ] || shift
 [ $# -gt 0 ] || set -- passthrough-720 blur-720 sharpen-720 cnn-720 \
   passthrough-1080 blur-1080 sharpen-1080 cnn-1080 passthrough-2160 blur-2160 sharpen-2160
@@ -36,7 +38,7 @@ for case in "$@"; do
   height="${case##*-}"
   log="$remote/$case.log"
   adb -s "$serial" shell "rm -f $log; nohup sh -c 'am instrument -w -r -e sustained $seconds -e shader $shader \
-    -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
+    -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
     $app.test/androidx.test.runner.AndroidJUnitRunner > $log.part 2>&1; \
     mv $log.part $log' > /dev/null 2>&1 &"
   deadline=$((SECONDS + seconds + 900))

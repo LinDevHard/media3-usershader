@@ -22,6 +22,7 @@ internal interface GraphTimer {
 
     companion object {
         const val GRAPH = -1
+        const val PRESENT = -2
 
         /** Call on the GL thread. Null when this context has no trustworthy timing. */
         fun create(diagnostics: ShaderDiagnostics, hasCompute: Boolean): GraphTimer? {
@@ -114,6 +115,7 @@ internal class FenceTimer(
             // Both clocks are CLOCK_MONOTONIC.
             val start = maxOf(signalled, sample.submittedNs)
             if (!invalid && end > start) {
+                diagnostics.pipeline?.gpu(sample.pass, end - start)
                 if (sample.pass == GraphTimer.GRAPH) latest = end - start else diagnostics.addPassSample(sample.pass, end - start)
                 diagnostics.countCompleted(sample.delayed)
             } else {

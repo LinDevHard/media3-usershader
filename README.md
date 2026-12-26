@@ -332,6 +332,28 @@ how the current graph is timed:
 - `null` if neither works, or for compute graphs on Adreno without fences,
   where timer queries leave the compute passes out.
 
+#### Frame pipeline
+
+Set `effect.diagnostics.pipelineProfilingEnabled = true` before preparing Media3.
+Read `effect.diagnostics.framePipeline` once a second. Shader Lab enables this
+automatically. Each duration reports p50/p95 in nanoseconds over its latest 120
+samples. A missing duration has no valid samples yet.
+
+- `inputInterval` spans consecutive input queue entries. `queueToDraw` includes
+  setup and the first frame's configuration.
+- `drawWall` measures elapsed time on the GL thread including driver stalls and
+  the initial context check. `presentWall` is the final output draw within it.
+- `outputHold` runs from draw completion to Media3 returning the single output
+  texture. `outputsInFlight` is zero or one. `inputGap` then runs to the next
+  queue entry and includes normal video pacing. Neither measures display latency.
+- `graphGpu` includes presentation. `presentGpu` isolates it on separate frames.
+  Sampling rotates through the graph, optional individual passes and presentation.
+  Wall times remain available without a GPU timer.
+
+Flush resets frame counts and wall times. Configuration resets all windows.
+The rolling windows overlap and percentiles cannot be added. For a device test
+see [sustained playback](tools/sustained-playback/README.md).
+
 #### Time per pass (0.4.0)
 
 ```kotlin

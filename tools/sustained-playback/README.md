@@ -38,3 +38,15 @@ of warm-up:
 
 Start with a cool device and more than half a charge. Note whether it was charging, since that heats it.
 The results are also written to `build/sustained-playback/`.
+
+### Frame pipeline
+
+```bash
+PIPELINE=1 tools/sustained-playback/run.sh <adb-serial> 60 artcnn-720 cnn-2160
+```
+
+Each slice adds a `pipelineMs` line with rolling p50/p95 pairs for the latest
+120 observations per metric. Use `graphGpu` for this mode because the regular
+`gpuMs` field may repeat the last graph value on presentation sampling turns.
+Compare `hold` (draw end to output release) and `gap` (release to next input)
+with the frame interval and the baseline. Either can include playback pacing.

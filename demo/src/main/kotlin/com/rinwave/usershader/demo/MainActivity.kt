@@ -246,6 +246,7 @@ class MainActivity : Activity(), Player.Listener {
         }
         effect = created
         effect.diagnostics.passProfilingEnabled = true
+        effect.diagnostics.pipelineProfilingEnabled = true
         effect.diagnostics.maxGraphBytes = MAX_GRAPH_BYTES
         if (enabled && shader == null) effect.parameters["strength"] = strength / 1000f
         showReport()
@@ -254,7 +255,7 @@ class MainActivity : Activity(), Player.Listener {
 
     private fun showReport() {
         val text = if (!enabled) "Shader off" else effect.diagnostics.run {
-            graphReport(graph, plannedMemory, gpuTimingMethod, gpuTimeNs, timingSamples, passTimings)
+            graphReport(graph, plannedMemory, gpuTimingMethod, gpuTimeNs, timingSamples, passTimings, framePipeline)
         }
         // Setting the same text would drop the user's selection.
         if (report.text.toString() != text) report.text = text

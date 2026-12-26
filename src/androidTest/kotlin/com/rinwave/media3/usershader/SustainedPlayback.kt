@@ -94,6 +94,8 @@ class SustainedPlayback {
         }
         effect.diagnostics.profilingEnabled = arguments.getString("gpuTime") != "false"
 
+        effect.diagnostics.pipelineProfilingEnabled = arguments.getString("pipeline") == "true"
+
         val activity = instrumentation.startActivitySync(
             Intent(context, PlaybackActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         ) as PlaybackActivity
@@ -159,6 +161,14 @@ class SustainedPlayback {
                     "frameMs=${percentiles(times.zipWithNext { a, b -> b - a })} gpuMs=${percentiles(gpuTimes)} " +
                     "samples=${timed.completed - samples.completed}/${timed.delayed - samples.delayed}/" +
                     "${timed.dropped - samples.dropped}/${timed.disjoint - samples.disjoint} ${device()}")
+                effect.diagnostics.framePipeline?.run {
+                    fun FrameDurations?.ms() = if (this == null) "-" else
+                        "%.2f/%.2f".format(java.util.Locale.ROOT, p50Ns / 1e6, p95Ns / 1e6)
+                    log("slice=$slice pipelineMs frames=$frames inFlight=$outputsInFlight " +
+                        "input=${inputInterval.ms()} setup=${queueToDraw.ms()} draw=${drawWall.ms()} " +
+                        "present=${presentWall.ms()} hold=${outputHold.ms()} gap=${inputGap.ms()} " +
+                        "graphGpu=${graphGpu.ms()} presentGpu=${presentGpu.ms()}")
+                }
                 dropped = total
                 samples = timed
             }

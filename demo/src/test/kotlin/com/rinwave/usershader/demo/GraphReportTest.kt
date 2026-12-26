@@ -53,4 +53,12 @@ class GraphReportTest {
     @Test fun theShaderCanBeOffOrStarting() {
         assertEquals("Waiting for the first frame", graphReport(null, null, null, null, ShaderTimingSamples(), emptyList()))
     }
+
+    @Test fun pipelineWorksWithoutGpuTiming() {
+        val sample = FrameDurations(2, 1000000, 2500000)
+        val flow = FramePipelineStats(2, sample, sample, sample, sample, null, null, 1, null, null)
+        val text = graphReport(graph, memory, null, null, ShaderTimingSamples(), emptyList(), flow)
+        assertEquals("Input 1.0/2.5 · Setup 1.0/2.5", text.lines().first { it.startsWith("Input ") })
+        assertEquals("Output hold — · Input gap —", text.lines().last())
+    }
 }

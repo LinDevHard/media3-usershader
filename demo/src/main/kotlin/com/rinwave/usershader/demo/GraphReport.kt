@@ -11,6 +11,7 @@ internal fun graphReport(
     gpuTimeNs: Long?,
     samples: ShaderTimingSamples,
     passes: List<ShaderPassTiming>,
+    pipeline: FramePipelineStats? = null,
 ): String {
     if (graph == null) return "Waiting for the first frame"
     val memoryLine = memory?.let { "Memory: ${"%.1f".format(Locale.ROOT, it.totalBytes / 1048576.0)} MiB (estimate)" }
@@ -32,6 +33,7 @@ internal fun graphReport(
             else -> "GPU: ${ms(gpuTimeNs)} per frame, $source"
         },
         if (method == null) null else samples.run { "Samples: $completed done ($delayed late), $dropped skipped, $disjoint invalid" },
+        pipeline?.let { pipelineReport(it) },
         if (slowest.isEmpty()) null else slowest.joinToString(prefix = "Slowest: ") {
             "${it.pass.description.ifBlank { "unnamed" }} ${ms(checkNotNull(it.gpuTimeNs))}"
         },
@@ -39,3 +41,15 @@ internal fun graphReport(
 }
 
 private fun ms(ns: Long) = "%.1f ms".format(Locale.ROOT, ns / 1e6)
+
+private fun pipelineReport(stats: FramePipelineStats): String = with(stats) {
+    fun FrameDurations?.pair() = if (this == null) "—" else
+        "%.1f/%.1f".format(Locale.ROOT, p50Ns / 1e6, p95Ns / 1e6)
+    listOfNotNull(
+        "Pipeline p50/p95 (ms) · $frames frames · $outputsInFlight in flight",
+        "Input ${inputInterval.pair()} · Setup ${queueToDraw.pair()}",
+        "Draw ${drawWall.pair()} · Present ${presentWall.pair()}",
+        "Output hold ${outputHold.pair()} · Input gap ${inputGap.pair()}",
+        if (graphGpu != null || presentGpu != null) "GPU graph ${graphGpu.pair()} · Present ${presentGpu.pair()}" else null,
+    ).joinToString("\n")
+}

@@ -7,6 +7,8 @@ import android.opengl.GLES30
 import android.opengl.GLES31
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.media3.common.GlObjectsProvider
+import androidx.media3.common.GlTextureInfo
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
@@ -92,6 +94,9 @@ internal class UserShaderProgram(
     private var degraded = false
     private var degradedReason: String? = null
     private var timer: GraphTimer? = null
+    private var queuedAt = 0L
+    private var queued = false
+    private var pipeline: FramePipeline? = null
     private var timing: TimingCycle? = null
     private var frameIndex = 0
     /** No frame of this graph has been drawn yet. */
@@ -106,6 +111,8 @@ internal class UserShaderProgram(
         releaseGraph()
         unproven = true
 
+        pipeline = if (diagnostics.pipelineProfilingEnabled) FramePipeline() else null
+        diagnostics.pipeline = pipeline
         diagnostics.plannedMemory = null
         diagnostics.gpuTimeNs = null
         diagnostics.gpuTimingMethod = null
@@ -165,9 +172,9 @@ internal class UserShaderProgram(
             bufferObjects = createBuffers()
             prepareDraws(programs, targets, lutTextures)
             val eachPass = diagnostics.passProfilingEnabled
-            if (diagnostics.profilingEnabled || eachPass) {
+            if (diagnostics.profilingEnabled || eachPass || pipeline != null) {
                 timer = GraphTimer.create(diagnostics, hasCompute = plan.passes.any { it.pass.compute != null })
-                timing = timer?.let { TimingCycle(it, if (eachPass) plan.passes.size else 0) }
+                timing = timer?.let { TimingCycle(it, if (eachPass) plan.passes.size else 0, present = pipeline != null) }
                 diagnostics.gpuTimingMethod = timer?.method
                 if (eachPass && timer != null) diagnostics.startPasses(runtimePasses())
             }
@@ -226,7 +233,32 @@ internal class UserShaderProgram(
 
     internal fun pollGpuTimeNs(): Long? = timer?.poll()
 
+    override fun queueInputFrame(provider: GlObjectsProvider, inputTexture: GlTextureInfo, presentationTimeUs: Long) {
+        // BaseGlShaderProgram configures lazily inside the first queue call.
+        queued = pipeline != null || diagnostics.pipelineProfilingEnabled
+        if (queued) queuedAt = System.nanoTime()
+        try {
+            super.queueInputFrame(provider, inputTexture, presentationTimeUs)
+        } finally {
+            queued = false
+        }
+    }
+
+    override fun releaseOutputFrame(outputTexture: GlTextureInfo) {
+        pipeline?.release(outputTexture.fboId, System.nanoTime())
+        super.releaseOutputFrame(outputTexture)
+    }
+
+    override fun flush() {
+        pipeline?.resetFlow()
+        super.flush()
+    }
+
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        val flow = if (queued) pipeline else null
+        val start = if (flow != null) System.nanoTime() else 0L
+        var presentStart = 0L
+        var presentEnd = 0L
         try {
             timing?.beginFrame()
             input.texId = inputTexId
@@ -238,6 +270,8 @@ internal class UserShaderProgram(
             frameValues = parameters.snapshot
             val timing = timing
             for (i in draws.indices) if (timing == null) draws[i]() else timing.pass(i, draws[i])
+            timing?.beginPresent()
+            if (flow != null) presentStart = System.nanoTime()
             GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
             GLES20.glUseProgram(presentProgram.id)
             if (comparison != null) {
@@ -249,6 +283,8 @@ internal class UserShaderProgram(
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, presented.texId)
             presentProgram.draw()
+            if (flow != null) presentEnd = System.nanoTime()
+            timing?.endPresent()
             // A pass costs the same on every frame, so the first one tells whether the GPU survives it.
             if (unproven && !degraded) proveContextAlive() else checkContextAlive()
             unproven = false
@@ -260,6 +296,7 @@ internal class UserShaderProgram(
         } finally {
             timing?.endFrame()
         }
+        flow?.submitted(queuedAt, start, presentStart, presentEnd, System.nanoTime(), outputFbo[0])
     }
 
     /**
