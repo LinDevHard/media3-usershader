@@ -53,6 +53,7 @@ internal class UserShaderProgram(
     private val parameters: DynamicShaderParameters = DynamicShaderParameters(document),
     private val diagnostics: ShaderDiagnostics = ShaderDiagnostics(),
     private val allowDirect: Boolean = false,
+    private val trace: ShaderTrace? = if (diagnostics.tracingEnabled) ShaderTrace() else null,
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, TEXTURE_POOL_CAPACITY) {
 
@@ -96,13 +97,13 @@ internal class UserShaderProgram(
     private var degradedReason: String? = null
     private var timer: GraphTimer? = null
     private var queuedAt = 0L
+    /** Media3 queued this frame and will release its output, unlike a direct [drawFrame] call. */
     private var queued = false
     private var pipeline: FramePipeline? = null
     private var timing: TimingCycle? = null
     private var frameIndex = 0
-    /** No frame of this graph has been drawn yet. */
-    private val trace = if (diagnostics.tracingEnabled) ShaderTrace() else null
     private var direct = false
+    /** No frame of this graph has been drawn yet. */
     private var unproven = true
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size = trace.section("UserShader.configure") {
@@ -251,8 +252,8 @@ internal class UserShaderProgram(
 
     override fun queueInputFrame(provider: GlObjectsProvider, inputTexture: GlTextureInfo, presentationTimeUs: Long) {
         // BaseGlShaderProgram configures lazily inside the first queue call.
-        queued = pipeline != null || diagnostics.pipelineProfilingEnabled
-        if (queued) queuedAt = System.nanoTime()
+        queued = true
+        if (pipeline != null || diagnostics.pipelineProfilingEnabled) queuedAt = System.nanoTime()
         try {
             trace.section("UserShader.queueInput") {
                 super.queueInputFrame(provider, inputTexture, presentationTimeUs)
