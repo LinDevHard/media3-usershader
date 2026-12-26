@@ -210,6 +210,17 @@ less waiting, so it is smaller when the shader itself takes most of the time:
 | Anime4K x2 S, 1920×1080 | 68.5 | 51.0 | 20.8 |
 | Anime4K x2 S, 3840×2160 | 160.2 | 126.0 | 88.8 |
 
+The same on Mali-G715, where single runs differed by up to two times. `processAll` was
+2.0 to 5.1 times faster than the old `process` in both runs; this is the second one:
+
+| Shader and input | `process` before 0.4.0 | `process` | `processAll` |
+| --- | ---: | ---: | ---: |
+| Blur, 1920×1080 | 19.6 | 10.8 | 6.6 |
+| Blur, 3840×2160 | 90.0 | 58.2 | 34.9 |
+| Anime4K x2 S, 1280×720 | 58.6 | 44.6 | 15.7 |
+| Anime4K x2 S, 1920×1080 | 88.6 | 46.5 | 25.7 |
+| Anime4K x2 S, 3840×2160 | 406.8 | 181.0 | 106.1 |
+
 ## Shader chains
 
 Parse each file separately. Merge in the intended order and supply one
