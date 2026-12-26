@@ -100,9 +100,11 @@ internal class UserShaderProgram(
     private var timing: TimingCycle? = null
     private var frameIndex = 0
     /** No frame of this graph has been drawn yet. */
+    private val trace = if (diagnostics.tracingEnabled) ShaderTrace() else null
     private var unproven = true
 
-    override fun configure(inputWidth: Int, inputHeight: Int): Size {
+    override fun configure(inputWidth: Int, inputHeight: Int): Size = trace.section("UserShader.configure") {
+        trace?.release()
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
         val target = resolveTargetSize(inputWidth, inputHeight, targetSize)
@@ -199,7 +201,7 @@ internal class UserShaderProgram(
             if (degraded) 0f else plan.offsetX,
             if (degraded) 0f else plan.offsetY,
         )
-        return reportConfiguration(inputWidth, inputHeight)
+        reportConfiguration(inputWidth, inputHeight)
     }
 
     private fun reportConfiguration(inputWidth: Int, inputHeight: Int): Size {
@@ -238,7 +240,9 @@ internal class UserShaderProgram(
         queued = pipeline != null || diagnostics.pipelineProfilingEnabled
         if (queued) queuedAt = System.nanoTime()
         try {
-            super.queueInputFrame(provider, inputTexture, presentationTimeUs)
+            trace.section("UserShader.queueInput") {
+                super.queueInputFrame(provider, inputTexture, presentationTimeUs)
+            }
         } finally {
             queued = false
         }
@@ -246,15 +250,22 @@ internal class UserShaderProgram(
 
     override fun releaseOutputFrame(outputTexture: GlTextureInfo) {
         pipeline?.release(outputTexture.fboId, System.nanoTime())
-        super.releaseOutputFrame(outputTexture)
+        trace?.release(outputTexture.fboId)
+        trace.section("UserShader.releaseOutput") { super.releaseOutputFrame(outputTexture) }
     }
 
     override fun flush() {
+        trace?.release()
         pipeline?.resetFlow()
         super.flush()
     }
 
-    override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+    override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) = trace.section("UserShader.drawFrame") {
+        drawGraph(inputTexId, presentationTimeUs)
+        if (queued) trace?.submitted(outputFbo[0])
+    }
+
+    private fun drawGraph(inputTexId: Int, presentationTimeUs: Long) {
         val flow = if (queued) pipeline else null
         val start = if (flow != null) System.nanoTime() else 0L
         var presentStart = 0L
@@ -272,21 +283,24 @@ internal class UserShaderProgram(
             for (i in draws.indices) if (timing == null) draws[i]() else timing.pass(i, draws[i])
             timing?.beginPresent()
             if (flow != null) presentStart = System.nanoTime()
-            GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
-            GLES20.glUseProgram(presentProgram.id)
-            if (comparison != null) {
-                val split = comparison()
-                GLES20.glUniform1f(splitLocation, if (split.isFinite()) split.coerceIn(0f, 1f) else 0.5f)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inputTexId)
+            trace.section("UserShader.present") {
+                GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
+                GLES20.glUseProgram(presentProgram.id)
+                if (comparison != null) {
+                    val split = comparison()
+                    GLES20.glUniform1f(splitLocation, if (split.isFinite()) split.coerceIn(0f, 1f) else 0.5f)
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inputTexId)
+                }
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, presented.texId)
+                presentProgram.draw()
             }
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, presented.texId)
-            presentProgram.draw()
             if (flow != null) presentEnd = System.nanoTime()
             timing?.endPresent()
             // A pass costs the same on every frame, so the first one tells whether the GPU survives it.
-            if (unproven && !degraded) proveContextAlive() else checkContextAlive()
+            if (unproven && !degraded) trace.section("UserShader.firstFrameCheck") { proveContextAlive() }
+            else checkContextAlive()
             unproven = false
             if (!degraded) frameIndex++
         } catch (e: GlUtil.GlException) {
@@ -313,7 +327,11 @@ internal class UserShaderProgram(
             val draw = preparePass(step, programs[index], target, current)
             val saved = ShaderGraphPlanner.canonicalStage(step.pass.save, step.stage)
             current[saved] = TexRef(target.texId, target.width, target.height)
-            draw
+            if (trace == null) draw else {
+                val label = ShaderTrace.passName(index, programs[index] is PassProgram.Compute, step.pass.desc)
+                val traced: () -> Unit = { trace.section(label) { draw() } }
+                traced
+            }
         }
         presented = current[plan.presentSlot] ?: current.getValue(MAIN)
         GlUtil.checkGlError()
@@ -414,16 +432,18 @@ internal class UserShaderProgram(
         )
         val groupsX = groupCount(target.width, program.layout.blockWidth)
         val groupsY = groupCount(target.height, program.layout.blockHeight)
-        GLES31.glDispatchCompute(groupsX, groupsY, 1)
+        trace.section("UserShader.dispatch") { GLES31.glDispatchCompute(groupsX, groupsY, 1) }
         // The written image is sampled by the next pass (or presented).
-        GLES31.glMemoryBarrier(
-            GLES31.GL_TEXTURE_FETCH_BARRIER_BIT or
-                GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
-                GLES31.GL_FRAMEBUFFER_BARRIER_BIT or GLES31.GL_SHADER_STORAGE_BARRIER_BIT,
-        )
+        trace.section("UserShader.memoryBarrier") {
+            GLES31.glMemoryBarrier(
+                GLES31.GL_TEXTURE_FETCH_BARRIER_BIT or
+                    GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
+                    GLES31.GL_FRAMEBUFFER_BARRIER_BIT or GLES31.GL_SHADER_STORAGE_BARRIER_BIT,
+            )
+        }
         // Adreno resets the GPU when one submission takes about 2 s. A flush per pass keeps
         // the passes of a heavy graph in separate submissions.
-        GLES31.glFlush()
+        trace.section("UserShader.glFlush") { GLES31.glFlush() }
         GLES31.glActiveTexture(GLES31.GL_TEXTURE0)
         GlUtil.checkGlError()
     }
@@ -469,6 +489,7 @@ internal class UserShaderProgram(
 
     override fun release() {
         try {
+            trace?.release()
             super.release()
         } finally {
             releaseGraph()

@@ -63,6 +63,9 @@ public class ShaderDiagnostics internal constructor() {
     /** Request asynchronous GPU timings at the next configuration. */
     @Volatile public var profilingEnabled: Boolean = false
 
+    /** Emit Android system trace sections, including shader descriptions. Set before creating the GL program. */
+    @Volatile public var tracingEnabled: Boolean = false
+
     /** Enable Media3 frame flow and rotating GPU graph/present samples at configure time. */
     @Volatile public var pipelineProfilingEnabled: Boolean = false
 

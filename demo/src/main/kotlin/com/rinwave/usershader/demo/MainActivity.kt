@@ -247,6 +247,7 @@ class MainActivity : Activity(), Player.Listener {
         effect = created
         effect.diagnostics.passProfilingEnabled = true
         effect.diagnostics.pipelineProfilingEnabled = true
+        effect.diagnostics.tracingEnabled = true
         effect.diagnostics.maxGraphBytes = MAX_GRAPH_BYTES
         if (enabled && shader == null) effect.parameters["strength"] = strength / 1000f
         showReport()

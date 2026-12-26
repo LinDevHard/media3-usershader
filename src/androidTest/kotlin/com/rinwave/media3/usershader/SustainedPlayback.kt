@@ -95,6 +95,7 @@ class SustainedPlayback {
         effect.diagnostics.profilingEnabled = arguments.getString("gpuTime") != "false"
 
         effect.diagnostics.pipelineProfilingEnabled = arguments.getString("pipeline") == "true"
+        effect.diagnostics.tracingEnabled = arguments.getString("trace") == "true"
 
         val activity = instrumentation.startActivitySync(
             Intent(context, PlaybackActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

@@ -332,6 +332,23 @@ how the current graph is timed:
 - `null` if neither works, or for compute graphs on Adreno without fences,
   where timer queries leave the compute passes out.
 
+#### Perfetto system tracing
+
+Set `effect.diagnostics.tracingEnabled = true` before preparing the player.
+This is off by default and independent of GPU profiling. Shader Lab enables
+markers automatically. [Capture a trace](tools/sustained-playback/README.md#perfetto)
+and search for `UserShader.` on the GL thread.
+
+- `queueInput` includes Media3 callbacks and lazy `configure`. Inside
+  `drawFrame`, zero-based `fragment[i]` and `compute[i]` labels include
+  shader descriptions. Review these names before sharing a trace.
+- `dispatch`, `memoryBarrier`, `glFlush`, `present` and `firstFrameCheck`
+  show elapsed host call time, including driver stalls and CPU scheduling.
+  Use GPU profiling for device execution times.
+- On API 29+, the async `outputHold` slice spans successful draw completion
+  to `releaseOutput` or cancellation (flush, reconfigure or teardown).
+  This measures output ownership, not when a frame reached the display.
+
 #### Frame pipeline
 
 Set `effect.diagnostics.pipelineProfilingEnabled = true` before preparing Media3.

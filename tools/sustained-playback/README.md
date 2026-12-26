@@ -50,3 +50,19 @@ Each slice adds a `pipelineMs` line with rolling p50/p95 pairs for the latest
 `gpuMs` field may repeat the last graph value on presentation sampling turns.
 Compare `hold` (draw end to output release) and `gap` (release to next input)
 with the frame interval and the baseline. Either can include playback pacing.
+
+### Perfetto
+
+Start a sustained run with Android trace markers enabled. In another terminal,
+start the capture once playback has warmed up. Substitute your device serial.
+
+```bash
+TRACE=1 PIPELINE=1 tools/sustained-playback/run.sh SERIAL 60 artcnn-720
+# Second terminal
+tools/sustained-playback/trace.sh SERIAL 15 com.rinwave.media3.usershader.test
+```
+
+For Shader Lab, play a shader and run `tools/sustained-playback/trace.sh SERIAL`.
+The script uses the device's perfetto command and saves the trace under
+`build/sustained-playback/`. Open it in [Perfetto](https://ui.perfetto.dev/)
+and search for `UserShader.`. Compare runs with tracing off to check overhead.
