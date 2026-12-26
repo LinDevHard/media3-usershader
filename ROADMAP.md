@@ -106,10 +106,10 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   [results](docs/shader-compatibility.md#translating-desktop-glsl).
 - [x] **Desktop GLSL translator.** A separate optional artifact, `media3-usershader-translator`,
   so the core library stays free of native code. It translates only what the driver rejects.
-- [ ] **Translator on Adreno.** Survey it on Adreno 730 before the release, and check that the
-  workarounds for its driver survive the translation.
-- [ ] **Compute target memory.** Reuse compute targets when a pass is known to write
-  every pixel. Today each keeps its own; ArtCNN C4F16 needs 241 MiB at 720p.
+- [x] **Translator on Adreno.** On Adreno 730 it runs the same 70 of 72 files as on Mali. The
+  workaround for large `shared` arrays now also covers `f16vec4`, which ESPCN needs.
+- [x] **Compute target memory.** Reuse compute targets when the source proves that a pass
+  writes every pixel. At 720p the targets of ArtCNN C4F16 take 93 MiB instead of 240.
 - [x] **Lifecycle.** Exercise seek, pause, surface replacement, backgrounding,
   resolution changes and repeated graph swaps. Track GL objects through
   teardown and verify resources return to baseline.

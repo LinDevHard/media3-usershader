@@ -54,10 +54,9 @@ implementation("io.github.lindevhard:media3-usershader-translator:0.4.0")
 
 No code is needed. The library finds the translator itself and uses it only
 for passes that the driver rejected, in video, bitmaps and `checkOnDevice`.
-In the shader survey on a Pixel 9 Pro XL, 70 of the 72 files rejected for
+In the shader survey on Mali-G715 and Adreno 730, 70 of the 72 files rejected for
 desktop GLSL or `float16_t` ran with it
-([details](docs/shader-compatibility.md#translating-desktop-glsl)). It has
-not been tested on Adreno yet.
+([details](docs/shader-compatibility.md#translating-desktop-glsl)).
 
 - It adds about 0.9 MB of compressed native code per ABI. Ship an app bundle,
   so each device downloads one.

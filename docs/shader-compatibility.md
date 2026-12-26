@@ -113,17 +113,21 @@ better.
 The optional [translator](../README.md#desktop-glsl-shaders) turns a rejected pass into SPIR-V with glslang
 and back into GLSL ES with SPIRV-Cross. The tables on this page show the library without it.
 
-| Check on Mali-G715 | Result |
-| --- | --- |
-| Files rejected for desktop GLSL (68) or `float16_t` (4) that now run | 70 of 72 |
-| of those, match libplacebo, or change nothing as it does | 56 |
-| of those, not confirmed | 14: 5 random grain, 6 CRT, `dots`, 2 without a usable reference |
-| Working files that got worse when a prototype translated every pass | 0 of 365 |
-| Library size, arm64 | 2.2 MB, 0.93 MB compressed |
-| Translation time per file | median 6 ms, 1.7 s for the slowest; the first call adds 0.1 to 0.3 s |
+| Check | Mali-G715 | Adreno 730 |
+| --- | --- | --- |
+| Files rejected for desktop GLSL (68) or `float16_t` (4) that now run | 70 of 72 | 70 of 72 |
+| of those, match libplacebo, or change nothing as it does | 56 | 55 |
+| of those, not confirmed: 5 random grain, 6 CRT, `dots`, 2 without a usable reference | 14 | 14 |
+| of those, differ from libplacebo on this GPU only | 0 | 1: `ARM_SESR_M5_QAT_int8` |
+| Working files that got worse when a prototype translated every pass | 0 of 365 | not measured |
+| Translation time per file | median 6 ms, 1.7 s for the slowest; the first call adds 0.1 to 0.3 s | not measured |
+
+The library takes 2.2 MB on arm64, 0.93 MB compressed.
 
 `k7plus_modernAnime_v2` and `crt-royale-fb-intel` still fail in glslang. The CRT pictures look like the
-reference, except `crt-gdv-mini`, where the reference itself has black areas. Not tested on Adreno.
+reference, except `crt-gdv-mini`, where the reference itself has black areas.
+`ARM_SESR_M5_QAT_int8` differs mostly near edges on Adreno, by more than 8 steps in 7.6 % of pixels. The cause
+is not known; the network rounds to 8 bits after every layer, so small differences in arithmetic can grow.
 
 ## Limits
 
@@ -247,20 +251,20 @@ the shader after 0.2.0 and names what was missing.
 | funnyplanter | `CuNNy-veryfast-SOFT-Q.glsl` | fails: needs SPIR-V intrinsics | fails: needs SPIR-V intrinsics | |
 | funnyplanter | `CuNNy-veryfast-SOFT.glsl` | matches | matches | [`45cfc5d`](https://github.com/LinDevHard/media3-usershader/commit/45cfc5d): no noise on Adreno |
 | hooke007 | `ACNet_F8B4.glsl` | matches | matches | |
-| hooke007 | `ACNet_Legacy_gan.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hooke007 | `ARM_SESR_M5_QAT_int8.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `ACNet_Legacy_gan.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| hooke007 | `ARM_SESR_M5_QAT_int8.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches on Mali but differs on Adreno |
 | hooke007 | `ARNet_F8B8.glsl` | matches | matches | |
 | hooke007 | `AiUpscale_Fast_2x_Photo_RT.glsl` | matches | matches | |
 | hooke007 | `AiUpscale_HQ_2x_Photo.glsl` | matches | matches | |
 | hooke007 | `AiUpscale_Medium_2x_Photo.glsl` | matches | matches | |
-| hooke007 | `Lornatang_espcn_T91_x2.glsl` | fails: requires float16 | fails: requires float16 | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hooke007 | `W2xEX_AnimeVideo_Mini_x2.glsl` | fails: requires float16 | fails: requires float16 | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `Lornatang_espcn_T91_x2.glsl` | fails: requires float16 | fails: requires float16 | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches; [`47a70b7`](https://github.com/LinDevHard/media3-usershader/commit/47a70b7): noise on Adreno |
+| hooke007 | `W2xEX_AnimeVideo_Mini_x2.glsl` | fails: requires float16 | fails: requires float16 | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `WebSR_CNN_S_x2.glsl` | matches | matches | |
 | hooke007 | `WebSR_CNN_XS_x2.glsl` | matches | matches | |
 | hooke007 | `k7_modernAnime_FHD_x2.glsl` | matches | matches | |
 | hooke007 | `k7_modernAnime_FHD_x2_TEX.glsl` | matches | matches | |
 | hooke007 | `k7plus_modernAnime_v2_FHD_x2.glsl` | fails: desktop GLSL | fails: desktop GLSL | |
-| hooke007 | `the_database_AnimeJaNaiV3L1_HD_x2.glsl` | fails: requires float16 | fails: requires float16 | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `the_database_AnimeJaNaiV3L1_HD_x2.glsl` | fails: requires float16 | fails: requires float16 | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | igv | `FSRCNNX_x2_16-0-4-1.glsl` | matches | matches | |
 | igv | `FSRCNNX_x2_8-0-4-1.glsl` | matches | matches | |
 
@@ -269,9 +273,9 @@ the shader after 0.2.0 and names what was missing.
 | Source | Shader | Mali-G715 | Adreno 730 | Fix |
 | --- | --- | --- | --- | --- |
 | agyild | `FSR.glsl` | runs, no reference | runs, no reference | |
-| agyild | `NVScaler.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| agyild | `NVSharpen.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| agyild | `SGSR.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| agyild | `NVScaler.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| agyild | `NVSharpen.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| agyild | `SGSR.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | bjin | `compute_nnedi3-nns16-win8x4.hook` | matches | matches | |
 | bjin | `compute_nnedi3-nns16-win8x6.hook` | matches | matches | |
 | bjin | `compute_nnedi3-nns32-win8x4.hook` | matches | matches | |
@@ -361,15 +365,15 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `DCCI_RT.glsl` | matches | matches | |
 | hooke007 | `ICBI_RT.glsl` | matches | matches | |
 | hooke007 | `Intel_RAISR_x2_lowres.glsl` | matches | matches | |
-| hooke007 | `MWSR_up_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `MWSR_up_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `Magic_Kernel_Classic.glsl` | matches | matches | |
 | hooke007 | `Magic_Kernel_Sharp2013.glsl` | matches | matches | |
 | hooke007 | `Magic_Kernel_Sharp2021.glsl` | matches | matches | |
 | hooke007 | `Magic_Kernel_Sharp2021_lut.glsl` | matches | matches | |
-| hooke007 | `NEDI_Fast_luma_RT.glsl` | fails: desktop GLSL | matches | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `NEDI_Fast_luma_RT.glsl` | fails: desktop GLSL | matches | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `NEDI_MPDN_luma.glsl` | matches | matches | |
 | hooke007 | `QCOM_SGSR_RT.glsl` | matches | matches | |
-| hooke007 | `QCOM_quicksrnet_small_x2.glsl` | fails: requires float16 | fails: requires float16 | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `QCOM_quicksrnet_small_x2.glsl` | fails: requires float16 | fails: requires float16 | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 
 ### Sharpening, anti-ringing
 
@@ -385,12 +389,12 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `AMD_BCAS_RT.glsl` | matches | matches | |
 | hooke007 | `AMD_CAS_luma_RT.glsl` | matches | matches | |
 | hooke007 | `AMD_FSR1_RT.glsl` | matches | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const`; [`513ef55`](https://github.com/LinDevHard/media3-usershader/commit/513ef55): wrong picture on Adreno |
-| hooke007 | `Adaptive_sharpen_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `Adaptive_sharpen_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `LumaSharpen_RT.glsl` | matches | matches | |
 | hooke007 | `aWarpSharp2_RT.glsl` | matches | matches | |
 | hooke007 | `aWarpSharp3_RT.glsl` | matches | matches | |
 | hooke007 | `kwarpline_RT.glsl` | matches | matches | |
-| hooke007 | `unsharp_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `unsharp_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | igv | `SSimSuperRes.glsl` | runs, no reference | runs, no reference | |
 | igv | `adaptive-sharpen.glsl` | matches | matches | |
 | voltmtr | `LumaSharpenHook.glsl` | matches | matches | |
@@ -403,15 +407,15 @@ the shader after 0.2.0 and names what was missing.
 | AN3223 | `guided_fast.glsl` | matches | matches | |
 | AN3223 | `guided_s.glsl` | matches | matches | |
 | AN3223 | `guided_s_fast.glsl` | matches | matches | |
-| AN3223 | `hdeband.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| AN3223 | `nlmeans.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| AN3223 | `nlmeans_light.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| AN3223 | `nlmeans_light_sharpen_denoise.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| AN3223 | `nlmeans_light_sharpen_only.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| AN3223 | `hdeband.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| AN3223 | `nlmeans.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| AN3223 | `nlmeans_light.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| AN3223 | `nlmeans_light_sharpen_denoise.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| AN3223 | `nlmeans_light_sharpen_only.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | AN3223 | `nlmeans_light_temporal.glsl` | fails: r16f storage image | fails: r16f storage image | |
 | AN3223 | `nlmeans_light_temporal_sharpen_denoise.glsl` | fails: r16f storage image | fails: r16f storage image | |
-| AN3223 | `nlmeans_sharpen_denoise.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| AN3223 | `nlmeans_sharpen_only.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| AN3223 | `nlmeans_sharpen_denoise.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| AN3223 | `nlmeans_sharpen_only.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | AN3223 | `nlmeans_temporal.glsl` | fails: r16f storage image | fails: r16f storage image | |
 | AN3223 | `nlmeans_temporal_sharpen_denoise.glsl` | fails: r16f storage image | fails: r16f storage image | |
 | hooke007 | `Fast_Guided_enh_luma_RT.glsl` | matches | matches | |
@@ -423,14 +427,14 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `knl_pro_rgb_RT.glsl` | matches | matches | |
 | hooke007 | `knlm2_RT.glsl` | runs, no visible change in this test | runs, no visible change in this test | |
 | hooke007 | `knlm_lite_RT.glsl` | matches | matches | |
-| hooke007 | `nlmeans.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `nlmeans.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | rodk92 | `Vibe_Deblock.glsl` | fails: buffer in a fragment pass | fails: buffer in a fragment pass | |
 
 ### Deband
 
 | Source | Shader | Mali-G715 | Adreno 730 | Fix |
 | --- | --- | --- | --- | --- |
-| hooke007 | `hdeband.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `hdeband.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `hdeband_rgb_RT.glsl` | matches | matches | |
 | hooke007 | `kgradfun_RT.glsl` | matches | matches | |
 | hooke007 | `neo_f3kdb_luma_RT.glsl` | runs, no visible change in this test | runs, no visible change in this test | |
@@ -440,11 +444,11 @@ the shader after 0.2.0 and names what was missing.
 
 | Source | Shader | Mali-G715 | Adreno 730 | Fix |
 | --- | --- | --- | --- | --- |
-| Artoriuz | `CfL_Prediction.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| Artoriuz | `CfL_Prediction_Lite.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| Artoriuz | `CfL_Prediction.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| Artoriuz | `CfL_Prediction_Lite.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | Artoriuz | `FastBilateral.glsl` | matches | matches | |
-| Artoriuz | `JointBilateral.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hooke007 | `CfL_Prediction_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| Artoriuz | `JointBilateral.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| hooke007 | `CfL_Prediction_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `kACfL_RT.glsl` | matches | matches | |
 | igv | `KrigBilateral.glsl` | matches | matches | [`45cfc5d`](https://github.com/LinDevHard/media3-usershader/commit/45cfc5d): compiles on Adreno |
 
@@ -467,9 +471,9 @@ the shader after 0.2.0 and names what was missing.
 
 | Source | Shader | Mali-G715 | Adreno 730 | Fix |
 | --- | --- | --- | --- | --- |
-| haasn | `filmgrain-smooth.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
+| haasn | `filmgrain-smooth.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
 | haasn | `filmgrain.glsl` | runs, not verified | runs, not verified | |
-| haasn | `noise.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
+| haasn | `noise.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
 | hooke007 | `FineDehalo_lite_RT.glsl` | matches | matches | |
 | hooke007 | `FineSharp_RT.glsl` | matches | matches | |
 | hooke007 | `darkside_RT.glsl` | off at default settings | off at default settings | |
@@ -480,7 +484,7 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `kCCD_RT.glsl` | runs, no visible change in this test | runs, no visible change in this test | |
 | hooke007 | `kGrainFactory_RT.glsl` | runs, not verified | runs, not verified | |
 | hooke007 | `kantiring_ms_RT.glsl` | never activates | never activates | |
-| hooke007 | `kgrain_ada_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
+| hooke007 | `kgrain_ada_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
 | iwalton3 | `Anime4K_Denoise_Bilateral_Mean.glsl` | matches | matches | |
 | iwalton3 | `Anime4K_Denoise_Bilateral_Median.glsl` | matches | matches | |
 | iwalton3 | `Anime4K_Denoise_Bilateral_Mode.glsl` | matches | matches | |
@@ -494,40 +498,40 @@ the shader after 0.2.0 and names what was missing.
 | Source | Shader | Mali-G715 | Adreno 730 | Fix |
 | --- | --- | --- | --- | --- |
 | HaHaWTH | `apple-vfr.glsl` | black output | black output | |
-| butterw | `CrossHatch.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| butterw | `CrossHatch.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | butterw | `Ex_texture.hook.glsl` | fails: libplacebo reports errors too | fails: libplacebo reports errors too | |
 | butterw | `NoChroma.hook` | matches | matches | |
-| butterw | `Sobel_Edge.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| butterw | `Sobel_Edge.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | butterw | `Test_HW_Linear_Sampling.hook` | matches | matches | |
 | butterw | `bDim-35.hook` | matches | matches | |
-| butterw | `bLift.hook` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| butterw | `bSat.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| butterw | `bLift.hook` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| butterw | `bSat.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | butterw | `bShadows_next.hook` | matches | matches | |
-| butterw | `bSide.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| butterw | `blurGauss.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| butterw | `blurGaussR.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, no reference |
+| butterw | `bSide.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| butterw | `blurGauss.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| butterw | `blurGaussR.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, no reference |
 | butterw | `bw-4.hook.glsl` | matches | matches | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): 3D textures |
 | butterw | `bw.hook.glsl` | matches | matches | |
 | butterw | `clut_id4.hook` | runs, no visible change in this test | runs, no visible change in this test | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): 3D textures |
 | butterw | `cs_wkgroups.hook.glsl` | fails: libplacebo reports errors too | fails: libplacebo reports errors too | |
-| butterw | `deContrast.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| butterw | `dots.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
+| butterw | `deContrast.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| butterw | `dots.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
 | butterw | `gSmooth.hook.glsl` | matches | matches | |
-| butterw | `grain.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
-| butterw | `grain_luma.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
-| butterw | `kodachrome-9.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): 3D textures, then desktop GLSL; [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| butterw | `sCurve.hk.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| butterw | `sepia_paint-4.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): 3D textures, then desktop GLSL; [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| butterw | `vibrance-15.hook` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| butterw | `grain.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
+| butterw | `grain_luma.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
+| butterw | `kodachrome-9.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): 3D textures, then desktop GLSL; [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| butterw | `sCurve.hk.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| butterw | `sepia_paint-4.hook.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): 3D textures, then desktop GLSL; [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| butterw | `vibrance-15.hook` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `Edge_NC_RT.glsl` | matches | matches | |
 | hooke007 | `Edge_RT.glsl` | matches | matches | |
 | hooke007 | `Krell_pinkgirl_RT.glsl` | matches | matches | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): 3D textures |
 | hooke007 | `color_temperature_RT.glsl` | matches | matches | |
-| hooke007 | `colorlevel_expand.glsl` | fails: desktop GLSL | matches | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `colorlevel_expand.glsl` | fails: desktop GLSL | matches | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `eq_ColorBlindSim_RT.glsl` | off at default settings | off at default settings | |
 | hooke007 | `eq_HDRR_faux_RT.glsl` | runs, not verified | runs, not verified | |
 | hooke007 | `eq_HDRR_kfaux_RT.glsl` | matches | matches | |
-| hooke007 | `eq_clarity_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `eq_clarity_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hooke007 | `eq_classic_RT.glsl` | runs, not verified | runs, not verified | |
 | hooke007 | `eq_ntsc_RT.glsl` | matches | matches | |
 | hooke007 | `eq_rgb_RT.glsl` | off at default settings | off at default settings | |
@@ -550,7 +554,7 @@ the shader after 0.2.0 and names what was missing.
 | hdr-toys | `gamut-mapping_bt2407-annex6.glsl` | matches | matches | |
 | hdr-toys | `gamut-mapping_clip.glsl` | matches | matches | |
 | hdr-toys | `gamut-mapping_false.glsl` | matches | matches | |
-| hdr-toys | `gamut-mapping_flores.glsl` | fails: desktop GLSL | runs, no reference | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, no reference |
+| hdr-toys | `gamut-mapping_flores.glsl` | fails: desktop GLSL | runs, no reference | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, no reference |
 | hdr-toys | `gamut-mapping_jedypod.glsl` | matches | matches | |
 | hdr-toys | `gamut-mapping_xu.glsl` | matches | matches | |
 | hdr-toys | `log_acescc.glsl` | matches | matches | |
@@ -558,7 +562,7 @@ the shader after 0.2.0 and names what was missing.
 | hdr-toys | `log_acescct.glsl` | matches | matches | |
 | hdr-toys | `log_acescct_inv.glsl` | matches | matches | |
 | hdr-toys | `log_apple_log.glsl` | matches | matches | |
-| hdr-toys | `log_apple_log_inv.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hdr-toys | `log_apple_log_inv.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hdr-toys | `log_arri_logc3.glsl` | matches | matches | |
 | hdr-toys | `log_arri_logc3_inv.glsl` | matches | matches | |
 | hdr-toys | `log_arri_logc4.glsl` | matches | matches | |
@@ -621,7 +625,7 @@ the shader after 0.2.0 and names what was missing.
 | hdr-toys | `utils_clip_black.glsl` | runs, no visible change in this test | runs, no visible change in this test | |
 | hdr-toys | `utils_clip_both.glsl` | runs, no visible change in this test | runs, no visible change in this test | |
 | hdr-toys | `utils_clip_white.glsl` | runs, no visible change in this test | runs, no visible change in this test | |
-| hdr-toys | `utils_edge_detection.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): `ENUM` names, then desktop GLSL; [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hdr-toys | `utils_edge_detection.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): `ENUM` names, then desktop GLSL; [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hdr-toys | `utils_exposure.glsl` | off at default settings | off at default settings | |
 | hdr-toys | `utils_invert.glsl` | matches | matches | |
 | hdr-toys | `utils_iptpqc2.glsl` | matches | matches | |
@@ -636,19 +640,19 @@ the shader after 0.2.0 and names what was missing.
 | Source | Shader | Mali-G715 | Adreno 730 | Fix |
 | --- | --- | --- | --- | --- |
 | SeiferLK | `crt.glsl` | matches | matches | |
-| hhirtz | `crt-aperture.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
-| hhirtz | `crt-gdv-mini-ultra-trinitron.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hhirtz | `crt-gdv-mini.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
+| hhirtz | `crt-aperture.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
+| hhirtz | `crt-gdv-mini-ultra-trinitron.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| hhirtz | `crt-gdv-mini.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
 | hhirtz | `crt-guest-advanced-ntsc.glsl` | fails: needs a companion file | fails: needs a companion file | |
-| hhirtz | `crt-hyllian.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hhirtz | `crt-lottes.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): `linearize`, then desktop GLSL; [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hhirtz | `crt-hyllian.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| hhirtz | `crt-lottes.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): `linearize`, then desktop GLSL; [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hhirtz | `crt-royale-fb-intel.glsl` | fails: desktop GLSL | fails: desktop GLSL | |
-| hhirtz | `crt-royale-kurozumi-intel.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
-| hhirtz | `crt-royale-kurozumi.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
-| hhirtz | `crt-royale-ntsc-composite-intel.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
-| hhirtz | `dot.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hhirtz | `crt-royale-kurozumi-intel.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
+| hhirtz | `crt-royale-kurozumi.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
+| hhirtz | `crt-royale-ntsc-composite-intel.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
+| hhirtz | `dot.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 | hhirtz | `gba.glsl` | runs, reference is black | runs, reference is black | [`ec1f0c1`](https://github.com/LinDevHard/media3-usershader/commit/ec1f0c1): `linearize` |
-| hhirtz | `gizmo-crt.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, runs, not confirmed |
+| hhirtz | `gizmo-crt.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
 | hooke007 | `MMPX.glsl` | matches | matches | |
 | hooke007 | `OmniScale_RT.glsl` | matches | matches | |
 | hooke007 | `hqx_x2.glsl` | matches | matches | |
@@ -659,17 +663,17 @@ the shader after 0.2.0 and names what was missing.
 
 | Source | Shader | Mali-G715 | Adreno 730 | Fix |
 | --- | --- | --- | --- | --- |
-| NotMithical | `NLS-Next.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| bjin | `hyperview.hook` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, changes nothing, as in libplacebo |
+| NotMithical | `NLS-Next.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| bjin | `hyperview.hook` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, changes nothing, as in libplacebo |
 | bjin | `lensfix-ewa.hook` | fails: libplacebo reports errors too | fails: libplacebo reports errors too | |
 | bjin | `lensfix.hook` | matches | matches | |
 | hooke007 | `AMD_FidelityFX_Lens_RT.glsl` | runs, not verified | runs, not verified | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | hooke007 | `ASCII_art.glsl` | runs, not verified | runs, not verified | |
-| hooke007 | `NLS_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, changes nothing, as in libplacebo |
+| hooke007 | `NLS_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, changes nothing, as in libplacebo |
 | hooke007 | `mirror_RT.glsl` | matches | matches | |
 | hooke007 | `rotate_RT.glsl` | off at default settings | off at default settings | |
-| sarahzrf | `nonlinear_stretch.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, changes nothing, as in libplacebo |
-| tesu | `un360.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| sarahzrf | `nonlinear_stretch.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, changes nothing, as in libplacebo |
+| tesu | `un360.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 
 ### Anti-aliasing
 
@@ -677,14 +681,14 @@ the shader after 0.2.0 and names what was missing.
 | --- | --- | --- | --- | --- |
 | hooke007 | `AXAA.glsl` | matches | matches | |
 | hooke007 | `DLAA_RT.glsl` | matches | matches | |
-| hooke007 | `FAAA_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hooke007 | `Intel_CMAA2_lite.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hooke007 | `SMAA_lite_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `FAAA_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| hooke007 | `Intel_CMAA2_lite.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| hooke007 | `SMAA_lite_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
 
 ### Deinterlace
 
 | Source | Shader | Mali-G715 | Adreno 730 | Fix |
 | --- | --- | --- | --- | --- |
-| hooke007 | `deint_swa.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hooke007 | `deint_swa_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
-| hooke007 | `deint_swa_luma.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator on Mali, matches |
+| hooke007 | `deint_swa.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| hooke007 | `deint_swa_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
+| hooke007 | `deint_swa_luma.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
