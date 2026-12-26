@@ -1,9 +1,12 @@
 package com.rinwave.media3.usershader
 
 import android.opengl.GLES30.*
+import android.os.Bundle
 import android.util.Log
+import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
@@ -33,6 +36,51 @@ class ShaderBenchmark {
                 egl.releaseCurrent()
                 egl.destroy()
             }
+        }
+    }
+
+    /** Prints the time of every pass of `-e shader <path on the device>`, at `-e height` lines and twice the size. */
+    @Test fun passes() {
+        val arguments = InstrumentationRegistry.getArguments()
+        val path = arguments.getString("shader")
+        assumeTrue(path != null)
+        val height = arguments.getString("height")?.toInt() ?: 720
+        val size = Size(height * 16 / 9, height)
+        val diagnostics = ShaderDiagnostics().apply { passProfilingEnabled = true }
+        val egl = checkNotNull(OffscreenEgl.create())
+        try {
+            check(egl.makeCurrent())
+            val program = UserShaderProgram(
+                UserShaderParser.parse(File(path!!).readText()), Size(size.width * 2, size.height * 2), diagnostics = diagnostics,
+            ) { check(it.degradedReason == null) { it.degradedReason!! } }
+            try {
+                program.configure(size.width, size.height)
+                val texture = IntArray(1)
+                glGenTextures(1, texture, 0)
+                glBindTexture(GL_TEXTURE_2D, texture[0])
+                glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, size.width, size.height)
+                check(diagnostics.gpuTimingMethod != null) { "this device cannot time the graph" }
+                val frames = 10 * (diagnostics.passTimings.size + 1)
+                repeat(frames) {
+                    program.drawFrame(texture[0], it * 16667L)
+                    glFinish()
+                }
+                Thread.sleep(100)
+                program.pollGpuTimeNs()
+                val total = diagnostics.passTimings.sumOf { it.gpuTimeNs ?: 0 }
+                val report = diagnostics.passTimings.joinToString("\n") {
+                    val ns = it.gpuTimeNs ?: 0
+                    "%8.2f ms %3d%%  %dx%d  %s".format(ns / 1e6, ns * 100 / total, it.pass.outputWidth, it.pass.outputHeight, it.pass.description)
+                }
+                val text = "${File(path).name} ${glGetString(GL_RENDERER)} ${diagnostics.gpuTimingMethod}\n$report\n" +
+                    "%8.2f ms passes, %.2f ms graph".format(total / 1e6, (diagnostics.gpuTimeNs ?: 0) / 1e6)
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("passes", text) })
+            } finally {
+                program.release()
+            }
+        } finally {
+            egl.releaseCurrent()
+            egl.destroy()
         }
     }
 

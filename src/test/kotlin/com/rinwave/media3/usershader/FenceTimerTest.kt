@@ -2,6 +2,7 @@ package com.rinwave.media3.usershader
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -79,6 +80,22 @@ class FenceTimerTest {
         timer.end()
         assertEquals(1, fences.single().closed)
         assertNull(timer.poll())
+    }
+
+    @Test fun passSamplesDoNotChangeTheGraphTime() {
+        diagnostics.startPasses(passes(2))
+        frame()
+        assertTrue(timer.begin(pass = 1))
+        timer.end()
+        listOf(0L, 100L, 200L, 230L).forEachIndexed { i, time -> fences[i].time = time }
+        assertEquals(100, timer.poll())
+        assertEquals(100, diagnostics.gpuTimeNs)
+        assertEquals(listOf(null, 30L), diagnostics.passTimings.map { it.gpuTimeNs })
+    }
+
+    @Test fun beginTellsWhetherASampleStarted() {
+        repeat(4) { frame() }
+        assertFalse(timer.begin(pass = 0))
     }
 
     @Test fun releaseClosesEverything() {

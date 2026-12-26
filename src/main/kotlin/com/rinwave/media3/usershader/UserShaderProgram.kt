@@ -92,6 +92,7 @@ internal class UserShaderProgram(
     private var degraded = false
     private var degradedReason: String? = null
     private var timer: GraphTimer? = null
+    private var timing: TimingCycle? = null
     private var frameIndex = 0
     /** No frame of this graph has been drawn yet. */
     private var unproven = true
@@ -108,6 +109,7 @@ internal class UserShaderProgram(
         diagnostics.plannedMemory = null
         diagnostics.gpuTimeNs = null
         diagnostics.gpuTimingMethod = null
+        diagnostics.startPasses(emptyList())
         presenterResources.release()
         // A presenter must exist even when graph construction falls back to passthrough.
         presentProgram = FragmentProgram(
@@ -161,9 +163,12 @@ internal class UserShaderProgram(
             storageImages = createStorageImages()
             bufferObjects = createBuffers()
             prepareDraws(programs, targets, lutTextures)
-            if (diagnostics.profilingEnabled) {
+            val eachPass = diagnostics.passProfilingEnabled
+            if (diagnostics.profilingEnabled || eachPass) {
                 timer = GraphTimer.create(diagnostics, hasCompute = plan.passes.any { it.pass.compute != null })
+                timing = timer?.let { TimingCycle(it, if (eachPass) plan.passes.size else 0) }
                 diagnostics.gpuTimingMethod = timer?.method
+                if (eachPass && timer != null) diagnostics.startPasses(runtimePasses())
             }
             degraded = false
             degradedReason = null
@@ -199,7 +204,7 @@ internal class UserShaderProgram(
                 passes = if (degraded) {
                     emptyList()
                 } else {
-                    plan.passes.map { RuntimeShaderPass(it.pass.desc, it.outWidth, it.outHeight) }
+                    runtimePasses()
                 },
                 degradedReason = degradedReason,
             ),
@@ -207,6 +212,8 @@ internal class UserShaderProgram(
         // On degradation we return the source size (no upscale is applied).
         return Size(outputWidth, outputHeight)
     }
+
+    private fun runtimePasses() = plan.passes.map { RuntimeShaderPass(it.pass.desc, it.outWidth, it.outHeight) }
 
     /** No FP16 targets / an unsupported feature / a broken shader — play the frame as-is. */
     private fun degradeToPassthrough(cause: Exception) {
@@ -220,7 +227,7 @@ internal class UserShaderProgram(
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
-            timer?.begin()
+            timing?.beginFrame()
             input.texId = inputTexId
             GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, outputFbo, 0)
             for (i in bufferObjects.indices) {
@@ -228,7 +235,8 @@ internal class UserShaderProgram(
                 GLES30.glBindBufferBase(buffer.target, buffer.binding, buffer.id)
             }
             frameValues = parameters.snapshot
-            for (draw in draws) draw()
+            val timing = timing
+            for (i in draws.indices) if (timing == null) draws[i]() else timing.pass(i, draws[i])
             GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
             GLES20.glUseProgram(presentProgram.id)
             if (comparison != null) {
@@ -249,7 +257,7 @@ internal class UserShaderProgram(
         } catch (e: UserShaderException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         } finally {
-            timer?.end()
+            timing?.endFrame()
         }
     }
 
@@ -433,6 +441,7 @@ internal class UserShaderProgram(
     private fun releaseGraph() {
         timer?.release()
         timer = null
+        timing = null
         graphResources.release()
         draws = emptyArray()
         storageImages = emptyMap()

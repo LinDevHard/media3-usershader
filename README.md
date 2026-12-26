@@ -291,6 +291,31 @@ how the current graph is timed:
 - `null` if neither works, or for compute graphs on Adreno without fences,
   where timer queries leave the compute passes out.
 
+#### Time per pass (0.4.0)
+
+```kotlin
+diagnostics.passProfilingEnabled = true
+// Later, during playback
+for (timing in diagnostics.passTimings) {
+    Log.i("Shader", "${timing.pass.description}: ${timing.gpuTimeNs?.div(1_000_000.0)} ms")
+}
+```
+
+Each frame times either the whole graph or one pass, in turn, so a graph of 20 passes
+needs 21 frames for one round. A value is the median of up to 9 samples. The first pass
+reads up to 3 ms too high when the GPU was idle before the frame. Pass times are for
+comparison: their sum was 96 to 128 % of the graph time in our tests.
+
+ArtCNN C4F16 from 720p to 1440p spends its time in five equal convolutions: 13 ms each on
+Mali-G715 and 80 ms each on Adreno 730. To print such a table for a shader file:
+
+```bash
+adb push shader.glsl /data/local/tmp/
+adb shell am instrument -r -w -e class com.rinwave.media3.usershader.ShaderBenchmark#passes \
+  -e shader /data/local/tmp/shader.glsl \
+  com.rinwave.media3.usershader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ### Pixel 9 Pro XL benchmark
 
 Measured with 0.2.0 and timer queries, so later versions report higher GPU

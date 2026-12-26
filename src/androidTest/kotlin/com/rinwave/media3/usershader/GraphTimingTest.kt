@@ -27,14 +27,62 @@ class GraphTimingTest {
         "void hook() { imageStore(out_image, ivec2(gl_GlobalInvocationID.xy), work(HOOKED_pos)); }",
     )
 
+    @Test fun heavyPassesStandOut() {
+        val light = pass("", "vec4 hook() { return HOOKED_tex(HOOKED_pos); }")
+        val fragment = pass("", "vec4 hook() { return work(HOOKED_pos); }")
+        val compute = pass("//!COMPUTE 8 8", "void hook() { imageStore(out_image, ivec2(gl_GlobalInvocationID.xy), work(HOOKED_pos)); }")
+        val diagnostics = ShaderDiagnostics().apply { passProfilingEnabled = true }
+        withProgram(listOf(light, compute, light, fragment).joinToString("\n"), diagnostics) { program, texture ->
+            repeat(5 * FRAMES) {
+                program.drawFrame(texture, it * 16_667L)
+                glFinish()
+            }
+            Thread.sleep(100)
+            program.pollGpuTimeNs()
+            val timings = diagnostics.passTimings
+            Log.i("GraphTiming", "passes us: ${timings.map { (it.gpuTimeNs ?: 0) / 1000 }} graph=${diagnostics.gpuTimeNs?.div(1000)}")
+            assertTrue(timings.all { it.samples == 9 }, "$timings")
+            val times = timings.map { checkNotNull(it.gpuTimeNs) }
+            for (heavy in listOf(1, 3)) for (cheap in listOf(0, 2)) assertTrue(times[heavy] > 3 * times[cheap], "$times")
+            val share = times.sum().toDouble() / assertNotNull(diagnostics.gpuTimeNs)
+            assertTrue(share in 0.6..1.6, "the passes add up to $share of the graph: $times")
+        }
+    }
+
+    private fun pass(layout: String, hook: String) =
+        listOf("//!HOOK MAIN", "//!BIND HOOKED", layout, work, hook).filter { it.isNotEmpty() }.joinToString("\n")
+
     private fun measure(name: String, layout: String, hook: String) {
-        val source = listOf("//!HOOK MAIN", "//!BIND HOOKED", layout, work, hook).filter { it.isNotEmpty() }
         val diagnostics = ShaderDiagnostics().apply { profilingEnabled = true }
+        withProgram(pass(layout, hook), diagnostics) { program, texture ->
+            val ratios = (0 until FRAMES).map {
+                glFinish()
+                val start = System.nanoTime()
+                program.drawFrame(texture, it * 16_667L)
+                glFinish()
+                // Mali signals the fence up to 1 ms after glFinish returns.
+                val deadline = System.nanoTime() + 100_000_000
+                var sample = program.pollGpuTimeNs()
+                while (sample == null && System.nanoTime() < deadline) {
+                    Thread.sleep(1)
+                    sample = program.pollGpuTimeNs()
+                }
+                val wall = System.nanoTime() - start
+                val fence = assertNotNull(sample, "no sample 100 ms after glFinish")
+                Log.i("GraphTiming", "$name us: wall=${wall / 1000} fence=${fence / 1000}")
+                assertTrue(fence <= wall, "fence time $fence exceeds wall time $wall")
+                fence.toDouble() / wall
+            }.sorted()
+            assertTrue(ratios[FRAMES / 2] > 0.5, "$name: fences cover only ${ratios[FRAMES / 2]} of the wall time")
+        }
+    }
+
+    private fun withProgram(source: String, diagnostics: ShaderDiagnostics, block: (UserShaderProgram, Int) -> Unit) {
         val egl = checkNotNull(OffscreenEgl.create())
         try {
             check(egl.makeCurrent())
             val program = UserShaderProgram(
-                UserShaderParser.parse(source.joinToString("\n")), diagnostics = diagnostics,
+                UserShaderParser.parse(source), diagnostics = diagnostics,
             ) { assertEquals(null, it.degradedReason) }
             try {
                 program.configure(SIZE, SIZE)
@@ -50,25 +98,7 @@ class GraphTimingTest {
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
                     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, id, 0)
                 }
-                val ratios = (0 until FRAMES).map {
-                    glFinish()
-                    val start = System.nanoTime()
-                    program.drawFrame(textures[0], it * 16_667L)
-                    glFinish()
-                    // Mali signals the fence up to 1 ms after glFinish returns.
-                    val deadline = System.nanoTime() + 100_000_000
-                    var sample = program.pollGpuTimeNs()
-                    while (sample == null && System.nanoTime() < deadline) {
-                        Thread.sleep(1)
-                        sample = program.pollGpuTimeNs()
-                    }
-                    val wall = System.nanoTime() - start
-                    val fence = assertNotNull(sample, "no sample 100 ms after glFinish")
-                    Log.i("GraphTiming", "$name us: wall=${wall / 1000} fence=${fence / 1000}")
-                    assertTrue(fence <= wall, "fence time $fence exceeds wall time $wall")
-                    fence.toDouble() / wall
-                }.sorted()
-                assertTrue(ratios[FRAMES / 2] > 0.5, "$name: fences cover only ${ratios[FRAMES / 2]} of the wall time")
+                block(program, textures[0])
             } finally {
                 program.release()
             }

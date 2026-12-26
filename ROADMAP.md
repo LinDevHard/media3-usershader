@@ -87,9 +87,11 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   local shader with an explicit trust prompt and a quick way to disable it.
 - [x] **Graph timing.** Time the whole graph with fences, compute included. Checked on
   Mali-G715 and Adreno 730.
-- [ ] **Profiling details.** Add per-pass timings as an optional mode. Report dropped,
-  delayed and disjoint samples separately. Avoid nested GPU queries and blocking
-  reads during playback. Keep diagnostics off by default.
+- [x] **Per-pass timings.** An optional mode that times one pass per frame, without nested
+  GPU queries or blocking reads. Off by default.
+- [ ] **Lost samples.** Report dropped, delayed and disjoint samples separately.
+- [ ] **Slow convolutions on Adreno.** A 16-to-16 channel convolution of ArtCNN C4F16 takes 80 ms,
+  a 16-to-4 one 2.4 ms: 34 times less for 4 times less work. On Mali the ratio is 4. Find the cause.
 - [ ] **Sustained tests.** Compare passthrough, blur, sharpening and CNN upscaling
   with actual clips at 720p, 1080p and 4K. Record input and output dimensions,
   frame rate, p50/p95, dropped frames, thermal state and memory over ten minutes.

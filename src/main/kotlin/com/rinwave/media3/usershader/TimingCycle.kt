@@ -1,0 +1,33 @@
+package com.rinwave.media3.usershader
+
+/**
+ * Takes one sample per frame: first the whole graph, then each of [passCount] passes in turn.
+ * Samples therefore never nest, which timer queries forbid, and the graph time stays free of
+ * what the extra measuring points inside the graph would cost.
+ */
+internal class TimingCycle(private val timer: GraphTimer, private val passCount: Int) {
+    private var turn = GraphTimer.GRAPH
+
+    fun beginFrame() {
+        if (turn == GraphTimer.GRAPH) begin()
+    }
+
+    fun pass(index: Int, draw: () -> Unit) {
+        if (index != turn || index >= passCount || !begin()) return draw()
+        draw()
+        timer.end()
+    }
+
+    /** Also closes the sample of a pass that failed. */
+    fun endFrame() {
+        timer.end()
+        if (!sampled) return
+        sampled = false
+        turn = if (turn + 1 < passCount) turn + 1 else GraphTimer.GRAPH
+    }
+
+    private var sampled = false
+
+    /** A busy GPU gives no sample: the turn stays for the next frame. */
+    private fun begin(): Boolean = timer.begin(turn).also { sampled = it }
+}

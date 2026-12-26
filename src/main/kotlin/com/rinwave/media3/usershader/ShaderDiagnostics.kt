@@ -23,6 +23,18 @@ public enum class GpuTimingMethod {
     TIMER_QUERY,
 }
 
+/**
+ * GPU time of one pass, by the method in [ShaderDiagnostics.gpuTimingMethod].
+ *
+ * @property gpuTimeNs median of the latest [samples], or null before the first one
+ * @property samples how many samples the median uses, 9 at most
+ */
+public data class ShaderPassTiming(
+    public val pass: RuntimeShaderPass,
+    public val gpuTimeNs: Long?,
+    public val samples: Int,
+)
+
 /** Diagnostics for the most recent configuration. Set options before preparing the player. */
 public class ShaderDiagnostics internal constructor() {
     /** Hard cap on estimated graph bytes. An over-budget graph falls back to passthrough. */
@@ -50,12 +62,41 @@ public class ShaderDiagnostics internal constructor() {
     @Volatile public var gpuTimingMethod: GpuTimingMethod? = null
         internal set
 
+    /** Also time every pass, see [passTimings]. Takes effect at the next configuration. */
+    @Volatile public var passProfilingEnabled: Boolean = false
+
+    /**
+     * One entry per pass, in the order of [ShaderGraphRuntimeStats.passes], while
+     * [passProfilingEnabled] is on and this device can time the graph. Otherwise empty.
+     */
+    @Volatile public var passTimings: List<ShaderPassTiming> = emptyList()
+        internal set
+
+    private var passSamples: List<ArrayDeque<Long>> = emptyList()
+
+    internal fun startPasses(passes: List<RuntimeShaderPass>) {
+        passSamples = passes.map { ArrayDeque(PASS_SAMPLES) }
+        passTimings = passes.map { ShaderPassTiming(it, null, 0) }
+    }
+
+    internal fun addPassSample(index: Int, timeNs: Long) {
+        val samples = passSamples.getOrNull(index) ?: return
+        if (samples.size == PASS_SAMPLES) samples.removeFirst()
+        samples.addLast(timeNs)
+        val median = samples.sorted()[(samples.size - 1) / 2]
+        passTimings = passTimings.toMutableList().also { it[index] = it[index].copy(gpuTimeNs = median, samples = samples.size) }
+    }
+
     internal fun checkBudget(memory: ShaderMemoryEstimate) {
         plannedMemory = memory
         val budget = maxGraphBytes
         if (memory.totalBytes > budget) {
             throw UserShaderException("Graph requires ${memory.totalBytes} bytes, budget is $budget bytes")
         }
+    }
+
+    private companion object {
+        const val PASS_SAMPLES = 9
     }
 }
 
@@ -90,6 +131,7 @@ internal fun GraphPlan.estimateMemory(
 internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer {
     override val method: GpuTimingMethod get() = GpuTimingMethod.TIMER_QUERY
     private val ids = IntArray(4)
+    private val passes = IntArray(4)
     private val result = IntArray(1)
     private var head = 0
     private var pending = 0
@@ -113,7 +155,9 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer
             if (result[0] == 0) break
             glGetQueryObjectuiv(ids[head], GL_QUERY_RESULT, result, 0)
             val ns = result[0].toLong() and 0xffffffffL
-            if (ns in 1 until 0xffffffffL) latest = ns
+            if (ns in 1 until 0xffffffffL) {
+                if (passes[head] == GraphTimer.GRAPH) latest = ns else diagnostics.addPassSample(passes[head], ns)
+            }
             head = (head + 1) % ids.size
             pending--
         }
@@ -121,13 +165,16 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer
         return latest
     }
 
-    override fun begin() {
+    override fun begin(pass: Int): Boolean {
         poll()
-        if (pending == ids.size) return
+        if (pending == ids.size) return false
         glGetQueryiv(ELAPSED, GL_CURRENT_QUERY, result, 0)
-        if (result[0] != 0) return
-        glBeginQuery(ELAPSED, ids[(head + pending) % ids.size])
+        if (result[0] != 0) return false
+        val next = (head + pending) % ids.size
+        passes[next] = pass
+        glBeginQuery(ELAPSED, ids[next])
         active = true
+        return true
     }
 
     override fun end() {

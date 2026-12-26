@@ -8,17 +8,21 @@ import android.opengl.EGLExt
 import android.opengl.GLES20
 import android.os.Build
 
-/** Times whole graphs without blocking. Results arrive some frames later. */
+/** Times whole graphs and single passes without blocking. Results arrive some frames later. */
 internal interface GraphTimer {
     val method: GpuTimingMethod
-    fun begin()
+
+    /** Starts a sample of the pass with this index, or of the whole [GRAPH]. False when none was started. */
+    fun begin(pass: Int = GRAPH): Boolean
     fun end()
 
-    /** The newest sample completed since the last call, or null. */
+    /** The newest whole-graph sample completed since the last call, or null. Pass samples go to the diagnostics. */
     fun poll(): Long?
     fun release()
 
     companion object {
+        const val GRAPH = -1
+
         /** Call on the GL thread. Null when this context has no trustworthy timing. */
         fun create(diagnostics: ShaderDiagnostics, hasCompute: Boolean): GraphTimer? {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && NativeFence.supported()) {
@@ -56,7 +60,7 @@ internal class FenceTimer(
     private val clock: () -> Long = System::nanoTime,
     private val fence: () -> GraphFence?,
 ) : GraphTimer {
-    private class Sample(val submittedNs: Long, val start: GraphFence, val end: GraphFence) {
+    private class Sample(val pass: Int, val submittedNs: Long, val start: GraphFence, val end: GraphFence) {
         fun close() {
             start.close()
             end.close()
@@ -68,20 +72,23 @@ internal class FenceTimer(
     private val pending = ArrayDeque<Sample>(CAPACITY)
     private var started: GraphFence? = null
     private var submittedNs = 0L
+    private var pass = GraphTimer.GRAPH
 
-    override fun begin() {
+    override fun begin(pass: Int): Boolean {
         poll()
         // The GPU is behind: skip this frame's sample instead of piling up fences.
-        if (pending.size == CAPACITY) return
+        if (pending.size == CAPACITY) return false
+        this.pass = pass
         submittedNs = clock()
         started = fence()
+        return started != null
     }
 
     override fun end() {
         val start = started ?: return
         started = null
         val end = fence()
-        if (end == null) start.close() else pending.addLast(Sample(submittedNs, start, end))
+        if (end == null) start.close() else pending.addLast(Sample(pass, submittedNs, start, end))
     }
 
     override fun poll(): Long? {
@@ -94,7 +101,9 @@ internal class FenceTimer(
             if (!invalid && (signalled == GraphFence.PENDING || end == GraphFence.PENDING)) break
             // Both clocks are CLOCK_MONOTONIC.
             val start = maxOf(signalled, sample.submittedNs)
-            if (!invalid && end > start) latest = end - start
+            if (!invalid && end > start) {
+                if (sample.pass == GraphTimer.GRAPH) latest = end - start else diagnostics.addPassSample(sample.pass, end - start)
+            }
             pending.removeFirst().close()
         }
         if (latest != null) diagnostics.gpuTimeNs = latest
