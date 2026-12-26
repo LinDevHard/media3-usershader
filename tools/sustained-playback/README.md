@@ -80,3 +80,29 @@ HOST_TIMING=1 PIPELINE=1 tools/sustained-playback/run.sh SERIAL 120 artcnn-720
 the change in median GPU duration after warm-up. `p95Alerts` lists stages
 over budget among those with enough samples. `targetGiBps` models intermediate
 texture traffic at the source frame rate, excluding external input and output.
+
+### Compare direct output
+
+Run each mode twice in reverse order for the second pair. Preserve each
+result because the runner reuses the same filename for a device and case.
+
+```bash
+serial=SERIAL
+for run in 1-copy 2-direct 3-direct 4-copy; do
+  direct=1
+  case "$run" in *-copy) direct=0 ;; esac
+  DIRECT=$direct tools/sustained-playback/run.sh "$serial" 20 cnn-1080 > "$serial-$run.txt" || break
+done
+```
+
+Check `direct=true` or `direct=false` in each case header. The script runs
+the playback test only. To compare pixels on the synthetic input, run
+the following after the test APK has been installed.
+
+```bash
+adb -s "$serial" shell am instrument -w -r \
+  -e class com.rinwave.media3.usershader.DirectOutputTest \
+  com.rinwave.media3.usershader.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+See the [device results and known Adreno failure](../../docs/direct-output.md).

@@ -9,7 +9,7 @@
 - Add `diagnostics.passProfilingEnabled` and `passTimings`, which give the GPU time of every pass.
 - Add `UserShaderImageProcessor.processAll`, which prepares the next image while the GPU works on the last one.
 - Reuse the textures, framebuffer and read-back buffer of `UserShaderImageProcessor` for images of the same size.
-- Let the last pass of an SDR video graph write straight into the Media3 frame instead of copying it there. This saves a full-frame copy and usually the largest target: Anime4K x2 S from 1080p to 4K plans 31 MiB instead of 94. Graphs that end in a compute pass or use `//!OFFSET`, HDR, comparison and images still copy. `diagnostics.directRenderingEnabled` turns it off and `directRenderingActive` reports it.
+- Let the last pass of an SDR video graph write straight into the Media3 frame instead of copying it there. This saves a full-frame copy and usually the largest target: Anime4K x2 S from 1080p to 4K plans 31 MiB instead of 94. Graphs that end in a compute pass or use `//!OFFSET`, HDR, comparison and images still copy. `diagnostics.directRenderingEnabled` turns it off and `directRenderingActive` reports it. The [device comparison](docs/direct-output.md) found differences above the pixel test tolerance on Adreno 730.
 - Add `diagnostics.framePipeline`, `hostTimings` and `traffic`, which show where frame time and memory traffic go, and `tracingEnabled` for Perfetto.
 - Add `diagnostics.timingSamples`, which counts completed, delayed, dropped and disjoint timing samples separately.
 - Shader Lab shows the running graph and its costs, opens your own shader file after asking for consent, and has a switch that turns the shader off.

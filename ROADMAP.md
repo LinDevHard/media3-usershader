@@ -90,6 +90,18 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
 - [x] **Per-pass timings.** An optional mode that times one pass per frame, without nested
   GPU queries or blocking reads. Off by default.
 - [x] **Lost samples.** Report dropped, delayed and disjoint samples separately.
+- [x] **Frame diagnostics.** Expose GL thread CPU and wall time, compute call durations,
+  fence queue latency, estimated idle gaps, GPU trends, traffic estimates and frame budget
+  alerts. Add Perfetto markers and Shader Lab reporting.
+- [x] **Direct output.** Skip the copy for eligible SDR fragment graphs. Compare Anime4K
+  1080p to 4K on both GPUs in [short playback runs](docs/direct-output.md).
+- [ ] **Adreno image differences.** Compare direct and copied output against libplacebo
+  for Anime4K x2 S, KrigBilateral and adaptive-sharpen. Test a zero-offset
+  `texelFetch` presenter on even and odd sizes to isolate sampling effects.
+  Keep the 0.002 tolerance during diagnosis. Decide whether to gate direct output
+  on the affected paths before release.
+- [ ] **Direct output over time.** Repeat the paired runs for ten minutes per mode
+  on both GPUs. Check Mali p95, frame losses, graphics memory and temperature.
 - [x] **Slow convolutions on Adreno.** Smaller workgroups make ArtCNN C4F16 about 5 times faster on
   Adreno 730: 83 ms a frame at 720p instead of about 410. Mali keeps the size in the shader.
 - [ ] **ArtCNN C4F32 on Adreno.** Smaller workgroups make it slower. In C4F16, a pass that writes one

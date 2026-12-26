@@ -10,6 +10,9 @@ A frame has 41.7 ms at 24 frames a second. `Lost` counts the frames that never r
 GPU times are p50/p95 of the last minute, from fences, so they include gaps between passes and
 grow when the GPU lowers its clock. Memory is the graphics memory of the whole process.
 
+These runs predate direct output. See the [separate short comparison](direct-output.md)
+for both GPUs. Its timing windows and aggregation differ from this table.
+
 ## One to five passes
 
 | Shader | Input | Output | fps | Lost | GPU, ms | Memory, MiB | Battery, °C |

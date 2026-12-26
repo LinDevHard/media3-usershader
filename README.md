@@ -336,8 +336,14 @@ how the current graph is timed:
 
 The last pass of an SDR video graph writes straight into the Media3 frame when
 it can. This saves one full-frame copy and, in most graphs, the memory of the
-largest target. The picture stays the same. Light shaders gain the most.
-Heavy ones hardly change, because the copy is a small part of their time.
+largest target. In our [1080p to 4K Anime4K comparison](docs/direct-output.md),
+both paths sustained 24 fps. Direct output saved 65 MiB of process graphics
+memory on Mali-G715 and reduced median GPU time by 11.4% on Adreno 730.
+
+The four tested shaders matched exactly on Mali. On Adreno, three exceeded
+the 0.002 channel tolerance on the synthetic input. Only adaptive-sharpen
+exceeded it on the sampled video frame. Use the copy path below if you
+need the previous output.
 
 The graph still copies its result when any of these is true:
 
