@@ -12,6 +12,10 @@ internal fun graphReport(
     samples: ShaderTimingSamples,
     passes: List<ShaderPassTiming>,
     pipeline: FramePipelineStats? = null,
+    hosts: List<ShaderHostTiming> = emptyList(),
+    traffic: ShaderTrafficEstimate? = null,
+    targetFps: Double? = null,
+    direct: Boolean = false,
 ): String {
     if (graph == null) return "Waiting for the first frame"
     val memoryLine = memory?.let { "Memory: ${"%.1f".format(Locale.ROOT, it.totalBytes / 1048576.0)} MiB (estimate)" }
@@ -27,6 +31,13 @@ internal fun graphReport(
     return listOfNotNull(
         "${graph.passes.size} active ${if (graph.passes.size == 1) "pass" else "passes"}, output $size",
         memoryLine,
+        if (direct) "Direct output · no presentation pass" else null,
+        traffic?.let {
+            val volume = "Intermediate traffic ≈ %.1f MiB/frame".format(Locale.ROOT, it.bytesPerFrame / 1048576.0)
+            if (targetFps == null) volume else volume +
+                " · %.2f GiB/s at %.2f fps".format(Locale.ROOT, it.gibPerSecond(targetFps), targetFps)
+        },
+        if (pipeline != null && targetFps != null) budgetReport(pipeline.analyze(targetFps)) else null,
         when {
             method == null -> "GPU: no reliable timing on this device"
             gpuTimeNs == null -> "GPU: waiting for the first sample, $source"
@@ -34,6 +45,8 @@ internal fun graphReport(
         },
         if (method == null) null else samples.run { "Samples: $completed done ($delayed late), $dropped skipped, $disjoint invalid" },
         pipeline?.let { pipelineReport(it) },
+        hosts.withIndex().filter { it.value.wall != null }.maxByOrNull { it.value.wall!!.p95Ns }
+            ?.let { (i, host) -> hostReport(i, host) },
         if (slowest.isEmpty()) null else slowest.joinToString(prefix = "Slowest: ") {
             "${it.pass.description.ifBlank { "unnamed" }} ${ms(checkNotNull(it.gpuTimeNs))}"
         },
@@ -41,6 +54,23 @@ internal fun graphReport(
 }
 
 private fun ms(ns: Long) = "%.1f ms".format(Locale.ROOT, ns / 1e6)
+
+private fun budgetReport(report: ShaderPerformanceReport): String = with(report) {
+    val budget = "Budget %.2f ms".format(Locale.ROOT, frameBudgetNs / 1e6)
+    when {
+        measured.isEmpty() -> "$budget · Collecting samples"
+        overBudget.isEmpty() -> "$budget · No p95 alerts across ${measured.size} measured stages"
+        else -> "$budget · Check " + overBudget.joinToString { it.name.lowercase().replace('_', ' ') }
+    }
+}
+
+private fun hostReport(index: Int, host: ShaderHostTiming): String = with(host) {
+    fun FrameDurations?.us() = this?.let { "%.1f".format(Locale.ROOT, it.p95Ns / 1000.0) } ?: "—"
+    val name = pass.description.ifBlank { "unnamed" }
+    val summary = "Host p95 (µs) [$index] $name · CPU ${threadCpu.us()} · Wall ${wall.us()}"
+    if (dispatch == null) summary else summary +
+        "\nGL p95 (µs) · Dispatch ${dispatch.us()} · Barrier ${barrier.us()} · Flush ${flush.us()}"
+}
 
 private fun pipelineReport(stats: FramePipelineStats): String = with(stats) {
     fun FrameDurations?.pair() = if (this == null) "—" else
@@ -51,6 +81,9 @@ private fun pipelineReport(stats: FramePipelineStats): String = with(stats) {
         "Draw ${drawWall.pair()} · Present ${presentWall.pair()}",
         "Output hold ${outputHold.pair()} · Input gap ${inputGap.pair()}",
         if (gpuQueueLatency != null) "GPU queue ${gpuQueueLatency.pair()} · Idle est. ${gpuIdleEstimate.pair()}" else null,
+        gpuChangePercent?.let {
+            "GPU median vs warm baseline %+.1f%%".format(Locale.ROOT, it)
+        },
         if (graphGpu != null || presentGpu != null) "GPU graph ${graphGpu.pair()} · Present ${presentGpu.pair()}" else null,
     ).joinToString("\n")
 }

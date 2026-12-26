@@ -52,6 +52,7 @@ internal class UserShaderProgram(
     private val comparison: (() -> Float)? = null,
     private val parameters: DynamicShaderParameters = DynamicShaderParameters(document),
     private val diagnostics: ShaderDiagnostics = ShaderDiagnostics(),
+    private val allowDirect: Boolean = false,
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, TEXTURE_POOL_CAPACITY) {
 
@@ -101,6 +102,7 @@ internal class UserShaderProgram(
     private var frameIndex = 0
     /** No frame of this graph has been drawn yet. */
     private val trace = if (diagnostics.tracingEnabled) ShaderTrace() else null
+    private var direct = false
     private var unproven = true
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size = trace.section("UserShader.configure") {
@@ -115,18 +117,14 @@ internal class UserShaderProgram(
 
         pipeline = if (diagnostics.pipelineProfilingEnabled) FramePipeline() else null
         diagnostics.pipeline = pipeline
+        diagnostics.directRenderingActive = false
+        diagnostics.traffic = null
         diagnostics.plannedMemory = null
         diagnostics.gpuTimeNs = null
         diagnostics.gpuTimingMethod = null
         diagnostics.startPasses(emptyList())
         diagnostics.timingSamples = ShaderTimingSamples()
         presenterResources.release()
-        // A presenter must exist even when graph construction falls back to passthrough.
-        presentProgram = FragmentProgram(
-            ShaderPreamble.VERTEX_SHADER,
-            if (comparison == null) PRESENT_FRAGMENT else COMPARE_FRAGMENT,
-            presenterResources,
-        )
         input = TexRef(0, inputWidth, inputHeight)
         presented = input
         try {
@@ -147,12 +145,13 @@ internal class UserShaderProgram(
             GLES30.glGetIntegerv(GLES30.GL_MAX_3D_TEXTURE_SIZE, volumeLimit, 0)
             plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound }, volumeLimit[0])
             plan.checkComputeResources(document)
+            direct = allowDirect && comparison == null && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
             val slots = plan.targetSlots()
-            diagnostics.checkBudget(plan.estimateMemory(slots, document, bound))
+            diagnostics.checkBudget(plan.estimateMemory(slots, document, bound, direct))
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
-            val programs = plan.passes.map { planned ->
+            val programs = plan.passes.mapIndexed { index, planned ->
                 val compute = planned.pass.compute
-                val stages = planned.stages(document, caps, paramValues)
+                val stages = planned.stages(document, caps, paramValues, isFinal = direct && index == plan.passes.lastIndex)
                 if (compute != null) {
                     PassProgram.Compute(
                         graphResources.own(compileComputeProgram(planned.pass.desc, stages.single().second)) {
@@ -166,7 +165,8 @@ internal class UserShaderProgram(
                 }
             }
             val allocated = mutableMapOf<Int, Target>()
-            val targets = plan.passes.mapIndexed { index, pass ->
+            val targets = List(programs.size - if (direct) 1 else 0) { index ->
+                val pass = plan.passes[index]
                 allocated.getOrPut(slots[index]) { createFp16Target(pass.outWidth, pass.outHeight) }
             }
             val lutTextures = uploadLutTextures()
@@ -176,7 +176,10 @@ internal class UserShaderProgram(
             val eachPass = diagnostics.passProfilingEnabled
             if (diagnostics.profilingEnabled || eachPass || pipeline != null) {
                 timer = GraphTimer.create(diagnostics, hasCompute = plan.passes.any { it.pass.compute != null })
-                timing = timer?.let { TimingCycle(it, if (eachPass) plan.passes.size else 0, present = pipeline != null) }
+                timing = timer?.let {
+                    TimingCycle(it, if (eachPass) plan.passes.size else 0,
+                        present = pipeline != null && !direct, pipeline = pipeline != null)
+                }
                 diagnostics.gpuTimingMethod = timer?.method
                 if (eachPass && timer != null) diagnostics.startPasses(runtimePasses())
             }
@@ -188,7 +191,18 @@ internal class UserShaderProgram(
             degradeToPassthrough(e)
         }
 
-        // The presenter also handles fallback and must never retain a failed graph's texture.
+        if (!direct) configurePresenter()
+        diagnostics.directRenderingActive = direct
+        if (!degraded) diagnostics.traffic = plan.estimateTraffic(direct)
+        reportConfiguration(inputWidth, inputHeight)
+    }
+
+    private fun configurePresenter() {
+        presentProgram = FragmentProgram(
+            ShaderPreamble.VERTEX_SHADER,
+            if (comparison == null) PRESENT_FRAGMENT else COMPARE_FRAGMENT,
+            presenterResources,
+        )
         if (degraded) presented = input
         GLES20.glUseProgram(presentProgram.id)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(presentProgram.id, PRESENT_SAMPLER), 0)
@@ -201,7 +215,6 @@ internal class UserShaderProgram(
             if (degraded) 0f else plan.offsetX,
             if (degraded) 0f else plan.offsetY,
         )
-        reportConfiguration(inputWidth, inputHeight)
     }
 
     private fun reportConfiguration(inputWidth: Int, inputHeight: Int): Size {
@@ -228,6 +241,7 @@ internal class UserShaderProgram(
     /** No FP16 targets / an unsupported feature / a broken shader — play the frame as-is. */
     private fun degradeToPassthrough(cause: Exception) {
         Log.w(TAG, "shader graph was not built, passthrough: ${cause.message}")
+        direct = false
         degraded = true
         degradedReason = cause.message ?: cause.javaClass.simpleName
         releaseGraph()
@@ -258,6 +272,7 @@ internal class UserShaderProgram(
         trace?.release()
         timer?.discontinuity()
         pipeline?.resetFlow()
+        diagnostics.hostPasses.forEach { it.reset() }
         super.flush()
     }
 
@@ -282,23 +297,25 @@ internal class UserShaderProgram(
             frameValues = parameters.snapshot
             val timing = timing
             for (i in draws.indices) if (timing == null) draws[i]() else timing.pass(i, draws[i])
-            timing?.beginPresent()
-            if (flow != null) presentStart = System.nanoTime()
-            trace.section("UserShader.present") {
-                GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
-                GLES20.glUseProgram(presentProgram.id)
-                if (comparison != null) {
-                    val split = comparison()
-                    GLES20.glUniform1f(splitLocation, if (split.isFinite()) split.coerceIn(0f, 1f) else 0.5f)
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inputTexId)
+            if (!direct) {
+                timing?.beginPresent()
+                if (flow != null) presentStart = System.nanoTime()
+                trace.section("UserShader.present") {
+                    GlUtil.focusFramebufferUsingCurrentContext(outputFbo[0], presented.width, presented.height)
+                    GLES20.glUseProgram(presentProgram.id)
+                    if (comparison != null) {
+                        val split = comparison()
+                        GLES20.glUniform1f(splitLocation, if (split.isFinite()) split.coerceIn(0f, 1f) else 0.5f)
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inputTexId)
+                    }
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, presented.texId)
+                    presentProgram.draw()
                 }
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, presented.texId)
-                presentProgram.draw()
+                if (flow != null) presentEnd = System.nanoTime()
+                timing?.endPresent()
             }
-            if (flow != null) presentEnd = System.nanoTime()
-            timing?.endPresent()
             // A pass costs the same on every frame, so the first one tells whether the GPU survives it.
             if (unproven && !degraded) trace.section("UserShader.firstFrameCheck") { proveContextAlive() }
             else checkContextAlive()
@@ -311,7 +328,7 @@ internal class UserShaderProgram(
         } finally {
             timing?.endFrame()
         }
-        flow?.submitted(queuedAt, start, presentStart, presentEnd, System.nanoTime(), outputFbo[0])
+        flow?.submitted(queuedAt, start, presentStart, presentEnd, System.nanoTime(), outputFbo[0], direct)
     }
 
     /**
@@ -321,13 +338,17 @@ internal class UserShaderProgram(
     private fun prepareDraws(programs: List<PassProgram>, targets: List<Target>, luts: Map<String, TexRef>) {
         val current = luts.toMutableMap()
         current[MAIN] = input
+        val hosts = if (diagnostics.hostProfilingEnabled) runtimePasses().map { HostPassProfiler(it) } else emptyList()
+        diagnostics.hostPasses = hosts
         draws = Array(programs.size) { index ->
             val step = plan.passes[index]
             if (step.stage == ShaderStages.POST) current.putIfAbsent(ShaderStages.POST, current.getValue(MAIN))
-            val target = targets[index]
-            val draw = preparePass(step, programs[index], target, current)
+            val target = targets.getOrNull(index)
+            val host = hosts.getOrNull(index)
+            val raw = preparePass(step, programs[index], target, current, host)
+            val draw = host?.wrap(raw) ?: raw
             val saved = ShaderGraphPlanner.canonicalStage(step.pass.save, step.stage)
-            current[saved] = TexRef(target.texId, target.width, target.height)
+            if (target != null) current[saved] = TexRef(target.texId, target.width, target.height)
             if (trace == null) draw else {
                 val label = ShaderTrace.passName(index, programs[index] is PassProgram.Compute, step.pass.desc)
                 val traced: () -> Unit = { trace.section(label) { draw() } }
@@ -362,8 +383,9 @@ internal class UserShaderProgram(
     private fun preparePass(
         step: PlannedPass,
         program: PassProgram,
-        target: Target,
+        target: Target?,
         current: Map<String, TexRef>,
+        host: HostPassProfiler?,
     ): () -> Unit {
         val id = when (program) {
             is PassProgram.Fragment -> program.program.id
@@ -392,10 +414,10 @@ internal class UserShaderProgram(
             if (random >= 0) GLES20.glUniform1f(random, Random.nextFloat())
             when (program) {
                 is PassProgram.Fragment -> {
-                    GlUtil.focusFramebufferUsingCurrentContext(target.fbo, target.width, target.height)
+                    GlUtil.focusFramebufferUsingCurrentContext(target?.fbo ?: outputFbo[0], step.outWidth, step.outHeight)
                     program.program.draw()
                 }
-                is PassProgram.Compute -> runComputePass(program, target)
+                is PassProgram.Compute -> runComputePass(program, checkNotNull(target), host)
             }
         }
     }
@@ -427,24 +449,30 @@ internal class UserShaderProgram(
         return bindings.toTypedArray()
     }
 
-    private fun runComputePass(program: PassProgram.Compute, target: Target) {
+    private fun runComputePass(program: PassProgram.Compute, target: Target, host: HostPassProfiler?) {
         GLES31.glBindImageTexture(
             0, target.texId, 0, false, 0, GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F,
         )
         val groupsX = groupCount(target.width, program.layout.blockWidth)
         val groupsY = groupCount(target.height, program.layout.blockHeight)
-        trace.section("UserShader.dispatch") { GLES31.glDispatchCompute(groupsX, groupsY, 1) }
+        host.measure(HostPassProfiler.Call.DISPATCH) {
+            trace.section("UserShader.dispatch") { GLES31.glDispatchCompute(groupsX, groupsY, 1) }
+        }
         // The written image is sampled by the next pass (or presented).
-        trace.section("UserShader.memoryBarrier") {
-            GLES31.glMemoryBarrier(
-                GLES31.GL_TEXTURE_FETCH_BARRIER_BIT or
-                    GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
-                    GLES31.GL_FRAMEBUFFER_BARRIER_BIT or GLES31.GL_SHADER_STORAGE_BARRIER_BIT,
-            )
+        host.measure(HostPassProfiler.Call.BARRIER) {
+            trace.section("UserShader.memoryBarrier") {
+                GLES31.glMemoryBarrier(
+                    GLES31.GL_TEXTURE_FETCH_BARRIER_BIT or
+                        GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
+                        GLES31.GL_FRAMEBUFFER_BARRIER_BIT or GLES31.GL_SHADER_STORAGE_BARRIER_BIT,
+                )
+            }
         }
         // Adreno resets the GPU when one submission takes about 2 s. A flush per pass keeps
         // the passes of a heavy graph in separate submissions.
-        trace.section("UserShader.glFlush") { GLES31.glFlush() }
+        host.measure(HostPassProfiler.Call.FLUSH) {
+            trace.section("UserShader.glFlush") { GLES31.glFlush() }
+        }
         GLES31.glActiveTexture(GLES31.GL_TEXTURE0)
         GlUtil.checkGlError()
     }
@@ -504,6 +532,7 @@ internal class UserShaderProgram(
         timing = null
         graphResources.release()
         draws = emptyArray()
+        diagnostics.hostPasses = emptyList()
         storageImages = emptyMap()
         bufferObjects = emptyList()
     }

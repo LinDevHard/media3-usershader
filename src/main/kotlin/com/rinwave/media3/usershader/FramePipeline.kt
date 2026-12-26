@@ -28,10 +28,14 @@ public data class FramePipelineStats(
     public val gpuQueueLatency: FrameDurations? = null,
     /** Gap from previous graph completion to next submission. Other GPU clients may still be busy. */
     public val gpuIdleEstimate: FrameDurations? = null,
+    /** Median graph duration of valid samples 11–40, after warm-up. */
+    public val baselineGpuNs: Long? = null,
+    /** Median change for the latest 30 subsequent graph samples. Positive means slower. */
+    public val gpuChangePercent: Double? = null,
 )
 
-private class DurationWindow {
-    private val times = LongArray(120)
+internal class DurationWindow(capacity: Int = 120) {
+    private val times = LongArray(capacity)
     private var next = 0
     private var size = 0
 
@@ -62,6 +66,9 @@ internal class FramePipeline {
     private val hold = DurationWindow()
     private val gap = DurationWindow()
     private val graphGpu = DurationWindow()
+    private val baseline = DurationWindow(30)
+    private val recent = DurationWindow(30)
+    private var graphSamples = 0L
     private val presentGpu = DurationWindow()
     private val queueLatency = DurationWindow()
     private val idleEstimate = DurationWindow()
@@ -83,7 +90,7 @@ internal class FramePipeline {
         released = 0L
     }
 
-    @Synchronized fun submitted(input: Long, start: Long, presentStart: Long, presentEnd: Long, end: Long, fbo: Int) {
+    @Synchronized fun submitted(input: Long, start: Long, presentStart: Long, presentEnd: Long, end: Long, fbo: Int, direct: Boolean = false) {
         if (frames > 0) {
             interval.add(input - lastInput)
             if (released != 0L) gap.add(input - released)
@@ -92,7 +99,7 @@ internal class FramePipeline {
         lastInput = input
         setup.add(start - input)
         draw.add(end - start)
-        present.add(presentEnd - presentStart)
+        if (!direct) present.add(presentEnd - presentStart)
         ready = end
         pendingFbo = fbo
         released = 0L
@@ -112,14 +119,25 @@ internal class FramePipeline {
 
     @Synchronized fun gpu(pass: Int, ns: Long) {
         when (pass) {
-            GraphTimer.GRAPH -> graphGpu.add(ns)
+            GraphTimer.GRAPH -> {
+                graphGpu.add(ns)
+                graphSamples++
+                if (graphSamples in 11L..40L) baseline.add(ns)
+                if (graphSamples > 40) recent.add(ns)
+            }
             GraphTimer.PRESENT -> presentGpu.add(ns)
         }
     }
 
-    @Synchronized fun snapshot(): FramePipelineStats = FramePipelineStats(
-        frames, interval.snapshot(), setup.snapshot(), draw.snapshot(), present.snapshot(),
-        hold.snapshot(), gap.snapshot(), if (pendingFbo < 0) 0 else 1, graphGpu.snapshot(), presentGpu.snapshot(),
-        queueLatency.snapshot(), idleEstimate.snapshot(),
-    )
+    @Synchronized fun snapshot(): FramePipelineStats {
+        val reference = if (graphSamples >= 40) baseline.snapshot()?.p50Ns else null
+        val change = if (graphSamples >= 70 && reference != null && reference > 0) {
+            (checkNotNull(recent.snapshot()).p50Ns.toDouble() / reference - 1) * 100
+        } else null
+        return FramePipelineStats(
+            frames, interval.snapshot(), setup.snapshot(), draw.snapshot(), present.snapshot(),
+            hold.snapshot(), gap.snapshot(), if (pendingFbo < 0) 0 else 1, graphGpu.snapshot(), presentGpu.snapshot(),
+            queueLatency.snapshot(), idleEstimate.snapshot(), reference, change,
+        )
+    }
 }

@@ -69,3 +69,14 @@ For Shader Lab, play a shader and run `tools/sustained-playback/trace.sh SERIAL`
 The script uses the device's perfetto command and saves the trace under
 `build/sustained-playback/`. Open it in [Perfetto](https://ui.perfetto.dev/)
 and search for `UserShader.`. Compare runs with tracing off to check overhead.
+
+### Host timing and budget checks
+
+```bash
+HOST_TIMING=1 PIPELINE=1 tools/sustained-playback/run.sh SERIAL 120 artcnn-720
+```
+
+`hostUs` reports p50/p95 microseconds for each pass. `gpuChangePct` tracks
+the change in median GPU duration after warm-up. `p95Alerts` lists stages
+over budget among those with enough samples. `targetGiBps` models intermediate
+texture traffic at the source frame rate, excluding external input and output.

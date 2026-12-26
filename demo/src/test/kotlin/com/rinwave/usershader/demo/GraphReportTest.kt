@@ -61,4 +61,19 @@ class GraphReportTest {
         assertEquals("Input 1.0/2.5 · Setup 1.0/2.5", text.lines().first { it.startsWith("Input ") })
         assertEquals("Output hold — · Input gap —", text.lines().last())
     }
+
+    @Test fun showsTrafficAndOnlyReportsPressureWithKnownRate() {
+        val slow = FrameDurations(25, 1, 50000000)
+        val flow = FramePipelineStats(25, null, null, null, null, null, null, 0, slow, null)
+        val traffic = ShaderTrafficEstimate(0, 1L shl 29, 1L shl 29)
+        val host = ShaderHostTiming(passes[0], null, slow, null, null, null)
+        fun report(fps: Double?) = graphReport(
+            graph, memory, null, null, ShaderTimingSamples(), emptyList(), flow, listOf(host), traffic, fps,
+        )
+        kotlin.test.assertContains(report(25.0), "25.00 GiB/s")
+        kotlin.test.assertContains(report(25.0), "Check gpu graph")
+        kotlin.test.assertContains(report(null), "Wall 50000.0")
+        kotlin.test.assertFalse("GiB/s" in report(null))
+        kotlin.test.assertFalse("Budget" in report(null))
+    }
 }

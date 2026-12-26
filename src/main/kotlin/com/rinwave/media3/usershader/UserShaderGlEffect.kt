@@ -45,7 +45,10 @@ public class UserShaderGlEffect(
     }
 
     public override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        UserShaderProgram(document, targetSize = targetSize, paramValues = paramValues, parameters = parameters, diagnostics = diagnostics, onConfigured = onConfigured)
+        UserShaderProgram(
+            document, targetSize = targetSize, paramValues = paramValues, parameters = parameters,
+            diagnostics = diagnostics, allowDirect = !useHdr, onConfigured = onConfigured,
+        )
 
     /**
      * Shows the original on the left and the processed frame on the right.
@@ -55,7 +58,7 @@ public class UserShaderGlEffect(
      */
     public fun withComparison(position: () -> Float): GlEffect = object : GlEffect {
         override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-            UserShaderProgram(document, targetSize, paramValues, position, parameters, diagnostics, onConfigured)
+            UserShaderProgram(document, targetSize, paramValues, position, parameters, diagnostics, onConfigured = onConfigured)
 
         override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
     }

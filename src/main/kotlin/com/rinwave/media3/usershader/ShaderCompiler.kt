@@ -19,12 +19,13 @@ internal fun PlannedPass.stages(
     document: ShaderDocument,
     caps: RuntimeCapabilities,
     paramValues: Map<String, Float>,
+    isFinal: Boolean = false,
 ): List<Pair<Int, String>> = if (pass.compute != null) {
     listOf(GLES31.GL_COMPUTE_SHADER to ShaderPreamble.computeShader(pass, hook, document, paramValues, caps.sharedMemoryLimit))
 } else {
     listOf(
         GLES20.GL_VERTEX_SHADER to ShaderPreamble.vertexShader(caps),
-        GLES20.GL_FRAGMENT_SHADER to ShaderPreamble.fragmentShader(pass, hook, document, caps, paramValues = paramValues),
+        GLES20.GL_FRAGMENT_SHADER to ShaderPreamble.fragmentShader(pass, hook, document, caps, isFinal = isFinal, paramValues = paramValues),
     )
 }
 

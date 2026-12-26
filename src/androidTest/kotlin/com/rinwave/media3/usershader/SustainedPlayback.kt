@@ -96,6 +96,8 @@ class SustainedPlayback {
 
         effect.diagnostics.pipelineProfilingEnabled = arguments.getString("pipeline") == "true"
         effect.diagnostics.tracingEnabled = arguments.getString("trace") == "true"
+        effect.diagnostics.directRenderingEnabled = arguments.getString("direct") != "false"
+        effect.diagnostics.hostProfilingEnabled = arguments.getString("host") == "true"
 
         val activity = instrumentation.startActivitySync(
             Intent(context, PlaybackActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -136,13 +138,16 @@ class SustainedPlayback {
             assertEquals(case.passes, shown.passes.count { !it.description.startsWith("<") }, "${shown.passes}")
             assertEquals(output.width to output.height, shown.outputWidth to shown.outputHeight)
             log("case=$name input=${height * 16 / 9}x$height output=${output.width}x${output.height} " +
-                "passes=${shown.passes.size} graphMiB=${effect.diagnostics.plannedMemory!!.totalBytes shr 20} " +
+                "passes=${shown.passes.size} direct=${effect.diagnostics.directRenderingActive} graphMiB=${effect.diagnostics.plannedMemory!!.totalBytes shr 20} " +
                 "timing=${effect.diagnostics.gpuTimingMethod} hz=${activity.view.display.refreshRate} " +
                 "device=${Build.MODEL} android=${Build.VERSION.RELEASE}")
 
             var frameRate = 0f
             onMain { frameRate = player.videoFormat!!.frameRate }
             assertTrue(frameRate > 0, "the clip has no frame rate")
+            effect.diagnostics.traffic?.let {
+                log("intermediateBytes=${it.bytesPerFrame} targetGiBps=${it.gibPerSecond(frameRate.toDouble())}")
+            }
             var dropped = dropped(player)
             var samples = effect.diagnostics.timingSamples
             synchronized(releases) { releases.clear(); gpu.clear() }
@@ -162,7 +167,8 @@ class SustainedPlayback {
                     "frameMs=${percentiles(times.zipWithNext { a, b -> b - a })} gpuMs=${percentiles(gpuTimes)} " +
                     "samples=${timed.completed - samples.completed}/${timed.delayed - samples.delayed}/" +
                     "${timed.dropped - samples.dropped}/${timed.disjoint - samples.disjoint} ${device()}")
-                effect.diagnostics.framePipeline?.run {
+                val pipeline = effect.diagnostics.framePipeline
+                pipeline?.run {
                     fun FrameDurations?.ms() = if (this == null) "-" else
                         "%.2f/%.2f".format(java.util.Locale.ROOT, p50Ns / 1e6, p95Ns / 1e6)
                     log("slice=$slice pipelineMs frames=$frames inFlight=$outputsInFlight " +
@@ -170,6 +176,18 @@ class SustainedPlayback {
                         "present=${presentWall.ms()} hold=${outputHold.ms()} gap=${inputGap.ms()} " +
                         "graphGpu=${graphGpu.ms()} presentGpu=${presentGpu.ms()} " +
                         "gpuQueue=${gpuQueueLatency.ms()} gpuIdleEst=${gpuIdleEstimate.ms()}")
+                }
+                pipeline?.analyze(frameRate.toDouble())?.let {
+                    log("slice=$slice measured=${it.measured} p95Alerts=${it.overBudget}")
+                }
+                pipeline?.gpuChangePercent?.let {
+                    log("slice=$slice gpuChangePct=" + "%.2f".format(java.util.Locale.ROOT, it))
+                }
+                effect.diagnostics.hostTimings.forEachIndexed { index, host ->
+                    fun FrameDurations?.us() = if (this == null) "-" else
+                        "%.1f/%.1f".format(java.util.Locale.ROOT, p50Ns / 1e3, p95Ns / 1e3)
+                    log("slice=$slice hostUs pass=$index cpu=${host.threadCpu.us()} wall=${host.wall.us()} " +
+                        "dispatch=${host.dispatch.us()} barrier=${host.barrier.us()} flush=${host.flush.us()}")
                 }
                 dropped = total
                 samples = timed

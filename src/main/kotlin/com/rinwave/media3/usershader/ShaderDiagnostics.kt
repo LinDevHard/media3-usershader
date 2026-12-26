@@ -66,6 +66,14 @@ public class ShaderDiagnostics internal constructor() {
     /** Emit Android system trace sections, including shader descriptions. Set before creating the GL program. */
     @Volatile public var tracingEnabled: Boolean = false
 
+    /** Measure host CPU and elapsed pass times independently of GPU timers. Set before configuration. */
+    @Volatile public var hostProfilingEnabled: Boolean = false
+
+    @Volatile internal var hostPasses: List<HostPassProfiler> = emptyList()
+
+    /** Read on demand. Empty when disabled or no passes are active. */
+    public val hostTimings: List<ShaderHostTiming> get() = hostPasses.map { it.snapshot() }
+
     /** Enable Media3 frame flow and rotating GPU graph/present samples at configure time. */
     @Volatile public var pipelineProfilingEnabled: Boolean = false
 
@@ -73,6 +81,17 @@ public class ShaderDiagnostics internal constructor() {
 
     /** Read on demand, e.g. once per second. Null when disabled. */
     public val framePipeline: FramePipelineStats? get() = pipeline?.snapshot()
+
+    /** Allow eligible SDR video graphs to write directly to the current Media3 framebuffer. */
+    @Volatile public var directRenderingEnabled: Boolean = true
+
+    /** True when this configuration omits the intermediate target and presentation draw. */
+    @Volatile public var directRenderingActive: Boolean = false
+        internal set
+
+    /** Logical intermediate traffic of the running graph. Null before configuration or on fallback. */
+    @Volatile public var traffic: ShaderTrafficEstimate? = null
+        internal set
 
     /** Includes the rejected plan when the budget is exceeded. */
     @Volatile public var plannedMemory: ShaderMemoryEstimate? = null
@@ -147,10 +166,12 @@ internal fun GraphPlan.estimateMemory(
     slots: IntArray,
     document: ShaderDocument,
     bound: Set<String>,
+    direct: Boolean = false,
 ): ShaderMemoryEstimate {
     val seen = mutableSetOf<Int>()
     var targets = 0L
     for ((index, step) in passes.withIndex()) {
+        if (direct && index == passes.lastIndex) break
         if (seen.add(slots[index])) targets += 8L * step.outWidth * step.outHeight
     }
     var textures = 0L

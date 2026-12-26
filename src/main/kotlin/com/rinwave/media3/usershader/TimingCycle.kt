@@ -5,9 +5,14 @@ package com.rinwave.media3.usershader
  * Samples therefore never nest, which timer queries forbid, and the graph time stays free of
  * what the extra measuring points inside the graph would cost.
  */
-internal class TimingCycle(private val timer: GraphTimer, private val passCount: Int, private val present: Boolean = false) {
+internal class TimingCycle(
+    private val timer: GraphTimer,
+    private val passCount: Int,
+    private val present: Boolean = false,
+    pipeline: Boolean = present,
+) {
     // Only fence timing can measure gaps. Keep query sampling and graph-only mode unchanged.
-    private val pairGraphs = present && timer.method == GpuTimingMethod.FENCE
+    private val pairGraphs = pipeline && timer.method == GpuTimingMethod.FENCE
     private var secondGraph = false
     private var turn = GraphTimer.GRAPH
 

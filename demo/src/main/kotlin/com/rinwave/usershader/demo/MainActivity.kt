@@ -205,12 +205,27 @@ class MainActivity : Activity(), Player.Listener {
             refreshPaused()
         }
         preview.onDrag(state?.getFloat("split") ?: .5f)
-        body.put(group().apply {
+        preview.comparing = state?.getBoolean("comparing", true) ?: true
+        val comparisonControls = group(true)
+        comparisonControls.visibility = if (preview.comparing) View.VISIBLE else View.GONE
+        body.put(Switch(this).apply {
+            text = "Compare with original"
+            setTextColor(mint)
+            isChecked = preview.comparing
+            setOnCheckedChangeListener { _, on ->
+                preview.comparing = on
+                comparisonControls.visibility = if (on) View.VISIBLE else View.GONE
+                select()
+                refreshPaused()
+            }
+        }, h = 48)
+        body.put(comparisonControls)
+        comparisonControls.put(group().apply {
             put(label("Split position", 19), 0)
             put(percent, -2)
         }, top = 8)
-        body.put(split, h = 48)
-        body.put(label("Drag the divider to compare. Tap here to center.", 14, muted).apply {
+        comparisonControls.put(split, h = 48)
+        comparisonControls.put(label("Drag the divider to compare. Tap here to center.", 14, muted).apply {
             setOnClickListener { preview.onDrag(.5f) }
         }, h = 48)
     }
@@ -248,15 +263,23 @@ class MainActivity : Activity(), Player.Listener {
         effect.diagnostics.passProfilingEnabled = true
         effect.diagnostics.pipelineProfilingEnabled = true
         effect.diagnostics.tracingEnabled = true
+        effect.diagnostics.hostProfilingEnabled = true
         effect.diagnostics.maxGraphBytes = MAX_GRAPH_BYTES
         if (enabled && shader == null) effect.parameters["strength"] = strength / 1000f
         showReport()
-        player?.setVideoEffects(listOf(effect.withComparison { preview.fraction }))
+        val videoEffect = if (preview.comparing) effect.withComparison { preview.fraction } else effect
+        player?.setVideoEffects(listOf(videoEffect))
     }
 
     private fun showReport() {
         val text = if (!enabled) "Shader off" else effect.diagnostics.run {
-            graphReport(graph, plannedMemory, gpuTimingMethod, gpuTimeNs, timingSamples, passTimings, framePipeline)
+            val targetFps = player?.let { p ->
+                p.videoFormat?.frameRate?.toDouble()?.times(p.playbackParameters.speed)
+            }?.takeIf { it.isFinite() && it > 0 }
+            graphReport(
+                graph, plannedMemory, gpuTimingMethod, gpuTimeNs, timingSamples,
+                passTimings, framePipeline, hostTimings, traffic, targetFps, directRenderingActive,
+            )
         }
         // Setting the same text would drop the user's selection.
         if (report.text.toString() != text) report.text = text
@@ -365,6 +388,7 @@ class MainActivity : Activity(), Player.Listener {
         out.putLong("position", player?.currentPosition ?: position)
         out.putBoolean("play", player?.playWhenReady ?: autoplay)
         out.putInt("strength", strength)
+        out.putBoolean("comparing", preview.comparing)
         out.putFloat("split", preview.fraction)
         out.putInt("look", look.ordinal)
         out.putBoolean("enabled", enabled)

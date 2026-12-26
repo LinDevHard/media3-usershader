@@ -56,5 +56,14 @@ internal fun GraphPlan.targetSlots(): IntArray {
     return slots
 }
 
+/** Only the last writer of the displayed frame can replace the opaque presenter. */
+internal fun GraphPlan.canRenderDirectly(): Boolean {
+    val last = passes.lastOrNull() ?: return false
+    return offsetX == 0f && offsetY == 0f &&
+        last.outWidth == outputWidth && last.outHeight == outputHeight &&
+        last.pass.compute == null && last.pass.writesEveryPixel() &&
+        ShaderGraphPlanner.canonicalStage(last.pass.save, last.stage) == presentSlot
+}
+
 private fun UserShaderPass.writesEveryPixel(): Boolean =
     if (compute == null) "discard" !in body else ComputeCoverage.isComplete(body, compute)

@@ -29,6 +29,8 @@ internal class ComparisonView(context: Context) : FrameLayout(context) {
     val video = TextureView(context)
     var aspect = 4f / 3
         set(value) { field = value; requestLayout() }
+    var comparing = true
+        set(value) { field = value; invalidate() }
     var onDrag: (Float) -> Unit = {}
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
@@ -58,7 +60,7 @@ internal class ComparisonView(context: Context) : FrameLayout(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (video.width == 0) return false
+        if (!comparing || video.width == 0) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> parent.requestDisallowInterceptTouchEvent(true)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -75,6 +77,7 @@ internal class ComparisonView(context: Context) : FrameLayout(context) {
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
+        if (!comparing) return
         val x = video.left + video.width * fraction
         val y = height * .5f
         val d = density

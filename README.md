@@ -349,6 +349,43 @@ and search for `UserShader.` on the GL thread.
   to `releaseOutput` or cancellation (flush, reconfigure or teardown).
   This measures output ownership, not when a frame reached the display.
 
+#### Traffic and frame budget
+
+After configuration, `effect.diagnostics.traffic` estimates logical intermediate
+texture traffic per frame. Each pass writes its full RGBA16F target and reads
+each distinct bound intermediate once. Presentation reads the final intermediate
+once. Reusing storage saves memory but still incurs writes. External input and
+output, LUTs, storage images and buffers are excluded. Actual bandwidth depends
+on sampling, caches and compression. The estimate cannot diagnose saturation.
+
+```kotlin
+val diagnostics = effect.diagnostics
+val targetFps = 23.976
+val gibPerSecond = diagnostics.traffic?.gibPerSecond(targetFps)
+val pressure = diagnostics.framePipeline?.analyze(targetFps)
+```
+
+Enable pipeline profiling before preparation for the second result. Pass the
+intended cadence, including playback speed. Shader Lab skips rate-dependent
+results when the video format has no frame rate. Each stage needs 20 samples
+to enter `measured`. The `overBudget` set flags p95 above one frame interval
+with 10% extra tolerance for input cadence only. Stages overlap. These alerts
+point to timings to inspect, and cannot prove why frames were lost.
+
+#### Host timing and GPU trend
+
+Set `effect.diagnostics.hostProfilingEnabled = true` before configuration.
+Read `hostTimings` in graph order. Each pass reports active GL-thread CPU
+time and elapsed wall time (including waits), plus compute dispatch, barrier
+and flush wall times where available. Values are nanoseconds. Shader Lab
+shows the highest wall p95 in microseconds. Compare with profiling disabled
+to check overhead.
+
+Pipeline profiling uses valid whole-graph GPU samples 11–40 for the baseline
+median. From sample 70, `gpuChangePercent` compares the latest 30 samples
+against that baseline. Positive means slower. Check thermal readings and
+workload changes before attributing a slowdown to heat.
+
 #### Frame pipeline
 
 Set `effect.diagnostics.pipelineProfilingEnabled = true` before preparing Media3.

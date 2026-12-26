@@ -8,6 +8,10 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../.."
 serial="$1"
 seconds="${2:-600}"
+direct=true
+if [[ ${DIRECT:-1} == 0 ]]; then direct=false; fi
+host=false
+if [[ ${HOST_TIMING:-0} == 1 ]]; then host=true; fi
 trace=false
 if [[ ${TRACE:-0} == 1 ]]; then trace=true; fi
 pipeline=false
@@ -40,7 +44,7 @@ for case in "$@"; do
   height="${case##*-}"
   log="$remote/$case.log"
   adb -s "$serial" shell "rm -f $log; nohup sh -c 'am instrument -w -r -e sustained $seconds -e shader $shader \
-    -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
+    -e direct $direct -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
     $app.test/androidx.test.runner.AndroidJUnitRunner > $log.part 2>&1; \
     mv $log.part $log' > /dev/null 2>&1 &"
   deadline=$((SECONDS + seconds + 900))
