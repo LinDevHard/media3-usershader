@@ -36,6 +36,7 @@ public data class GpuCapabilities(
             compute = es31,
             ssbo = es31,
             sharedMemoryLimit = SharedMemory.reliableBytes(renderer),
+            workgroupThreads = WorkgroupSize.fastThreads(renderer),
         )
 
     public companion object {

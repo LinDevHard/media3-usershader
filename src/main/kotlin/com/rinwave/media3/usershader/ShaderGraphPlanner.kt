@@ -113,7 +113,10 @@ internal object ShaderGraphPlanner {
             requireSupported(pass, caps)
             val hooks = pass.hooks.distinct().filter { ShaderStages.isHookable(it) }
             if (hooks.isEmpty()) skipped += pass.desc.ifBlank { pass.hooks.joinToString() }
-            hooks.forEach { firings += Firing(pass, it) }
+            val sized = pass.copy(
+                compute = pass.compute?.let { WorkgroupSize.fit(pass.body, it, caps.workgroupThreads, caps.sharedMemoryLimit) },
+            )
+            hooks.forEach { firings += Firing(sized, it) }
         }
         return firings.sortedBy { ShaderStages.firingOrder(it.hook) } // stable sort
     }

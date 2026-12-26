@@ -307,7 +307,7 @@ reads up to 3 ms too high when the GPU was idle before the frame. Pass times are
 comparison: their sum was 96 to 128 % of the graph time in our tests.
 
 ArtCNN C4F16 from 720p to 1440p spends its time in five equal convolutions: 13 ms each on
-Mali-G715 and 80 ms each on Adreno 730. To print such a table for a shader file:
+Mali-G715 and 15 ms each on Adreno 730. To print such a table for a shader file:
 
 ```bash
 adb push shader.glsl /data/local/tmp/

@@ -65,6 +65,13 @@ internal object SharedMemory {
         return edited(source, edits)
     }
 
+    /** Bytes of all `shared` variables before any packing, or null when they cannot be computed here. */
+    fun bytes(source: String, layout: ComputeLayout): Long? {
+        val macros = mutableMapOf<String, MutableList<Macro>>()
+        val tokens = GlslTokens.tokenize(source, macros)
+        return arrays(tokens, macros, layout)?.sumOf { it.count * it.bytes }
+    }
+
     /** Every global `shared` variable, or null when one has a size or type unknown here. */
     private fun arrays(tokens: List<Token>, macros: Map<String, List<Macro>>, layout: ComputeLayout): List<Array>? {
         val constants = Constants(tokens, macros, layout)

@@ -5,6 +5,7 @@
 - Add the optional artifact `media3-usershader-translator`. It translates passes that the GPU driver rejects from desktop GLSL to GLSL ES, so SGSR, NVScaler, nlmeans, CfL Prediction and crt-royale run. Adding the dependency is enough. On Adreno 730 the same 70 of 72 rejected files run.
 - Add `ShaderTranslator`, the interface that the library looks up for this.
 - Submit every compute pass to the GPU separately. Adreno 730 resets the GPU when one submission takes about 2 s, so ArtCNN C4F32 at 720p lost its context. It now finishes, at 3 s a frame.
+- Run ArtCNN C4F16 about 5 times faster on Adreno 730, with the same picture: 83 ms a frame from 720p to 1440p instead of about 410. Passes with large workgroups get smaller ones there when the source shows that the result does not depend on the size.
 - Add `diagnostics.passProfilingEnabled` and `passTimings`, which give the GPU time of every pass.
 - Reuse the targets of compute passes whose source proves that they write every pixel. At 720p the targets of ArtCNN C4F16 take 93 MiB instead of 240, and those of CuNNy 4x32 DS 177 instead of 346. Other compute passes keep their own target.
 - Report a GPU reset as `GpuContextLostException`. Before, `UserShaderImageProcessor` returned an empty picture, and on Adreno the app process could be killed.

@@ -90,8 +90,10 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
 - [x] **Per-pass timings.** An optional mode that times one pass per frame, without nested
   GPU queries or blocking reads. Off by default.
 - [ ] **Lost samples.** Report dropped, delayed and disjoint samples separately.
-- [ ] **Slow convolutions on Adreno.** A 16-to-16 channel convolution of ArtCNN C4F16 takes 80 ms,
-  a 16-to-4 one 2.4 ms: 34 times less for 4 times less work. On Mali the ratio is 4. Find the cause.
+- [x] **Slow convolutions on Adreno.** Smaller workgroups make ArtCNN C4F16 about 5 times faster on
+  Adreno 730: 83 ms a frame at 720p instead of about 410. Mali keeps the size in the shader.
+- [ ] **ArtCNN C4F32 on Adreno.** Smaller workgroups make it slower. In C4F16, a pass that writes one
+  result of four took 3 ms instead of 82, so splitting heavy passes by result may help here.
 - [ ] **Sustained tests.** Compare passthrough, blur, sharpening and CNN upscaling
   with actual clips at 720p, 1080p and 4K. Record input and output dimensions,
   frame rate, p50/p95, dropped frames, thermal state and memory over ten minutes.
