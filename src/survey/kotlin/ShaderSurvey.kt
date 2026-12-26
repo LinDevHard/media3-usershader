@@ -48,6 +48,7 @@ class ShaderSurvey {
         }
         val target = Size((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt())
         return UserShaderImageProcessor(UserShaderParser.parse(shader.readText()), targetSize = target).use {
+            it.diagnostics.passMergingEnabled = InstrumentationRegistry.getArguments().getString("merging") == "true"
             val start = System.nanoTime()
             val result = it.process(bitmap)
             val ms = (System.nanoTime() - start) / 1_000_000

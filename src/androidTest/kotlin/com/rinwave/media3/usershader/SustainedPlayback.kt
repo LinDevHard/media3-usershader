@@ -99,6 +99,7 @@ class SustainedPlayback {
         effect.diagnostics.pipelineProfilingEnabled = arguments.getString("pipeline") == "true"
         effect.diagnostics.tracingEnabled = arguments.getString("trace") == "true"
         effect.diagnostics.directRenderingEnabled = arguments.getString("direct") != "false"
+        effect.diagnostics.passMergingEnabled = arguments.getString("merging") == "true"
         effect.diagnostics.hostProfilingEnabled = arguments.getString("host") == "true"
 
         effect.mixedPrecisionCompute = arguments.getString("mixed") == "true"
@@ -147,7 +148,7 @@ class SustainedPlayback {
             val shown = synchronized(stats) { stats.last() }
             assertNull(shown.degradedReason)
             // The runtime adds its own passes, such as <extract-luma>.
-            assertEquals(case.passes, shown.passes.count { !it.description.startsWith("<") }, "${shown.passes}")
+            assertEquals(case.passes, shown.passes.flatMap { it.description.split(" + ") }.count { !it.startsWith("<") }, "${shown.passes}")
             assertEquals(output.width to output.height, shown.outputWidth to shown.outputHeight)
             log("case=$name input=${height * 16 / 9}x$height output=${output.width}x${output.height} " +
                 "buffers=${effect.outputBufferCount} passes=${shown.passes.size} direct=${effect.diagnostics.directRenderingActive} graphMiB=${effect.diagnostics.plannedMemory!!.totalBytes shr 20} " +

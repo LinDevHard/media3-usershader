@@ -112,7 +112,7 @@ def references(cases):
         print(f"no reference: {name}: {problem.splitlines()[0] if problem else ''}")
 
 
-def run(cases, serial, name, translator):
+def run(cases, serial, name, translator, merging):
     package, apk = APKS[translator]
     results = f"/sdcard/Android/data/{package}/files/survey"
     folder = shaders(cases)
@@ -135,6 +135,7 @@ def run(cases, serial, name, translator):
     for _ in range(50):
         log = adb(
             "shell", "am", "instrument", "-w", "-e", "class", f"{PACKAGE}.ShaderSurvey", "-e", "survey", REMOTE,
+            "-e", "merging", "true" if merging else "false",
             f"{package}/androidx.test.runner.AndroidJUnitRunner", check=False,
         ).stdout
         if "OK (1 test)" in log:
@@ -206,6 +207,7 @@ def main():
     parser.add_argument("arguments", nargs="*")
     parser.add_argument("-k", default="", metavar="REGEX")
     parser.add_argument("--translator", action="store_true")
+    parser.add_argument("--merging", action="store_true", help="run with diagnostics.passMergingEnabled")
     options = parser.parse_intermixed_args()
     cases = load(options.k)
     arguments = options.arguments
@@ -214,7 +216,7 @@ def main():
     elif options.command == "references" and not arguments:
         references(cases)
     elif options.command == "run" and len(arguments) == 2:
-        run(cases, *arguments, options.translator)
+        run(cases, *arguments, options.translator, options.merging)
     elif options.command == "report" and len(arguments) in (1, 2):
         report(cases, arguments[0], arguments[1] if len(arguments) == 2 else None)
     else:

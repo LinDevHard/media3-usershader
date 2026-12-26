@@ -95,6 +95,14 @@ public class ShaderDiagnostics internal constructor() {
     @Volatile public var directRenderingActive: Boolean = false
         internal set
 
+    /**
+     * Draw neighbouring fragment passes at once where their source allows it. This saves reads and
+     * writes of intermediate textures. The graph and its timings then list such passes as one, with
+     * ` + ` between the descriptions. Off by default, because rounding differs slightly on Adreno.
+     * Takes effect at the next configuration.
+     */
+    @Volatile public var passMergingEnabled: Boolean = false
+
     /** Logical intermediate traffic of the running graph. Null before configuration or on fallback. */
     @Volatile public var traffic: ShaderTrafficEstimate? = null
         internal set
@@ -178,7 +186,9 @@ internal fun GraphPlan.estimateMemory(
     var targets = 0L
     for ((index, step) in passes.withIndex()) {
         if (direct && index == passes.lastIndex) break
-        if (seen.add(slots[index])) targets += 8L * step.outWidth * step.outHeight
+        for (write in listOfNotNull(index, step.second?.let { passes.size + index })) {
+            if (seen.add(slots[write])) targets += 8L * step.outWidth * step.outHeight
+        }
     }
     var textures = 0L
     for (texture in document.textures) {

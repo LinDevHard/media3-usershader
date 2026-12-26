@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `diagnostics.passMergingEnabled`, off by default. It draws neighbouring fragment passes at once where their source allows it. FSRCNNX x2 8-0-4-1 at 1080p runs 9 draws instead of 17 and takes 19 % less time on Mali-G715 and 28 % less on Adreno 730. [Measurements and picture differences](docs/pass-merging.md).
 - Add opt-in fixed and adaptive playback pacing, stride and skip counters, and a timestamp matching tool for Media3 release callbacks.
 - Add experimental `mixedPrecisionCompute`. See [ArtCNN timing and RGB error measurements](docs/frame-pacing.md) before enabling it.
 - Allow one to three output textures and select capacity for the next program from [measured playback trials](docs/output-buffering.md). The default remains one.

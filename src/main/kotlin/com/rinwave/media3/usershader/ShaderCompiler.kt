@@ -26,7 +26,7 @@ internal fun PlannedPass.stages(
 } else {
     listOf(
         GLES20.GL_VERTEX_SHADER to ShaderPreamble.vertexShader(caps),
-        GLES20.GL_FRAGMENT_SHADER to ShaderPreamble.fragmentShader(pass, hook, document, caps, isFinal = isFinal, paramValues = paramValues),
+        GLES20.GL_FRAGMENT_SHADER to ShaderPreamble.fragmentShader(pass, hook, document, caps, isFinal = isFinal, paramValues = paramValues, second = second),
     )
 }
 

@@ -402,6 +402,23 @@ The graph still copies its result when any of these is true:
 `diagnostics.directRenderingEnabled = false` before preparing the player to always
 copy, for example to compare both.
 
+#### Merging passes (0.4.0)
+
+Set `effect.diagnostics.passMergingEnabled = true` before preparing the player to
+draw neighbouring fragment passes at once. Passes that share an input write two
+textures in one draw. A pass that reads the previous one only at its own pixel
+gets the value directly. The library checks the source and leaves passes apart
+when it cannot prove that this is safe, when they are too heavy, or when the
+driver rejects the result. Compute passes are never merged.
+
+At 1080p, FSRCNNX x2 8-0-4-1 takes 19% less time on Mali-G715 and 28% less on
+Adreno 730. Many shaders gain a few percent, some nothing, and building the graph
+can take longer. It is off by default because rounding differs slightly on
+Adreno. [Measurements](docs/pass-merging.md).
+
+`ShaderGraphRuntimeStats.passes` and `passTimings` list merged passes as one, with
+` + ` between their descriptions.
+
 #### Perfetto system tracing
 
 Set `effect.diagnostics.tracingEnabled = true` before preparing the player.

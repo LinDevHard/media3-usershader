@@ -23,6 +23,8 @@ internal data class RuntimeCapabilities(
     val sharedMemoryLimit: Int = Int.MAX_VALUE,
     /** Invocations per workgroup above which heavy passes get slow on this GPU, see [WorkgroupSize]. */
     val workgroupThreads: Int = Int.MAX_VALUE,
+    /** Texture reads up to which merging fragment passes pays off on this GPU, see [merged]. */
+    val mergedReads: Int = PassMerging.READS,
 ) {
     companion object {
         /** ES 3.0: fragment-only, no gather. */
@@ -45,6 +47,7 @@ internal data class RuntimeCapabilities(
                 ssbo = es31,
                 sharedMemoryLimit = SharedMemory.reliableBytes(renderer),
                 workgroupThreads = WorkgroupSize.fastThreads(renderer),
+                mergedReads = PassMerging.fastReads(renderer),
             )
         }
     }

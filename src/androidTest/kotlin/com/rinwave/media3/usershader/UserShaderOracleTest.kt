@@ -60,11 +60,13 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
     private fun run(shader: String, input: String, target: Size, raw: Boolean = false, idle: Boolean = false): Bitmap {
         val document = shader(shader, raw)
         UserShaderImageProcessor(document, targetSize = target).use { processor ->
+            // The references hold for merged passes too: run with `-e merging true`.
+            processor.diagnostics.passMergingEnabled = InstrumentationRegistry.getArguments().getString("merging") == "true"
             val result = processor.process(bitmap("oracle/input-$input.png"))
             assertNull(result.stats.degradedReason, "$shader fell back to a copy")
             // The runtime adds passes of its own, such as plane extraction.
             val expected = if (idle) emptyList() else document.passes.map { it.desc }
-            val ran = result.stats.passes.map { it.description }
+            val ran = result.stats.passes.flatMap { it.description.split(" + ") }
             assertEquals(expected, ran.filter { idle || it in expected }, "$shader ran other passes")
             assertEquals(target.width to target.height, result.bitmap.width to result.bitmap.height, shader)
             return result.bitmap

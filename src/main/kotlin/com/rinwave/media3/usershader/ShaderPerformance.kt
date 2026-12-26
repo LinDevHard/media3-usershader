@@ -18,7 +18,7 @@ public data class ShaderTrafficEstimate(
 /** Count a full read per distinct producer per consumer, even when storage is reused. */
 internal fun GraphPlan.estimateTraffic(direct: Boolean = false): ShaderTrafficEstimate {
     val writers = mutableMapOf<String, Int>()
-    val bytes = LongArray(passes.size)
+    val bytes = LongArray(2 * passes.size)
     var reads = 0L
     for ((index, step) in passes.withIndex()) {
         if (step.stage == ShaderStages.POST && ShaderStages.POST !in writers) {
@@ -29,6 +29,10 @@ internal fun GraphPlan.estimateTraffic(direct: Boolean = false): ShaderTrafficEs
         if (direct && index == passes.lastIndex) return ShaderTrafficEstimate(reads, bytes.sum(), 0L)
         bytes[index] = 8L * step.outWidth * step.outHeight
         writers[ShaderGraphPlanner.canonicalStage(step.pass.save, step.stage)] = index
+        step.second?.let {
+            bytes[passes.size + index] = bytes[index]
+            writers[ShaderGraphPlanner.canonicalStage(it.save, step.stage)] = passes.size + index
+        }
     }
     val presented = writers[presentSlot] ?: writers[ShaderStages.MAIN]
     return ShaderTrafficEstimate(reads, bytes.sum(), presented?.let { bytes[it] } ?: 0L)

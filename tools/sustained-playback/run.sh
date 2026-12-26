@@ -26,6 +26,8 @@ if [[ ${TIMELINE:-0} == 1 ]]; then
 fi
 direct=true
 if [[ ${DIRECT:-1} == 0 ]]; then direct=false; fi
+merging=false
+if [[ ${MERGING:-0} == 1 ]]; then merging=true; fi
 host=false
 if [[ ${HOST_TIMING:-0} == 1 ]]; then host=true; fi
 trace=false
@@ -60,7 +62,7 @@ for case in "$@"; do
   height="${case##*-}"
   log="$remote/$case.log"
   adb -s "$serial" shell "rm -f $log; nohup sh -c 'am instrument -w -r -e sustained $seconds -e shader $shader \
-    -e adaptive $adaptive -e mixed $mixed -e timeline $timeline -e stride $stride -e buffers $buffers -e direct $direct -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
+    -e adaptive $adaptive -e mixed $mixed -e timeline $timeline -e stride $stride -e buffers $buffers -e direct $direct -e merging $merging -e host $host -e trace $trace -e pipeline $pipeline -e clip $remote/${height}p.mp4 -e class $app.SustainedPlayback \
     $app.test/androidx.test.runner.AndroidJUnitRunner > $log.part 2>&1; \
     mv $log.part $log' > /dev/null 2>&1 &"
   deadline=$((SECONDS + seconds + 900))

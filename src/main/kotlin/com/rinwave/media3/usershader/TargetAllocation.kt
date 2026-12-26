@@ -21,9 +21,13 @@ internal fun GraphPlan.checkTextureSizes(limit: Int, textures: List<ShaderTextur
     }
 }
 
-/** Track each write separately, including overwrites of the same SAVE name. */
+/**
+ * Track each write separately, including overwrites of the same SAVE name. The second output of
+ * pass `i` is entry `passes.size + i`; without second outputs there is one entry per pass.
+ */
 internal fun GraphPlan.targetSlots(): IntArray {
-    val lastUse = IntArray(passes.size) { it }
+    val count = passes.size
+    val lastUse = IntArray(2 * count) { it % count }
     val writers = mutableMapOf<String, Int>()
     for ((index, step) in passes.withIndex()) {
         // Mirror runGraph's identity scale before the first post-scale hook.
@@ -34,24 +38,27 @@ internal fun GraphPlan.targetSlots(): IntArray {
             writers[ShaderGraphPlanner.canonicalStage(bind, step.stage)]?.let { lastUse[it] = index }
         }
         writers[ShaderGraphPlanner.canonicalStage(step.pass.save, step.stage)] = index
+        step.second?.let { writers[ShaderGraphPlanner.canonicalStage(it.save, step.stage)] = count + index }
     }
-    (writers[presentSlot] ?: writers[ShaderStages.MAIN])?.let { lastUse[it] = passes.size }
+    (writers[presentSlot] ?: writers[ShaderStages.MAIN])?.let { lastUse[it] = count }
 
     // A read and write in the same draw must never alias. A pass that may leave
     // pixels unwritten needs a dedicated target across frames.
-    val slots = IntArray(passes.size)
-    val retired = List(passes.size + 1) { mutableListOf<Int>() }
+    val slots = IntArray(if (passes.any { it.second != null }) 2 * count else count)
+    val retired = List(count + 1) { mutableListOf<Int>() }
     val free = mutableMapOf<Pair<Int, Int>, ArrayDeque<Int>>()
     for ((index, step) in passes.withIndex()) {
         for (prior in retired[index]) {
-            val old = passes[prior]
+            val old = passes[prior % count]
             free.getOrPut(old.outWidth to old.outHeight) { ArrayDeque() }.addLast(slots[prior])
         }
         val reusable = step.pass.writesEveryPixel()
-        slots[index] = if (reusable) {
-            if (lastUse[index] < passes.size) retired[lastUse[index] + 1].add(index)
-            free[step.outWidth to step.outHeight]?.removeLastOrNull() ?: index
-        } else index
+        for (write in listOfNotNull(index, step.second?.let { count + index })) {
+            slots[write] = if (reusable) {
+                if (lastUse[write] < count) retired[lastUse[write] + 1].add(write)
+                free[step.outWidth to step.outHeight]?.removeLastOrNull() ?: write
+            } else write
+        }
     }
     return slots
 }
@@ -59,7 +66,7 @@ internal fun GraphPlan.targetSlots(): IntArray {
 /** Only the last writer of the displayed frame can replace the opaque presenter. */
 internal fun GraphPlan.canRenderDirectly(): Boolean {
     val last = passes.lastOrNull() ?: return false
-    return offsetX == 0f && offsetY == 0f &&
+    return offsetX == 0f && offsetY == 0f && last.second == null &&
         last.outWidth == outputWidth && last.outHeight == outputHeight &&
         last.pass.compute == null && last.pass.writesEveryPixel() &&
         ShaderGraphPlanner.canonicalStage(last.pass.save, last.stage) == presentSlot

@@ -82,6 +82,7 @@ void main() {
         caps: RuntimeCapabilities = RuntimeCapabilities.BASELINE,
         isFinal: Boolean = false,
         paramValues: Map<String, Float> = emptyMap(),
+        second: SecondOutput? = null,
     ): String = adapt(buildString {
         appendLine(glslVersion(caps))
         val params = Params(pass, document, paramValues + pass.parameterValues)
@@ -90,7 +91,10 @@ void main() {
         appendLine("precision highp sampler2D;")
         appendLine("precision highp sampler3D;")
         appendLine("in vec2 v_texcoord;")
-        appendLine("out vec4 frag_out;")
+        if (second == null) appendLine("out vec4 frag_out;") else {
+            appendLine("layout(location = 0) out vec4 frag_out;")
+            appendLine("layout(location = 1) out vec4 frag_second;")
+        }
         appendGlobals()
         append(params.remaining())
         val binds = pass.binds.distinct()
@@ -107,6 +111,7 @@ void main() {
         } else {
             appendLine("  frag_out = hook();")
         }
+        if (second != null) appendLine("  frag_second = ${second.value};")
         appendLine("}")
     })
 

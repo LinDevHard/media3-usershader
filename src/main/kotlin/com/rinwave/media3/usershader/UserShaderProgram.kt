@@ -151,34 +151,36 @@ internal class UserShaderProgram(
             GLES30.glGetIntegerv(GLES30.GL_MAX_3D_TEXTURE_SIZE, volumeLimit, 0)
             plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound }, volumeLimit[0])
             plan.checkComputeResources(document)
-            direct = allowDirect && comparison == null && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
-            val slots = plan.targetSlots()
-            diagnostics.checkBudget(plan.estimateMemory(slots, document, bound, direct))
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
-            val programs = plan.passes.mapIndexed { index, planned ->
-                val compute = planned.pass.compute
-                val stages = planned.stages(document, caps, paramValues, isFinal = direct && index == plan.passes.lastIndex, mixedPrecision = mixedPrecision)
-                if (compute != null) {
-                    PassProgram.Compute(
-                        graphResources.own(compileComputeProgram(planned.pass.desc, stages.single().second)) {
-                            GLES31.glDeleteProgram(it)
-                        },
-                        compute,
-                    )
-                } else {
-                    val (vertex, fragment) = stages.map { it.second }
-                    PassProgram.Fragment(FragmentProgram(vertex, fragment, graphResources))
+            if (diagnostics.passMergingEnabled) plan = plan.merged(caps.mergedReads)
+            var slots: IntArray
+            var programs: List<PassProgram>
+            val compiled = mutableMapOf<Pair<PlannedPass, Boolean>, PassProgram>()
+            while (true) {
+                direct = allowDirect && comparison == null && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
+                slots = plan.targetSlots()
+                diagnostics.checkBudget(plan.estimateMemory(slots, document, bound, direct))
+                try {
+                    programs = plan.passes.mapIndexed { index, planned ->
+                        val isFinal = direct && index == plan.passes.lastIndex
+                        compiled.getOrPut(planned to isFinal) { compile(planned, caps, isFinal) }
+                    }
+                    break
+                } catch (rejected: MergeRejectedException) {
+                    Log.i(TAG, "'${rejected.step.pass.desc}' stays separate: ${rejected.cause?.message}")
+                    plan = plan.split(rejected.step)
                 }
             }
             val allocated = mutableMapOf<Int, Target>()
-            val targets = List(programs.size - if (direct) 1 else 0) { index ->
-                val pass = plan.passes[index]
-                allocated.getOrPut(slots[index]) { createFp16Target(pass.outWidth, pass.outHeight) }
-            }
+            fun target(write: Int, pass: PlannedPass) =
+                allocated.getOrPut(slots[write]) { createFp16Target(pass.outWidth, pass.outHeight) }
+            val targets = List(programs.size - if (direct) 1 else 0) { index -> target(index, plan.passes[index]) }
+            val seconds = targets.indices.filter { plan.passes[it].second != null }
+                .associateWith { target(programs.size + it, plan.passes[it]) }
             val lutTextures = uploadLutTextures()
             storageImages = createStorageImages()
             bufferObjects = createBuffers()
-            prepareDraws(programs, targets, lutTextures)
+            prepareDraws(programs, targets, seconds, lutTextures)
             val eachPass = diagnostics.passProfilingEnabled
             if (diagnostics.profilingEnabled || eachPass || pipeline != null || pacing is FramePacing.Adaptive) {
                 timer = GraphTimer.create(diagnostics, hasCompute = plan.passes.any { it.pass.compute != null }, pacer = pacer)
@@ -201,6 +203,24 @@ internal class UserShaderProgram(
         diagnostics.directRenderingActive = direct
         if (!degraded) diagnostics.traffic = plan.estimateTraffic(direct)
         reportConfiguration(inputWidth, inputHeight)
+    }
+
+    /** The driver accepts the passes of [step] one by one, but maybe not together. */
+    private class MergeRejectedException(val step: PlannedPass, cause: UserShaderException) : Exception(cause)
+
+    private fun compile(step: PlannedPass, caps: RuntimeCapabilities, isFinal: Boolean): PassProgram {
+        val stages = step.stages(document, caps, paramValues, isFinal = isFinal, mixedPrecision = mixedPrecision)
+        val compute = step.pass.compute
+        if (compute != null) {
+            val id = compileComputeProgram(step.pass.desc, stages.single().second)
+            return PassProgram.Compute(graphResources.own(id) { GLES31.glDeleteProgram(it) }, compute)
+        }
+        val (vertex, fragment) = stages.map { it.second }
+        return try {
+            PassProgram.Fragment(FragmentProgram(vertex, fragment, graphResources))
+        } catch (failure: UserShaderException) {
+            throw if (step.parts.isEmpty()) failure else MergeRejectedException(step, failure)
+        }
     }
 
     private fun configurePresenter() {
@@ -364,7 +384,12 @@ internal class UserShaderProgram(
      * Resolve each SAVE version once. Only the input texture ID changes between frames.
      * Each draw captures its own references before a subsequent SAVE replaces a name.
      */
-    private fun prepareDraws(programs: List<PassProgram>, targets: List<Target>, luts: Map<String, TexRef>) {
+    private fun prepareDraws(
+        programs: List<PassProgram>,
+        targets: List<Target>,
+        seconds: Map<Int, Target>,
+        luts: Map<String, TexRef>,
+    ) {
         val current = luts.toMutableMap()
         current[MAIN] = input
         val hosts = if (diagnostics.hostProfilingEnabled) runtimePasses().map { HostPassProfiler(it) } else emptyList()
@@ -372,12 +397,17 @@ internal class UserShaderProgram(
         draws = Array(programs.size) { index ->
             val step = plan.passes[index]
             if (step.stage == ShaderStages.POST) current.putIfAbsent(ShaderStages.POST, current.getValue(MAIN))
-            val target = targets.getOrNull(index)
+            val second = seconds[index]
+            val target = targets.getOrNull(index)?.let { if (second == null) it else pair(it, second) }
             val host = hosts.getOrNull(index)
             val raw = preparePass(step, programs[index], target, current, host)
             val draw = host?.wrap(raw) ?: raw
             val saved = ShaderGraphPlanner.canonicalStage(step.pass.save, step.stage)
             if (target != null) current[saved] = TexRef(target.texId, target.width, target.height)
+            if (second != null) {
+                val name = ShaderGraphPlanner.canonicalStage(checkNotNull(step.second).save, step.stage)
+                current[name] = TexRef(second.texId, second.width, second.height)
+            }
             if (trace == null) draw else {
                 val label = ShaderTrace.passName(index, programs[index] is PassProgram.Compute, step.pass.desc)
                 val traced: () -> Unit = { trace.section(label) { draw() } }
@@ -386,6 +416,22 @@ internal class UserShaderProgram(
         }
         presented = current[plan.presentSlot] ?: current.getValue(MAIN)
         GlUtil.checkGlError()
+    }
+
+    /** [first] with a framebuffer that also writes [second]. */
+    private fun pair(first: Target, second: Target): Target {
+        val fbo = IntArray(1)
+        GLES30.glGenFramebuffers(1, fbo, 0)
+        graphResources.own(fbo[0]) { GLES30.glDeleteFramebuffers(1, intArrayOf(it), 0) }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
+        val points = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_COLOR_ATTACHMENT0 + 1)
+        for ((point, target) in points.zip(listOf(first, second))) {
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, point, GLES30.GL_TEXTURE_2D, target.texId, 0)
+        }
+        GLES30.glDrawBuffers(2, points, 0)
+        val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        if (status != GLES30.GL_FRAMEBUFFER_COMPLETE) throw GlUtil.GlException("two FP16 targets are incomplete (status=$status)")
+        return first.copy(fbo = fbo[0])
     }
 
     private fun prepareParameters(id: Int, pass: UserShaderPass): Array<() -> Unit> {

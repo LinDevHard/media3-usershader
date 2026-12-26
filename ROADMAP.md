@@ -150,8 +150,11 @@ and a regression test for each confirmed resource leak.
   SSimSuperRes and output-size CRT shaders run at the source size.
 - [ ] Allow `//!BUFFER` in fragment passes where the GPU reports support (5 files), and
   store `r16f` images as `r32f` (4 files).
-- [ ] Prototype merging passes that work on single pixels. CNN passes read
-  neighbouring pixels and cannot be merged this way.
+- [x] Merge neighbouring fragment passes, opt-in with `diagnostics.passMergingEnabled`.
+  [Results on both GPUs](docs/pass-merging.md). Compute passes stay separate: none of the
+  76 surveyed files with several of them has a pair that works on single pixels.
+- [ ] Turn pass merging on by default. First explain why ten surveyed shaders differ by more
+  than 0.002 on Adreno 730.
 - [ ] Prototype opt-in quality tiers selected by the host app. Test a smaller
   chain before passthrough when a plan exceeds its budget. Require sustained
   pressure to switch down and a recovery window before switching back.
