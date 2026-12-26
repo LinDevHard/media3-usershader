@@ -12,8 +12,9 @@ texel, and `<merge-planes>` picks the channel by the position of the pixel.
 
 The pass stays as it is unless its source proves that every invocation writes exactly
 its own block, that nothing depends on the size of the target, and that only
-`<merge-planes>` reads the result. If the driver rejects the packed pass, the original
-one runs.
+`<merge-planes>` reads the result. The position of the stores must keep its first value:
+a macro, brackets or an `inout` argument that might change it rule packing out.
+If the driver rejects the packed pass, the original one runs.
 
 A graph can also have a free texture of the full size that the last pass would reuse.
 Packing then costs memory, so the library plans both graphs and packs only if the total

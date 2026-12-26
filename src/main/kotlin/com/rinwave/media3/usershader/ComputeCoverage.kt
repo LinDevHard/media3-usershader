@@ -14,7 +14,8 @@ internal object ComputeCoverage {
     private val conditional = Regex("""(?m)^[ \t]*#[ \t]*(ifdef|ifndef|if|endif)\b""")
     private val hiding = setOf("{", "}", "if", "else", "for", "while", "do", "switch", "return", "discard", "imageStore", "out_image")
     private val writingArguments = setOf("out", "inout", "frexp", "uaddCarry", "usubBorrow", "umulExtended", "imulExtended")
-    private val assignments = setOf("=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "++", "--")
+    private val assignments = setOf("=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "++", "--")
+    private val openings = mapOf(")" to "(", "]" to "[")
     private val integerTypes = mapOf("int" to 1, "uint" to 1, "ivec2" to 2, "uvec2" to 2, "ivec3" to 3, "uvec3" to 3)
     private val expressionKeywords = setOf("return", "else", "in", "case")
     private const val COMPONENTS = "xyz"
@@ -68,16 +69,29 @@ internal object ComputeCoverage {
         private val uses: Map<String, List<Int>> by lazy {
             tokens.indices.filter { tokens[it].isName && tokens.getOrNull(it - 1)?.text != "." }.groupBy { tokens[it].text }
         }
+        /** Where the code writes every variable, declarations with a value included. Null when some write hides its target. */
+        private val writes: Map<String, List<Int>>? by lazy {
+            val text = tokens.map { it.text }
+            targets(text, emptySet())?.groupBy { text[it] }
+        }
+        /** Variables that macros write by name. Null when a macro can write something else. */
+        private val macroWrites: Set<String>? by lazy {
+            macros.values.flatten().flatMap { macro ->
+                if (!isSelfContained(macro.body)) return@lazy null
+                (targets(macro.body, macro.parameters) ?: return@lazy null).map { macro.body[it] }
+            }.toSet()
+        }
         private val variables = mutableMapOf<String, List<Linear>>()
         private val threads = longArrayOf(layout.threadsWidth.toLong(), layout.threadsHeight.toLong(), 1)
 
         fun isComplete(): Boolean {
-            if (macros.values.flatten().any { macro -> macro.body.any { it in hiding } }) return false
-            if (tokens.any { it.text in writingArguments }) return false
+            if (macros.values.flatten().any { macro -> macro.body.any { it in hiding || it in writingArguments } }) return false
+            // A line that continues inside code could split a name or an operator.
+            if (tokens.any { it.text in writingArguments || it.text == "\\" }) return false
             val hook = tokens.indices.singleOrNull { tokens[it].text == "hook" } ?: return false
             val open = (hook until tokens.size).firstOrNull { tokens[it].text == "{" } ?: return false
             val end = GlslTokens.closing(tokens, open)
-            if ("hook" in macros || (open..end).any { tokens[it].text == "return" || tokens[it].text == "discard" }) return false
+            if (listOf("hook", "imageStore", "out_image").any { it in macros } || (open..end).any { tokens[it].text == "return" || tokens[it].text == "discard" }) return false
 
             val written = BooleanArray(layout.blockWidth * layout.blockHeight)
             for (i in statements(open, end)) {
@@ -145,7 +159,9 @@ internal object ComputeCoverage {
             if (depth > 16) return null
             val uses = uses[name] ?: return null
             val declaration = uses.singleOrNull { isDeclaration(it) } ?: return null
-            if (uses.any { it != declaration && isChanged(it) } || !isUnconditional(declaration)) return null
+            // Its first value has to stay. Everything that may write is in the code or the macros by name.
+            if (writes?.get(name) != listOf(declaration) || name in (macroWrites ?: return null)) return null
+            if (!isUnconditional(declaration)) return null
             val size = integerTypes[tokens[declaration - 1].text] ?: return null
             if (tokens[declaration - 1].text in macros || tokens.getOrNull(declaration + 1)?.text != "=") return null
             return evaluate(declaration + 2, ";", depth + 1)?.takeIf { it.size == size }?.also { variables[name] = it }
@@ -156,13 +172,44 @@ internal object ComputeCoverage {
             return before.isName && before.text !in expressionKeywords
         }
 
-        private fun isChanged(at: Int): Boolean {
-            if (tokens.getOrNull(at - 1)?.text in setOf("++", "--")) return true
-            var next = at + 1
-            while (tokens.getOrNull(next)?.text == "." || tokens.getOrNull(next)?.text == "[") {
-                next = if (tokens[next].text == ".") next + 2 else GlslTokens.closing(tokens, next) + 1
+        /** False for a macro with half of a bracket pair or of a member access, or one that makes names with `##`. */
+        private fun isSelfContained(body: List<String>): Boolean {
+            if (body.lastOrNull() == "." || body.windowed(2).any { (a, b) -> a == "#" && b == "#" }) return false
+            val open = ArrayDeque<String>()
+            for (text in body) {
+                if (text in openings.values) open.addLast(text)
+                if (text in openings && open.removeLastOrNull() != openings[text]) return false
             }
-            return tokens.getOrNull(next)?.text in assignments
+            return open.isEmpty()
+        }
+
+        /** The variables that [text] writes, or null when one may come from a macro, a parameter of it or brackets like `(name) =`. */
+        private fun targets(text: List<String>, parameters: Set<String>): List<Int>? {
+            fun isPlain(at: Int) = text.getOrNull(at)?.let { (it[0].isLetter() || it[0] == '_') && it !in macros && it !in parameters } == true
+            // `p.X` with a macro X could be `p.x = 0`.
+            if (text.indices.any { text[it] == "." && !isPlain(it + 1) }) return null
+            return text.indices.filter { text[it] in assignments }.map { at ->
+                val step = text[at] == "++" || text[at] == "--"
+                val target = if (step && isPlain(at + 1)) at + 1 else targetBefore(text, at)
+                target.takeIf(::isPlain) ?: return null
+            }
+        }
+
+        /** Where `name.member[index] =` begins, for the operator at [at]. */
+        private fun targetBefore(text: List<String>, at: Int): Int {
+            var i = at - 1
+            // The lexer reads `<<=` as `<<` and `=`.
+            if (text.getOrNull(i) == "<<" || text.getOrNull(i) == ">>") i--
+            while (i > 0) {
+                if (text[i] == "]") {
+                    var depth = 0
+                    do {
+                        if (text[i] == "]") depth++ else if (text[i] == "[") depth--
+                        i--
+                    } while (depth > 0 && i >= 0)
+                } else if (text[i - 1] == ".") i -= 2 else break
+            }
+            return i
         }
 
         private fun builtin(name: String): List<Linear>? {

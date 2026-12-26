@@ -83,6 +83,21 @@ class PackedLumaTest {
         refused("whole vector", doubler(corners.map { "imageStore(out_image, opos + ivec2($it), r0);" }))
     }
 
+    /** Every version compiles, so the fallback for driver errors would not catch a wrong picture. */
+    @Test fun staysUnpackedWhenThePositionMayChange() {
+        fun refused(before: String, globals: String) =
+            assertNull(plan(doubler(before = before, globals = globals)).packedLuma(), "$globals / $before")
+        refused("TILE_SWAP(opos);", "#define TILE_SWAP(p) p.x ^= 2")
+        refused("TILE_SWAP(pos);", "#define TILE_SWAP(p) p.x ^= 2")
+        refused("TILE_SWAP;", "#define TILE_SWAP opos.x ^= 2")
+        refused("SAME(opos).x ^= 2;", "#define SAME(p) p")
+        refused("(opos).x ^= 2;", "")
+        refused("swap(opos);", "void swap(inout ivec2 p) { p.x ^= 2; }")
+        refused("swap(opos);", "#define REF inout\nvoid swap(REF ivec2 p) { p.x ^= 2; }")
+        // Reading the position through a macro changes nothing.
+        assertNotNull(plan(doubler(before = "r0.x += HALF(opos);", globals = "#define HALF(p) (float(p.x) * 0.5)")).packedLuma())
+    }
+
     @Test fun ownVariablesMayEndLikeOurs() {
         assertNotNull(plan(doubler(before = "int local_pos = pos.x; r0.x += float(local_pos);")).packedLuma())
         val packed = assertNotNull(plan(asset("ravu-lite-r3.hook")).packedLuma())

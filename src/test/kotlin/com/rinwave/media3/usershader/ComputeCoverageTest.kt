@@ -87,6 +87,49 @@ class ComputeCoverageTest {
         assertFalse(complete(store("unknown")))
     }
 
+    @Test fun macrosThatMayChangeAPositionAreNotTrusted() {
+        val start = "ivec2 p = ivec2(gl_GlobalInvocationID);\n"
+        fun refused(change: String, vararg macros: String) =
+            assertFalse(complete("$start$change;\n" + store("p"), globals = macros.joinToString("\n") { "#define $it" }), change)
+        refused("SWAP(p)", "SWAP(v) v.x ^= 2")
+        refused("SWAP(p)", "SWAP(v) \\\n v.x ^= 2")
+        refused("NEXT(p)", "NEXT(v) ++v.x")
+        refused("OUTER(p)", "INNER(v) v.x ^= 2", "OUTER(v) INNER(v)")
+        refused("CALL(SWAP, p)", "SWAP(v) v.x ^= 2", "CALL(f, v) f(v)")
+        refused("MOVE", "MOVE p.x ^= 2")
+        refused("p.x XOR 2", "XOR ^=")
+        refused("ALIAS.x ^= 2", "ALIAS p")
+        refused("SAME(p).x ^= 2", "SAME(v) v")
+        refused("FIRST(p, 1).x ^= 2", "FIRST(a, b) a")
+        refused("SAME(p.x)++", "SAME(v) v")
+        refused("++SAME(p.x)", "SAME(v) v")
+        refused("p FIELD ^= 2", "FIELD .x")
+        refused("(p CLOSE.x ^= 2", "CLOSE )")
+        refused("JOIN(p, ).x ^= 2", "JOIN(a, b) a##b")
+        refused("p.MEMBER", "MEMBER x ^= 2")
+        refused("OF_P x ^= 2", "OF_P p.")
+        refused("GET(p, x ^= 2)", "GET(v, c) v.c")
+        refused("PUT(p.)", "PUT(v) v x ^= 2")
+        // Macros that read it or write another variable are fine.
+        val globals = "#define HALF(v) (float(v.x) * 0.5)\n#define AT(x, y) read(p + ivec2(x, y))\n#define ADD(v) sum += v; sum.x++"
+        assertTrue(complete("${start}vec2 sum = vec2(0.0); sum += HALF(p) + AT(0, 1); ADD(HALF(p));\n" + store("p"), globals = globals))
+    }
+
+    @Test fun parenthesesAndOutputArgumentsDoNotHideAChange() {
+        val start = "ivec2 p = ivec2(gl_GlobalInvocationID);\n"
+        for (change in listOf("(p) += 1", "(p).x ^= 2", "((p.x))++", "++(p.x)", "p.x <<= 1", "p[0] = 1")) {
+            assertFalse(complete("$start$change;\n" + store("p")), change)
+        }
+        assertFalse(complete(start + "move(p);\n" + store("p"), globals = "#define REF inout\nvoid move(REF ivec2 v) { v = ivec2(0); }"))
+        assertTrue(complete("${start}int i = 0; if (p.x > 1) ++i; if (p.y > 1) i++; i = p.x << 1;\n" + store("p")))
+    }
+
+    @Test fun storesMayNotBeMacros() {
+        val plain = store("ivec2(gl_GlobalInvocationID)")
+        assertFalse(complete(plain, globals = "#define imageStore(a, b, c)"))
+        assertFalse(complete(plain, globals = "#define out_image other"))
+    }
+
     @Test fun networksWriteEveryPixel() {
         for (name in listOf("ArtCNN_C4F16.glsl", "CuNNy-2x12-DS.glsl", "CuNNy-fast-DS.glsl")) {
             val source = checkNotNull(javaClass.getResource("/usershader/$name")).readText()

@@ -44,6 +44,8 @@ internal object PackedLuma {
         val stores = ComputeCoverage.quadStores(pass.body, layout) ?: return null
         val macros = mutableMapOf<String, MutableList<GlslTokens.Macro>>()
         val tokens = GlslTokens.tokenize(stores.source, macros)
+        // The new store uses these names.
+        if (listOf("ivec2", "gl_GlobalInvocationID").any { it in macros }) return null
         if ("##" in stores.source || tokens.count { it.text == "out_image" } != 4) return null
         // These read the size of `out_image`. A shader may call its own variables `local_pos`.
         val sized = (pass.binds + UserShaderParser.HOOKED + pass.hooks).flatMap { listOf("${it}_pos", "${it}_texOff") } + "imageSize"
