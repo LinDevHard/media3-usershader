@@ -19,7 +19,8 @@ package com.rinwave.media3.usershader
  * active uniforms.
  *
  * Intermediate textures are `GL_RGBA16F` (needed because CNN feature maps go beyond
- * [0,1] and go negative), so all the math is in `highp`.
+ * [0,1] and go negative), so all the math is in `highp`. [ConvolutionPrecision] may lower
+ * the convolutions of a compute pass on request.
  */
 internal object ShaderPreamble {
 
@@ -138,20 +139,15 @@ void main() {
         document: ShaderDocument = ShaderDocument.EMPTY,
         paramValues: Map<String, Float> = emptyMap(),
         sharedMemoryLimit: Int = Int.MAX_VALUE,
-        mixedPrecision: Boolean = false,
+        precision: ComputePrecision = ComputePrecision.HIGH,
     ): String {
         val layout = requireNotNull(pass.compute) { "not a compute pass: '${pass.desc}'" }
-        return adaptCompute(computeSource(pass, layout, hook, document, paramValues), layout, sharedMemoryLimit, mixedPrecision)
+        return adaptCompute(computeSource(pass, layout, hook, document, paramValues), layout, sharedMemoryLimit, precision)
     }
 
     /** Turns [computeSource] into what [computeShader] returns. */
-    fun adaptCompute(source: String, layout: ComputeLayout, sharedMemoryLimit: Int, mixedPrecision: Boolean): String {
-        val adapted = adapt(source)
-        val arithmetic = if (mixedPrecision) adapted.replaceFirst(
-            "precision highp float;", "precision mediump float;",
-        ) else adapted
-        return SharedMemory.fit(arithmetic, layout, sharedMemoryLimit)
-    }
+    fun adaptCompute(source: String, layout: ComputeLayout, sharedMemoryLimit: Int, precision: ComputePrecision): String =
+        SharedMemory.fit(ConvolutionPrecision.apply(adapt(source), precision), layout, sharedMemoryLimit)
 
     fun computeSource(
         pass: UserShaderPass,

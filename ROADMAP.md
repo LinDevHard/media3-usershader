@@ -147,6 +147,9 @@ and a regression test for each confirmed resource leak.
 - [x] Test [adaptive pacing and mixed precision](docs/frame-pacing.md) on Mali-G715 and Adreno 730. Both reached about 12 releases/s with ArtCNN at half cadence.
 - [x] Explain the missing release callbacks at strides above two. The app had [lost its surface](docs/frame-pacing.md#lost-callbacks-were-a-lost-surface); strides 3 and 4 release every frame.
 - [ ] Repeat adaptive pacing with long thermal runs, seeks and playback speed changes.
+- [x] Limit [reduced precision](docs/compute-precision.md) to the convolutions of compute passes and check coordinates in SPIR-V.
+- [x] Compare registers, spilling and cycles of each precision with [Arm's Mali Offline Compiler](tools/shader-precision/README.md).
+- [ ] Reduce the register pressure of ArtCNN on Mali. Its large passes spill in [every precision](docs/compute-precision.md).
 - [ ] Compare mixed precision on full-resolution video frames with fine lines, gradients and motion before recommending it per shader.
 - [x] Measure cold and repeated starts, prepare shaders faster and add an opt-in
   `ShaderProgramCache` on disk, bounded in size and separate for every driver.

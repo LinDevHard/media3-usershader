@@ -54,7 +54,7 @@ internal class UserShaderProgram(
     private val diagnostics: ShaderDiagnostics = ShaderDiagnostics(),
     private val allowDirect: Boolean = false,
     private val pacing: FramePacing = FramePacing.Original,
-    private val mixedPrecision: Boolean = false,
+    private val precision: ComputePrecision = ComputePrecision.HIGH,
     private val outputBufferCount: Int = 1,
     private val programCache: () -> ShaderProgramCache? = { null },
     private val trace: ShaderTrace? = if (diagnostics.tracingEnabled) ShaderTrace() else null,
@@ -229,7 +229,7 @@ internal class UserShaderProgram(
     private class MergeRejectedException(val step: PlannedPass, cause: UserShaderException) : Exception(cause)
 
     private fun compile(step: PlannedPass, caps: RuntimeCapabilities, isFinal: Boolean): PassProgram {
-        val stages = step.stages(document, caps, paramValues, isFinal = isFinal, mixedPrecision = mixedPrecision)
+        val stages = step.stages(document, caps, paramValues, isFinal = isFinal, precision = precision)
         val compute = step.pass.compute
         if (compute != null) {
             val id = try {

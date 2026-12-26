@@ -39,7 +39,7 @@ internal fun PlannedPass.stages(
     caps: RuntimeCapabilities,
     paramValues: Map<String, Float>,
     isFinal: Boolean = false,
-    mixedPrecision: Boolean = false,
+    precision: ComputePrecision = ComputePrecision.HIGH,
 ): List<StageSource> {
     val compute = pass.compute
     if (compute == null) {
@@ -54,8 +54,8 @@ internal fun PlannedPass.stages(
     }
     val source = ShaderPreamble.computeSource(pass, compute, hook, document, paramValues)
     return listOf(
-        StageSource(GLES31.GL_COMPUTE_SHADER, source, "shared=${caps.sharedMemoryLimit} mixed=$mixedPrecision") {
-            ShaderPreamble.adaptCompute(it, compute, caps.sharedMemoryLimit, mixedPrecision)
+        StageSource(GLES31.GL_COMPUTE_SHADER, source, "shared=${caps.sharedMemoryLimit} precision=$precision") {
+            ShaderPreamble.adaptCompute(it, compute, caps.sharedMemoryLimit, precision)
         },
     )
 }

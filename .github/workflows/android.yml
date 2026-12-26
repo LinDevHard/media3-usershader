@@ -37,6 +37,42 @@ jobs:
           ./gradlew --no-daemon "${args[@]}" verifyReleaseVersion testDebugUnitTest lintRelease \
             :demo:assembleDebug :assembleDebugAndroidTest :translator:assembleDebugAndroidTest \
             publishReleasePublicationToStagingRepository
+      - name: Check the precision of coordinates in compute shaders
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends glslang-tools spirv-tools
+          COMPUTE_DUMP_DIR=build/shader-precision ./gradlew --no-daemon :testDebugUnitTest --rerun \
+            --tests '*ConvolutionPrecisionTest'
+          tools/shader-precision/coordinates.py build/shader-precision
+      # Off until the repository provides an archive, see tools/shader-precision/README.md.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: malioc
+        if: vars.MALIOC_ARCHIVE_URL != ''
+        with:
+          path: ~/malioc
+          key: malioc-${{ vars.MALIOC_ARCHIVE_SHA256 }}
+      - name: Download the Mali Offline Compiler
+        if: vars.MALIOC_ARCHIVE_URL != '' && steps.malioc.outputs.cache-hit != 'true'
+        env:
+          ARCHIVE_URL: ${{ vars.MALIOC_ARCHIVE_URL }}
+          ARCHIVE_SHA256: ${{ vars.MALIOC_ARCHIVE_SHA256 }}
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/studio.tgz" "$ARCHIVE_URL"
+          echo "$ARCHIVE_SHA256  $RUNNER_TEMP/studio.tgz" | sha256sum --check
+          mkdir -p ~/malioc
+          tar -xzf "$RUNNER_TEMP/studio.tgz" -C ~/malioc --wildcards '*/mali_offline_compiler/*' '*/license_terms/*'
+          rm "$RUNNER_TEMP/studio.tgz"
+      - name: Compare precisions with the Mali Offline Compiler
+        if: vars.MALIOC_ARCHIVE_URL != ''
+        run: |
+          malioc=$(find ~/malioc -type f -name malioc -print -quit)
+          tools/shader-precision/malioc.py build/shader-precision --malioc "$malioc" --json build/malioc.json
+      - name: Keep the Mali report
+        if: always() && vars.MALIOC_ARCHIVE_URL != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: malioc
+          path: build/malioc.json
+          if-no-files-found: ignore
       - name: Check the staged library as a client sees it
         run: tools/release-check/check.sh
 

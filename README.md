@@ -339,17 +339,23 @@ Set these independently before creating the GL program. Both default to off.
 ```kotlin
 effect.framePacing = FramePacing.Adaptive(sourceFps = 24.0)
 // Alternatively, use FramePacing.Fixed(2) for predictable half cadence.
-effect.mixedPrecisionCompute = true
+effect.computePrecision = ComputePrecision.MIXED_STORAGE
 ```
 
 Use pacing only for playback where dropping frames is acceptable. Supply the
 actual source rate and playback speed. Adaptive pacing keeps every frame
 without native fence timing. Inspect `diagnostics.frameStride` and
 `diagnostics.skippedByPacing` since the last reset. `diagnostics.frameCounts`
-has the received, skipped and drawn frames since the last configuration. Mixed precision changes
-the default float precision throughout compute shaders, including unqualified
-coordinates and uniforms. Validate each shader and GPU before use.
-[ArtCNN measurements and limitations](docs/frame-pacing.md). On the 24 fps demo,
+has the received, skipped and drawn frames since the last configuration.
+
+`computePrecision` lowers only the convolutions of compute passes such as ArtCNN
+and CuNNy. Coordinates, sizes, indices and colour conversions stay `highp`.
+`MIXED_STORAGE` keeps feature maps in `mediump` workgroup memory. `MIXED` also
+computes the convolutions in `mediump`. On Mali-G715 that halved the time of
+ArtCNN with errors up to 3.4 of 255. On Adreno 730 it made CuNNy slower. See the
+[measurements](docs/compute-precision.md) and validate each shader and GPU.
+
+[Pacing measurements and limitations](docs/frame-pacing.md). On the 24 fps demo,
 adaptive pacing reached about 12 releases/s on both devices. Strides 3
 and 4 release every drawn frame too, but look like 8 and 6 fps, so `maxStride` is 2
 by default.

@@ -50,6 +50,9 @@ capped at 2 by default. Recovery needs three windows with 10% spare time
 at the next faster cadence. Selection uses input PTS so a gap can satisfy
 the interval. Flush and stream end discard the window and skip count.
 
+The `mediump` rows below used `mixedPrecisionCompute`, which lowered the whole
+shader. [`computePrecision`](compute-precision.md) has replaced it.
+
 Same clip and pipeline, ten measured seconds after warm-up. GPU values
 are the last reported rolling percentiles. Releases use metadata callbacks.
 
@@ -63,11 +66,9 @@ are the last reported rolling percentiles. Releases use metadata callbacks.
 Earlier 20-second trials allowing strides up to 4 lost their callbacks. That
 was [not caused by the stride](#lost-callbacks-were-a-lost-surface).
 
-With instrumentation argument `mixed=true`, DirectOutputTest compares
-ArtCNN on a 161×91 gradient. Mean / maximum absolute RGB errors in
-255-scale units were 0.203 / 1.494 on Mali and 0.179 / 1.868 on Adreno.
+A test since replaced by ComputePrecisionTest compared ArtCNN on a 161×91
+gradient. Mean / maximum absolute RGB errors in 255-scale units were 0.203 / 1.494 on Mali and 0.179 / 1.868 on Adreno.
 This small synthetic check cannot establish quality at video resolutions.
-The compute default affects unqualified floats throughout the shader.
 Both options remain disabled by default.
 
 ## From the clip to the screen

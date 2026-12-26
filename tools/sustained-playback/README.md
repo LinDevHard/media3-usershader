@@ -167,13 +167,13 @@ Media3 calls back just before it renders a frame, so this is a release decision,
 not confirmation of panel scanout.
 
 Use `ADAPTIVE=1` with the 24 fps demo to test the internal frame pacer.
-Keep `STRIDE=1` to avoid a second drop stage. Add `MIXED=1` to request
-mediump compute. With internal pacing, timeline inputs include intentional
+Keep `STRIDE=1` to avoid a second drop stage. Add `PRECISION=mixed_storage`
+or `PRECISION=mixed` to lower the [convolutions](../shader-precision/README.md). With internal pacing, timeline inputs include intentional
 skips. Compare submitted, returned and matched counts separately.
 
 ```sh
 ADAPTIVE=1 PIPELINE=1 TIMELINE=1 ./run.sh SERIAL 10 artcnn-720
-ADAPTIVE=1 MIXED=1 PIPELINE=1 TIMELINE=1 ./run.sh SERIAL 10 artcnn-720
+ADAPTIVE=1 PRECISION=mixed PIPELINE=1 TIMELINE=1 ./run.sh SERIAL 10 artcnn-720
 ```
 
 `MAX_STRIDE=4` lets the adaptive pacer go beyond 2. `FIXED=3` uses the internal

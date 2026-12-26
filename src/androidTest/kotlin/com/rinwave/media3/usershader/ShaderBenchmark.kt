@@ -40,19 +40,20 @@ class ShaderBenchmark {
         }
     }
 
-    /** Prints the time of every pass of `-e shader <path on the device>`, at `-e height` lines and twice the size. */
+    /** Prints the time of every pass of `-e shader <path on the device>`, at `-e height` lines and twice the size, in `-e precision`. */
     @Test fun passes() {
         val arguments = InstrumentationRegistry.getArguments()
         val path = arguments.getString("shader")
         assumeTrue(path != null)
         val height = arguments.getString("height")?.toInt() ?: 720
         val size = Size(height * 16 / 9, height)
+        val precision = ComputePrecision.valueOf(arguments.getString("precision")?.uppercase() ?: "HIGH")
         val diagnostics = ShaderDiagnostics().apply { passProfilingEnabled = true }
         val egl = checkNotNull(OffscreenEgl.create())
         try {
             check(egl.makeCurrent())
             val program = UserShaderProgram(
-                UserShaderParser.parse(File(path!!).readText()), Size(size.width * 2, size.height * 2), diagnostics = diagnostics,
+                UserShaderParser.parse(File(path!!).readText()), Size(size.width * 2, size.height * 2), diagnostics = diagnostics, precision = precision,
             ) { check(it.degradedReason == null) { it.degradedReason!! } }
             try {
                 program.configure(size.width, size.height)
@@ -73,7 +74,7 @@ class ShaderBenchmark {
                     val ns = it.gpuTimeNs ?: 0
                     "%8.2f ms %3d%%  %dx%d  %s".format(ns / 1e6, ns * 100 / total, it.pass.outputWidth, it.pass.outputHeight, it.pass.description)
                 }
-                val text = "${File(path).name} ${glGetString(GL_RENDERER)} ${diagnostics.gpuTimingMethod}\n$report\n" +
+                val text = "${File(path).name} ${glGetString(GL_RENDERER)} ${diagnostics.gpuTimingMethod} $precision\n$report\n" +
                     "%8.2f ms passes, %.2f ms graph".format(total / 1e6, (diagnostics.gpuTimeNs ?: 0) / 1e6)
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("passes", text) })
             } finally {
