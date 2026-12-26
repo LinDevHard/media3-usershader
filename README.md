@@ -345,7 +345,8 @@ effect.mixedPrecisionCompute = true
 Use pacing only for playback where dropping frames is acceptable. Supply the
 actual source rate and playback speed. Adaptive pacing keeps every frame
 without native fence timing. Inspect `diagnostics.frameStride` and
-`diagnostics.skippedByPacing` since the last reset. Mixed precision changes
+`diagnostics.skippedByPacing` since the last reset. `diagnostics.frameCounts`
+has the received, skipped and drawn frames since the last configuration. Mixed precision changes
 the default float precision throughout compute shaders, including unqualified
 coordinates and uniforms. Validate each shader and GPU before use.
 [ArtCNN measurements and limitations](docs/frame-pacing.md). On the 24 fps demo,
@@ -544,7 +545,7 @@ comparison: their sum was 96 to 128 % of the graph time in our tests.
 and of single passes since the last configuration:
 
 - `completed`: gave a time. `delayed` is the part that was not ready when the next frame started.
-- `dropped`: the frame was not timed. Four samples were still pending, or the timer was not available.
+- `dropped`: the frame was not timed. Too many samples were still pending, eight with fences and four with timer queries, or the timer was not available.
 - `disjoint`: the sample has no usable time, for example because the GPU changed its clock.
 
 Many delayed or dropped samples mean that the GPU does not keep up with the video.

@@ -93,6 +93,11 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
 - [x] **Frame diagnostics.** Expose GL thread CPU and wall time, compute call durations,
   fence queue latency, estimated idle gaps, GPU trends, traffic estimates and frame budget
   alerts. Add Perfetto markers and Shader Lab reporting.
+- [x] **Frames up to the screen.** The playback test counts source, submitted, drawn, released and
+  shown frames, tells intentional skips from drops, checks the surface and display, and uses every GPU
+  sample once. See [how](tools/sustained-playback/README.md).
+- [ ] **GPU clock on Adreno.** `adb` cannot read it on the test tablet. Try another device or a
+  Qualcomm profiler.
 - [x] **Direct output.** Skip the copy for eligible SDR fragment graphs. Compare Anime4K
   1080p to 4K on both GPUs in [short playback runs](docs/direct-output.md).
 - [ ] **Adreno image differences.** Compare direct and copied output against libplacebo

@@ -88,6 +88,17 @@ class FenceTimerTest {
         assertEquals(500, timer.poll())
     }
 
+    @Test fun handsOverEverySampleOnceEvenWhenSeveralFinishTogether() {
+        val samples = mutableListOf<Long>()
+        diagnostics.onGraphSample = { samples += it }
+        repeat(2) { frame() }
+        timer.begin(0)
+        timer.end()
+        listOf(0L, 10L, 10L, 40L, 40L, 45L).forEachIndexed { i, time -> fences[i].time = time }
+        repeat(3) { timer.poll() }
+        assertEquals(listOf(10L, 30L), samples)
+    }
+
     @Test fun keepsTheNewestOfSeveralFinishedFrames() {
         repeat(2) { frame() }
         listOf(0L, 10L, 10L, 40L).forEachIndexed { i, time -> fences[i].time = time }
@@ -95,12 +106,12 @@ class FenceTimerTest {
     }
 
     @Test fun skipsFramesInsteadOfWaitingForABusyGpu() {
-        repeat(9) { frame() }
-        assertEquals(8, fences.size)
+        repeat(17) { frame() }
+        assertEquals(16, fences.size)
         fences[0].time = 1
         fences[1].time = 3
         frame()
-        assertEquals(10, fences.size)
+        assertEquals(18, fences.size)
         assertEquals(2, diagnostics.gpuTimeNs)
     }
 
@@ -139,12 +150,12 @@ class FenceTimerTest {
     }
 
     @Test fun beginTellsWhetherASampleStarted() {
-        repeat(4) { frame() }
+        repeat(8) { frame() }
         assertFalse(timer.begin(pass = 0))
     }
 
     @Test fun framesWithoutASampleAreCountedAsDropped() {
-        repeat(6) { frame() }
+        repeat(10) { frame() }
         assertEquals(ShaderTimingSamples(completed = 0, delayed = 0, dropped = 2, disjoint = 0), diagnostics.timingSamples)
         available = false
         fences.forEach { it.time = 10 }

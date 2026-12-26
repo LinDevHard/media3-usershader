@@ -51,6 +51,20 @@ public data class ShaderTimingSamples(
     public val disjoint: Long = 0,
 )
 
+/**
+ * What happened to the input frames since the last configuration. Unlike
+ * [ShaderDiagnostics.skippedByPacing], a flush or a repeated clip does not reset the counts.
+ *
+ * @property received frames that Media3 passed to the shader
+ * @property skipped the part of [received] that [FramePacing] left out on purpose
+ * @property processed frames that the shader drew, passthrough on fallback included
+ */
+public data class ShaderFrameCounts(
+    public val received: Long = 0,
+    public val skipped: Long = 0,
+    public val processed: Long = 0,
+)
+
 /** Diagnostics for the most recent configuration. Set options before preparing the player. */
 public class ShaderDiagnostics internal constructor() {
     /** Hard cap on estimated graph bytes. An over-budget graph falls back to passthrough. */
@@ -88,6 +102,10 @@ public class ShaderDiagnostics internal constructor() {
     @Volatile public var skippedByPacing: Long = 0
         internal set
 
+    /** Tells intentional skips from frames that never reached the shader. */
+    @Volatile public var frameCounts: ShaderFrameCounts = ShaderFrameCounts()
+        internal set
+
     /** Allow eligible SDR video graphs to write directly to the current Media3 framebuffer. */
     @Volatile public var directRenderingEnabled: Boolean = true
 
@@ -118,6 +136,8 @@ public class ShaderDiagnostics internal constructor() {
     /**
      * Last completed sample including presentation, null before a valid result or if unsupported.
      * See [gpuTimingMethod]: fences give elapsed time, a timer query gives GPU work alone.
+     * Reading it once per frame repeats some samples and misses others when the GPU is behind.
+     * For percentiles use [FramePipelineStats.graphGpu], which counts every sample once.
      */
     @Volatile public var gpuTimeNs: Long? = null
         internal set
@@ -139,6 +159,9 @@ public class ShaderDiagnostics internal constructor() {
     /** Counts samples of the whole graph and of single passes. All zero while profiling is off. */
     @Volatile public var timingSamples: ShaderTimingSamples = ShaderTimingSamples()
         internal set
+
+    /** Gets every completed sample of the whole graph exactly once, on the GL thread. */
+    @Volatile internal var onGraphSample: ((Long) -> Unit)? = null
 
     private var passSamples: List<ArrayDeque<Long>> = emptyList()
 
@@ -243,7 +266,12 @@ internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer
             val ns = result[0].toLong() and 0xffffffffL
             if (ns in 1 until 0xffffffffL) {
                 diagnostics.pipeline?.gpu(passes[head], ns)
-                if (passes[head] == GraphTimer.GRAPH) latest = ns else diagnostics.addPassSample(passes[head], ns)
+                if (passes[head] == GraphTimer.GRAPH) {
+                    latest = ns
+                    diagnostics.onGraphSample?.invoke(ns)
+                } else {
+                    diagnostics.addPassSample(passes[head], ns)
+                }
                 diagnostics.countCompleted(delayed[head])
             } else {
                 diagnostics.countDisjoint()

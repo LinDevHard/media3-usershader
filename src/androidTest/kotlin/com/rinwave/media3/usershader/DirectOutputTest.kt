@@ -76,6 +76,23 @@ class DirectOutputTest {
         }
     }
 
+    @Test fun countsFramesAcrossRepeats() {
+        val effect = UserShaderGlEffect(shader("adaptive-sharpen.glsl"))
+        effect.framePacing = FramePacing.Fixed(2)
+        val program = effect.toGlShaderProgram(instrumentation.targetContext, false)
+        try {
+            program.releaseOutputFrame(draw(program))
+            for (pts in listOf(40_000L, 80_000L)) program.queueInputFrame(DefaultGlObjectsProvider(), input, pts)
+            assertEquals(ShaderFrameCounts(received = 3, skipped = 1, processed = 2), effect.diagnostics.frameCounts)
+            assertEquals(1L, effect.diagnostics.skippedByPacing)
+            program.signalEndOfCurrentInputStream()
+            assertEquals(0L, effect.diagnostics.skippedByPacing)
+            assertEquals(ShaderFrameCounts(received = 3, skipped = 1, processed = 2), effect.diagnostics.frameCounts)
+        } finally {
+            program.release()
+        }
+    }
+
     private fun shader(name: String) = UserShaderParser.parse(
         instrumentation.context.assets.open("usershader/$name").bufferedReader().use { it.readText() },
     )

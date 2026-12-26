@@ -132,6 +132,7 @@ internal class FenceTimer(
                 diagnostics.pipeline?.gpu(sample.pass, end - start)
                 if (sample.pass == GraphTimer.GRAPH) {
                     latest = end - start
+                    diagnostics.onGraphSample?.invoke(end - start)
                     if (sample.sequence > pacingAfter) pacer?.sample(end - start)
                     val idle = if (sample.sequence == lastGraphSequence + 1 && start >= lastGraphEnd) {
                         (sample.submittedNs - lastGraphEnd).coerceAtLeast(0L)
@@ -160,7 +161,7 @@ internal class FenceTimer(
     }
 
     private companion object {
-        const val CAPACITY = 4
+        const val CAPACITY = 8
     }
 }
 

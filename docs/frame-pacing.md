@@ -70,3 +70,18 @@ ArtCNN on a 161×91 gradient. Mean / maximum absolute RGB errors in
 This small synthetic check cannot establish quality at video resolutions.
 The compute default affects unqualified floats throughout the shader.
 Both options remain disabled by default.
+
+## From the clip to the screen
+
+Fifteen seconds of the same ArtCNN clip on 27 December 2026, counted up to SurfaceFlinger. Frames per second:
+
+| GPU | Pacing | Source | Shader input | Drawn | Released | Shown | Skipped on purpose | Dropped |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mali-G715 | Original | 24.0 | 14.5 | 14.5 | 6.1 | 6.1 | 0 | 283 |
+| Mali-G715 | Adaptive | 24.0 | 24.0 | 12.0 | 12.0 | 12.0 | 190 | 0 |
+| Adreno 730 | Original | 24.0 | 12.4 | 12.4 | 5.4 | 5.2 | 0 | 297 |
+| Adreno 730 | Adaptive | 24.0 | 24.1 | 12.0 | 12.0 | 12.0 | 186 | 0 |
+
+Without pacing, more than half of the dropped frames never reach the shader. The GPU draws the others
+for nothing, because Media3 does not release them in time. The screen loses almost no released frame.
+[What the counts mean](../tools/sustained-playback/README.md).

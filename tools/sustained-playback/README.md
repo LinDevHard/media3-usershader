@@ -25,16 +25,37 @@ The test fails if playback stops, the graph falls back to passthrough, is rebuil
 number of passes or output size. Speed never fails it. Each case prints ten slices, after ten seconds
 of warm-up:
 
-- `fps` counts frames that Media3 released for display. Judge speed by it. `dropped` is Media3's own
-  count of late frames and misses some: at 2.4 frames a second it reported 24 of about 108 lost.
-- `lost` is the number of frames that the clip has and Media3 did not release. It also counts frames
-  lost because the app left the screen, so keep the test in front.
-- `frameMs` is p50/p95 of the time between released frames, 41.7 at 24 frames a second.
-- `gpuMs` is p50/p95 of `ShaderDiagnostics.gpuTimeNs`. Fences give elapsed time, so it grows when the
-  GPU lowers its clock because it has time to spare.
+- The frame rates follow a frame from the clip to the screen. Judge speed by `presentedFps`.
+
+  | Field | Counts |
+  | --- | --- |
+  | `sourceFps` | frames that the clip has |
+  | `submittedFps` | frames that reached the shader |
+  | `processedFps` | frames that the shader drew |
+  | `releasedFps` | frames that Media3 released for display |
+  | `presentedFps` | frames that SurfaceFlinger showed |
+
+- `intentionalSkips` counts frames left out by `ADAPTIVE` or `STRIDE`. `unexpectedDrops` counts the
+  others that were not shown. `beforeShader`, `afterShader` and `afterRelease` tell where they went.
+  Frames under way at either end of a slice shift these by one or two, also below zero.
+- `total` has the same counts for the whole measured time.
+- `presentMs` is p50/p95 of the time between shown frames, 41.7 at 24 frames a second. `frameMs` is the same
+  for the times that Media3 asked for.
+- `surfaceValid`, `focused` and `displayState` are checked twice a second and give the worst state in the
+  slice. Ignore a slice without `true`, `true` and `ON`: something covered the video.
+- `gpuMHz` is the lowest, median and highest GPU clock of the same checks. Adreno 730 with
+  Android 15 does not let `adb` read it, so it prints a dash.
+- `dropped` is Media3's own count of late frames and misses some.
+- `gpuMs` is p50/p95 of all whole-graph GPU times completed in the slice, each counted once, and `gpuSamples`
+  their number. Fences give elapsed time, so it grows when the GPU lowers its clock because it has time to spare.
 - `samples` counts the timing samples: completed/delayed/dropped/disjoint, as in `ShaderDiagnostics.timingSamples`.
+  Compare `dropped` here with the drawn frames to see how many have no GPU time.
 - `thermal` is Android's thermal status, 0 for none. `batteryC` is the battery temperature.
 - `graphicsMiB` is the process's GPU memory, `graphMiB` the part planned for the shader graph.
+
+The shown frames come from `dumpsys SurfaceFlinger --latency`, which has the time of every frame. We
+do not use `--timestats`: with ArtCNN on Adreno 730 it had 1.5 frames a second while that list had
+all 5.3, and on a Pixel its table was full and left out the video.
 
 Start with a cool device and more than half a charge. Note whether it was charging, since that heats it.
 The results are also written to `build/sustained-playback/`.
@@ -132,9 +153,8 @@ done
 
 `STRIDE=1` keeps all frames. Values 2 and 3 put Media3's simple frame drop
 effect before the shader, keeping one of every two or three input frames.
-The original clip still runs at normal speed. The existing `lost` estimate
-includes intentional skips. Use released FPS and the timeline to distinguish
-these skips from work submitted without a subsequent metadata callback.
+The original clip still runs at normal speed. `intentionalSkips` counts the
+frames left out this way.
 
 `TIMELINE=1` records up to 12,000 events including warm-up and limits runs
 to 45 seconds. Each record contains stage, presentation timestamp in µs,

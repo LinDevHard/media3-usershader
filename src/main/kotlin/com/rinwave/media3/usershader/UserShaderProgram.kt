@@ -127,6 +127,8 @@ internal class UserShaderProgram(
         diagnostics.directRenderingActive = false
         diagnostics.traffic = null
         diagnostics.programsFromCache = 0
+        // Media3 configures inside the first queue call, so that frame has already been received.
+        diagnostics.frameCounts = ShaderFrameCounts(received = if (queued) 1 else 0)
         diagnostics.plannedMemory = null
         diagnostics.gpuTimeNs = null
         diagnostics.gpuTimingMethod = null
@@ -284,10 +286,12 @@ internal class UserShaderProgram(
     internal fun pollGpuTimeNs(): Long? = timer?.poll()
 
     override fun queueInputFrame(provider: GlObjectsProvider, inputTexture: GlTextureInfo, presentationTimeUs: Long) {
+        diagnostics.frameCounts = diagnostics.frameCounts.run { copy(received = received + 1) }
         if (pacer != null && !degraded && inputTexture.width == inputWidth && inputTexture.height == inputHeight) {
             diagnostics.frameStride = pacer.stride
             if (!pacer.accept(presentationTimeUs)) {
                 diagnostics.skippedByPacing = pacer.skipped
+                diagnostics.frameCounts = diagnostics.frameCounts.run { copy(skipped = skipped + 1) }
                 getInputListener().onInputFrameProcessed(inputTexture)
                 getInputListener().onReadyToAcceptInputFrame()
                 return
@@ -335,7 +339,10 @@ internal class UserShaderProgram(
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) = trace.section("UserShader.drawFrame") {
         if (queued && pacer != null) pacer.started(presentationTimeUs)
         drawGraph(inputTexId, presentationTimeUs)
-        if (queued) trace?.submitted(outputFbo[0])
+        if (queued) {
+            trace?.submitted(outputFbo[0])
+            diagnostics.frameCounts = diagnostics.frameCounts.run { copy(processed = processed + 1) }
+        }
     }
 
     private fun drawGraph(inputTexId: Int, presentationTimeUs: Long) {

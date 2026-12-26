@@ -6,6 +6,10 @@ on 26 December 2026, with the unreleased 0.4.0 in a debug build. The clip is the
 rebuilt. Mali has no sustained results yet. The short offscreen measurements are in the
 [README](../README.md#pixel-9-pro-xl-benchmark) and cannot be compared with these.
 
+The test has since learned to count frames up to the screen and to tell intentional skips from drops.
+These runs used the older counts: `fps` is what is now `releasedFps`, and the GPU times of ArtCNN,
+which cannot keep up, come from a sample that repeated some measurements and missed others.
+
 A frame has 41.7 ms at 24 frames a second. `Lost` counts the frames that never reached the display, of about 14,400.
 GPU times are p50/p95 of the last minute, from fences, so they include gaps between passes and
 grow when the GPU lowers its clock. Memory is the graphics memory of the whole process.

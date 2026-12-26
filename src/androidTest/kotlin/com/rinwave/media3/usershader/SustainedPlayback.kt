@@ -1,6 +1,7 @@
 package com.rinwave.media3.usershader
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
@@ -8,21 +9,28 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Debug
 import android.os.PowerManager
+import android.view.Display
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
+import androidx.media3.common.GlObjectsProvider
+import androidx.media3.common.GlTextureInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.math.roundToInt
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToLong
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -107,18 +115,25 @@ class SustainedPlayback {
         val timeline = if (arguments.getString("timeline") == "true") PlaybackTimeline() else null
         val stride = arguments.getString("stride")?.toInt() ?: 1
         require(stride in 1..3 && (stride == 1 || effect.framePacing == FramePacing.Original))
+        // Counts the frames that enter and leave Media3's own frame drop, which are skipped on purpose too.
+        val dropIn = AtomicLong()
+        val dropOut = AtomicLong()
         val effects = buildList {
-            if (stride > 1) add(FrameDropEffect.createSimpleFrameDropEffect(24f, 24f / stride))
+            if (stride > 1) add(FrameDropEffect.createSimpleFrameDropEffect(24f, 24f / stride).counting(dropIn, dropOut))
             add(timeline?.observe(effect) ?: effect)
         }
         val activity = instrumentation.startActivitySync(
             Intent(context, PlaybackActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         ) as PlaybackActivity
         lateinit var player: ExoPlayer
+        val probe = DisplayProbe(instrumentation, activity.javaClass.simpleName)
         try {
             assertTrue(activity.created.await(10, TimeUnit.SECONDS), "no surface; is the device locked?")
             val releases = mutableListOf<Long>()
             val gpu = mutableListOf<Long>()
+            var releasedTotal = 0L
+            // The callback below only knows the latest sample: it would repeat some and miss others.
+            effect.diagnostics.onGraphSample = { synchronized(releases) { gpu += it } }
             var error: PlaybackException? = null
             onMain {
                 activity.view.holder.setFixedSize(output.width, output.height)
@@ -132,7 +147,7 @@ class SustainedPlayback {
                         timeline?.mark("display", pts)
                         synchronized(releases) {
                             releases += releaseTimeNs
-                            effect.diagnostics.gpuTimeNs?.let { gpu += it }
+                            releasedTotal++
                         }
                     }
                     setVideoEffects(effects)
@@ -163,23 +178,39 @@ class SustainedPlayback {
             }
             timeline?.mark("start", -1)
             log("stride=$stride pacing=${effect.framePacing} mixed=${effect.mixedPrecisionCompute}")
+            fun flow(): Flow {
+                probe.poll()
+                val counts = effect.diagnostics.frameCounts
+                val dropper = dropIn.get() - dropOut.get()
+                return Flow(
+                    System.nanoTime(), counts.received, counts.processed, counts.skipped + dropper,
+                    counts.skipped, synchronized(releases) { releasedTotal },
+                    probe.presented.run { if (known && complete) count else null },
+                )
+            }
             var dropped = dropped(player)
             var samples = effect.diagnostics.timingSamples
+            probe.poll()
+            probe.presented.restart(System.nanoTime())
+            val first = flow()
+            var last = first
             synchronized(releases) { releases.clear(); gpu.clear() }
             val slices = SLICES.coerceAtMost(seconds!! / 5).coerceAtLeast(1)
             repeat(slices) { slice ->
                 val start = System.nanoTime()
-                Thread.sleep(seconds * 1000L / slices)
+                val screen = watch(activity, probe, start + seconds * 1_000_000_000L / slices)
                 val (times, gpuTimes) = synchronized(releases) {
                     (releases.toList() to gpu.toList()).also { releases.clear(); gpu.clear() }
                 }
-                val elapsed = (System.nanoTime() - start) / 1e9
                 val total = dropped(player)
                 val timed = effect.diagnostics.timingSamples
                 assertNull(error, "slice $slice: $error")
-                log("slice=$slice fps=${"%.2f".format(times.size / elapsed)} dropped=${total - dropped} " +
-                    "lost=${(elapsed * frameRate - times.size).roundToInt().coerceAtLeast(0)} " +
-                    "frameMs=${percentiles(times.zipWithNext { a, b -> b - a })} gpuMs=${percentiles(gpuTimes)} " +
+                val now = flow()
+                val shown = last.presented?.let { probe.presented.intervals(it) }.orEmpty()
+                log("slice=$slice ${now.since(last, frameRate)} presentMs=${percentiles(shown)} $screen")
+                last = now
+                log("slice=$slice dropped=${total - dropped} " +
+                    "frameMs=${percentiles(times.zipWithNext { a, b -> b - a })} gpuMs=${percentiles(gpuTimes)} gpuSamples=${gpuTimes.size} " +
                     "samples=${timed.completed - samples.completed}/${timed.delayed - samples.delayed}/" +
                     "${timed.dropped - samples.dropped}/${timed.disjoint - samples.disjoint} ${device()}")
                 log("slice=$slice frameStride=${effect.diagnostics.frameStride} pacingSkips=${effect.diagnostics.skippedByPacing}")
@@ -208,12 +239,91 @@ class SustainedPlayback {
                 dropped = total
                 samples = timed
             }
+            log("total ${last.since(first, frameRate)}")
             timeline?.mark("stop", -1)
             timeline?.snapshot()?.chunked(20)?.forEach { log("events=" + it.joinToString(";")) }
             assertEquals(1, synchronized(stats) { stats.size }, "the graph was rebuilt")
         } finally {
             onMain { player.release() }
             instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
+    /** Counts since the start of playback, on the way from the clip to the screen. */
+    private class Flow(
+        val timeNs: Long,
+        val submitted: Long,
+        val processed: Long,
+        val skipped: Long,
+        val skippedByShader: Long,
+        val released: Long,
+        val presented: Int?,
+    ) {
+        /** Frames on their way at either end of the period make single counts differ by a few. */
+        fun since(earlier: Flow, sourceFps: Float): String {
+            val seconds = (timeNs - earlier.timeNs) / 1e9
+            fun fps(frames: Long) = "%.2f".format(Locale.ROOT, frames / seconds)
+            val source = (seconds * sourceFps).roundToLong()
+            val submitted = submitted - earlier.submitted
+            val processed = processed - earlier.processed
+            val released = released - earlier.released
+            val skips = skipped - earlier.skipped
+            val before = source - (skips - (skippedByShader - earlier.skippedByShader)) - submitted
+            val shown = if (presented == null || earlier.presented == null) null else (presented - earlier.presented).toLong()
+            return "sourceFps=${fps(source)} submittedFps=${fps(submitted)} processedFps=${fps(processed)} " +
+                "releasedFps=${fps(released)} presentedFps=${shown?.let { fps(it) } ?: "-"} " +
+                "intentionalSkips=$skips unexpectedDrops=${(source - skips - (shown ?: released)).coerceAtLeast(0)} " +
+                "beforeShader=$before afterShader=${processed - released} " +
+                "afterRelease=${shown?.let { released - it } ?: "-"}"
+        }
+    }
+
+    /** Waits until [deadlineNs] and reports the worst state of the screen meanwhile. GPU clock is min/median/max. */
+    private fun watch(activity: PlaybackActivity, probe: DisplayProbe, deadlineNs: Long): String {
+        var valid = true
+        var focused = true
+        val states = sortedSetOf<String>()
+        val clocks = mutableListOf<Int>()
+        while (true) {
+            onMain {
+                valid = valid && activity.view.holder.surface.isValid
+                focused = focused && activity.hasWindowFocus()
+                states += when (val state = activity.view.display?.state) {
+                    Display.STATE_ON -> "ON"
+                    Display.STATE_OFF -> "OFF"
+                    null -> "NONE"
+                    else -> "OTHER$state"
+                }
+            }
+            probe.gpuMhz()?.let { clocks += it }
+            probe.poll()
+            val left = (deadlineNs - System.nanoTime()) / 1_000_000
+            if (left <= 0) break
+            Thread.sleep(left.coerceAtMost(SCREEN_CHECK_MS))
+        }
+        clocks.sort()
+        return "surfaceValid=$valid focused=$focused displayState=${states.joinToString("+")} gpuMHz=" +
+            if (clocks.isEmpty()) "-" else "${clocks.first()}/${clocks[clocks.size / 2]}/${clocks.last()}"
+    }
+
+    private fun GlEffect.counting(input: AtomicLong, output: AtomicLong) = object : GlEffect {
+        override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
+            val program = this@counting.toGlShaderProgram(context, useHdr)
+            return object : GlShaderProgram by program {
+                override fun queueInputFrame(provider: GlObjectsProvider, texture: GlTextureInfo, pts: Long) {
+                    input.incrementAndGet()
+                    program.queueInputFrame(provider, texture, pts)
+                }
+
+                override fun setOutputListener(listener: GlShaderProgram.OutputListener) {
+                    program.setOutputListener(object : GlShaderProgram.OutputListener by listener {
+                        override fun onOutputFrameAvailable(texture: GlTextureInfo, pts: Long) {
+                            output.incrementAndGet()
+                            listener.onOutputFrameAvailable(texture, pts)
+                        }
+                    })
+                }
+            }
         }
     }
 
@@ -250,5 +360,6 @@ class SustainedPlayback {
     private companion object {
         const val WARM_UP_MS = 10_000L
         const val SLICES = 10
+        const val SCREEN_CHECK_MS = 500L
     }
 }
