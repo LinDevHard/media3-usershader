@@ -21,6 +21,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -68,6 +69,10 @@ class SustainedPlayback {
         }, 2)
         "sharpen" -> Case(asset("adaptive-sharpen.glsl"), 1)
         "cnn" -> Case(asset("Anime4K_Upscale_CNN_x2_S.glsl"), 5, scale = 2)
+        "fsrcnnx" -> Case(asset("FSRCNNX_x2_8-0-4-1.glsl"), 14, scale = 2)
+        "cunny" -> Case(asset("CuNNy-2x12-DS.glsl"), 4, scale = 2)
+        "ravu" -> Case(asset("ravu-r3.hook"), 4, scale = 2)
+        "nnedi3" -> Case(asset("nnedi3-nns32-win8x4.hook"), 2, scale = 2)
         "artcnn" -> Case(asset("ArtCNN_C4F16.glsl"), 8, scale = 2)
         else -> error("unknown shader $name")
     }
@@ -132,7 +137,11 @@ class SustainedPlayback {
                 "timing=${effect.diagnostics.gpuTimingMethod} hz=${activity.view.display.refreshRate} " +
                 "device=${Build.MODEL} android=${Build.VERSION.RELEASE}")
 
+            var frameRate = 0f
+            onMain { frameRate = player.videoFormat!!.frameRate }
+            assertTrue(frameRate > 0, "the clip has no frame rate")
             var dropped = dropped(player)
+            var samples = effect.diagnostics.timingSamples
             synchronized(releases) { releases.clear(); gpu.clear() }
             val slices = SLICES.coerceAtMost(seconds!! / 5).coerceAtLeast(1)
             repeat(slices) { slice ->
@@ -143,10 +152,15 @@ class SustainedPlayback {
                 }
                 val elapsed = (System.nanoTime() - start) / 1e9
                 val total = dropped(player)
+                val timed = effect.diagnostics.timingSamples
                 assertNull(error, "slice $slice: $error")
                 log("slice=$slice fps=${"%.2f".format(times.size / elapsed)} dropped=${total - dropped} " +
-                    "frameMs=${percentiles(times.zipWithNext { a, b -> b - a })} gpuMs=${percentiles(gpuTimes)} ${device()}")
+                    "lost=${(elapsed * frameRate - times.size).roundToInt().coerceAtLeast(0)} " +
+                    "frameMs=${percentiles(times.zipWithNext { a, b -> b - a })} gpuMs=${percentiles(gpuTimes)} " +
+                    "samples=${timed.completed - samples.completed}/${timed.delayed - samples.delayed}/" +
+                    "${timed.dropped - samples.dropped}/${timed.disjoint - samples.disjoint} ${device()}")
                 dropped = total
+                samples = timed
             }
             assertEquals(1, synchronized(stats) { stats.size }, "the graph was rebuilt")
         } finally {

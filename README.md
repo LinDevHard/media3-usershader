@@ -182,9 +182,33 @@ fun processImage(input: Bitmap, shader: ShaderDocument): UserShaderImageResult =
     UserShaderImageProcessor(shader).use { it.process(input) }
 ```
 
-For a batch, create one processor outside the loop and close it after the
-last image. Processing blocks until GPU readback finishes. Output is opaque
-sRGB, so transparent inputs can have dark edges.
+Processing blocks until GPU readback finishes. Output is opaque sRGB, so
+transparent inputs can have dark edges. Keep one processor for several images and
+close it after the last: images of the same size then share the compiled graph and,
+since 0.4.0, the textures and the read-back buffer. They stay allocated until `close()`.
+
+**0.4.0** · `processAll` is faster for many images. It prepares the next image while the GPU
+works on the last one:
+
+```kotlin
+UserShaderImageProcessor(shader).use { processor ->
+    // `inputs` may decode lazily: at most two results are held at a time.
+    processor.processAll(inputs) { result -> save(result.bitmap) }
+}
+```
+
+Results arrive in order on the calling thread. The first failure ends the batch.
+
+Milliseconds per image on Adreno 730, with 12 images in a row. The gain comes from
+less waiting, so it is smaller when the shader itself takes most of the time:
+
+| Shader and input | `process` before 0.4.0 | `process` | `processAll` |
+| --- | ---: | ---: | ---: |
+| Blur, 1920×1080 | 13.3 | 9.8 | 7.3 |
+| Blur, 3840×2160 | 42.6 | 38.9 | 20.9 |
+| Anime4K x2 S, 1280×720 | 31.7 | 29.1 | 10.0 |
+| Anime4K x2 S, 1920×1080 | 68.5 | 51.0 | 20.8 |
+| Anime4K x2 S, 3840×2160 | 160.2 | 126.0 | 88.8 |
 
 ## Shader chains
 
@@ -339,8 +363,8 @@ pass, first horizontally and then vertically, followed by presentation.
 Each size uses a solid RGBA8 input, 12 warm-up frames and 60 measured frames.
 Only the benchmark calls `glFinish()` after each frame. Wall time includes CPU
 submission and the wait for GPU completion. These short offscreen measurements
-exclude compilation, decoding, display and readback. Sustained playback and
-more complex shader chains can have different costs.
+exclude compilation, decoding, display and readback. Real playback for ten
+minutes per shader is measured separately in [docs/sustained-playback.md](docs/sustained-playback.md).
 
 | Resolution | GPU p50 / p95 (ms) | Wall p50 / p95 (ms) | Graph (MiB) | GPU samples |
 | --- | ---: | ---: | ---: | ---: |

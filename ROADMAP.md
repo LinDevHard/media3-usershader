@@ -94,10 +94,13 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   Adreno 730: 83 ms a frame at 720p instead of about 410. Mali keeps the size in the shader.
 - [ ] **ArtCNN C4F32 on Adreno.** Smaller workgroups make it slower. In C4F16, a pass that writes one
   result of four took 3 ms instead of 82, so splitting heavy passes by result may help here.
-- [ ] **Sustained tests.** Compare passthrough, blur, sharpening and CNN upscaling
-  with actual clips at 720p, 1080p and 4K. Record input and output dimensions,
-  frame rate, p50/p95, dropped frames, thermal state and memory over ten minutes.
-  Keep offscreen results separate. Verify the expected passes ran.
+- [x] **Sustained tests.** Ten minutes each of passthrough, blur, sharpening and CNN upscaling at 720p,
+  1080p and 4K, plus five heavier upscalers, on Adreno 730. See [the results](docs/sustained-playback.md).
+- [ ] **Sustained tests on Mali.** Repeat the same runs on Mali-G715.
+- [ ] **8K output on Adreno.** Anime4K x2 S from 4K loses 8 % of the frames although its GPU time
+  fits. Find out why.
+- [x] **Batches of images.** `UserShaderImageProcessor` reuses its textures and buffers, and
+  `processAll` works on the next image while the GPU finishes the last one.
 - [ ] **Opt-in `mediump` compute.** It made ArtCNN C4F16 1.9 times faster on Mali and
   5.2 times on Adreno. Keep it off by default: FSR 1 loses quality, and the
   fastest variant depends on the GPU. The same mode can supply `float16_t` to
