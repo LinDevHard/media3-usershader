@@ -2,11 +2,12 @@
 
 ## Unreleased
 
+- Add `diagnostics.lumaPackingActive`, `mergedPassCount` and `effectiveComputePrecision`, which tell what the running graph uses, and `optimizationRefusals`, which tells why a requested optimization was left out.
 - Keep the four luma pixels that CuNNy and RAVU-Lite compute together in one texel. At 1080p this plans 47 MiB less, with the same picture. CuNNy takes 3 to 6 % less time on Mali-G715 and Adreno 730, RAVU-Lite r3 takes 38 % less on Mali and 20 % less on Adreno. It is on by default, and `diagnostics.lumaPackingEnabled = false` turns it off. [Measurements](docs/luma-packing.md).
 - Read luma without filtering when the planes are merged. Adreno 730 is now closer to libplacebo for shaders that change luma. The picture on Mali-G715 stays the same.
 - Add `diagnostics.frameCounts`: frames received, skipped by pacing on purpose and drawn. A repeated clip or a seek does not reset it.
 - Time every frame with fences while the GPU is up to eight samples behind, before four. ArtCNN at full rate lost a third of its samples or more.
-- Add `ShaderProgramCache`, off by default, which keeps compiled programs on disk. A graph that ran before the app restarted is ready 4 to 40 times sooner on Adreno 730, for example ArtCNN C4F16 in 0.05 to 0.07 s instead of 0.8 to 2.2, and 1.3 to 4 times sooner on Mali-G715. `diagnostics.programsFromCache` counts its hits. [Measurements](docs/startup.md).
+- Add `ShaderProgramCache`, off by default, which keeps compiled programs on disk. A graph that ran before the app restarted is ready 4 to 40 times sooner on Adreno 730, for example ArtCNN C4F16 in 0.05 to 0.07 s instead of 0.8 to 2.2, and 1.3 to 4 times sooner on Mali-G715. `diagnostics.programCacheHits` and `programCacheMisses` count its programs. [Measurements](docs/startup.md).
 - Prepare shaders faster. On Adreno 730 this takes 65 ms instead of 174 for FSRCNNX x2 8-0-4-1 with merged passes. The generated GLSL is the same.
 - Add `diagnostics.passMergingEnabled`, off by default. It draws neighbouring fragment passes at once where their source allows it. FSRCNNX x2 8-0-4-1 at 1080p runs 9 draws instead of 17 and takes 19 % less time on Mali-G715 and 28 % less on Adreno 730. [Measurements and picture differences](docs/pass-merging.md).
 - Add opt-in fixed and adaptive playback pacing, stride and skip counters, and a timestamp matching tool for Media3 release callbacks.

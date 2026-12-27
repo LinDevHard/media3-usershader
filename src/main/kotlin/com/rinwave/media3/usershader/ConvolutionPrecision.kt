@@ -6,6 +6,12 @@ import com.rinwave.media3.usershader.GlslTokens.closing
 import com.rinwave.media3.usershader.GlslTokens.edited
 import com.rinwave.media3.usershader.GlslTokens.expressionEnd
 
+/** [source] with the [precision] that it got. [refusal] tells why that is less than requested. */
+internal class LoweredSource(val source: String, val precision: ComputePrecision, val refusal: String?)
+
+/** [LoweredSource] of a pass in the running graph, without the text. */
+internal class LoweredPass(val description: String, val precision: ComputePrecision, val refusal: String?)
+
 /**
  * Lowers the convolutions of a compute pass to `mediump`, one declaration at a time.
  *
@@ -51,17 +57,22 @@ internal object ConvolutionPrecision {
     /** The names in an expression. [exposed] are compared, returned, indices or arguments of unknown calls. */
     private class Uses(val direct: Set<String>, val exposed: Set<String>)
 
-    fun apply(source: String, precision: ComputePrecision): String {
-        if (precision == ComputePrecision.HIGH) return source
+    fun apply(source: String, precision: ComputePrecision): String = lower(source, precision).source
+
+    fun lower(source: String, precision: ComputePrecision): LoweredSource {
+        if (precision == ComputePrecision.HIGH) return LoweredSource(source, precision, null)
         val macros = mutableMapOf<String, MutableList<Macro>>()
         val tokens = GlslTokens.tokenize(source, macros)
-        val edits = Scan(tokens, macros).edits(precision).toMutableMap()
+        val lowering = Scan(tokens, macros).lowering(precision)
+        val edits = lowering.edits.toMutableMap()
         if (edits.values.any { it.second == "$QUALIFIER " }) {
             // The preamble puts this line after the extensions and before every declaration.
             edits[source.indexOf(DEFAULT_PRECISION) + DEFAULT_PRECISION.length] = 0 to DEFINITION
         }
-        return edited(source, edits)
+        return LoweredSource(edited(source, edits), lowering.precision, lowering.refusal)
     }
+
+    private class Lowering(val edits: Map<Int, Pair<Int, String>>, val precision: ComputePrecision, val refusal: String?)
 
     private class Scan(private val tokens: List<Token>, private val macros: Map<String, List<Macro>>) {
         private val text = tokens.map { it.text }
@@ -73,7 +84,7 @@ internal object ConvolutionPrecision {
         /** Integers, uniforms and everything else a position or a size may come from. */
         private val positional = declarations.filter { !isFloat(it.type.text) }.flatMap { it.names }.toSet() + uniforms()
 
-        fun edits(precision: ComputePrecision): Map<Int, Pair<Int, String>> {
+        fun lowering(precision: ComputePrecision): Lowering {
             val sums = mutableMapOf<String, Int>()
             val features = mutableSetOf<String>()
             for (assignment in assignments) {
@@ -96,10 +107,24 @@ internal object ConvolutionPrecision {
             }
             // A product in one precision and a sum in the other need a conversion for every term.
             // On Mali-G715 that made ArtCNN almost three times slower than `highp`.
-            val whole = lowerable.flatMap { it.names }.containsAll(features + accumulators)
-            return lowerable
-                .filter { it.shared || whole && precision == ComputePrecision.MIXED }
-                .associate { it.type.start to (0 to if (it.type.text in macros) "$QUALIFIER " else "mediump ") }
+            val kept = features + accumulators - lowerable.flatMap { it.names }.toSet()
+            val whole = kept.isEmpty() && precision == ComputePrecision.MIXED
+            val lowered = lowerable.filter { it.shared || whole }
+            val reached = when {
+                lowered.isEmpty() -> ComputePrecision.HIGH
+                whole -> ComputePrecision.MIXED
+                else -> ComputePrecision.MIXED_STORAGE
+            }
+            return Lowering(
+                edits = lowered.associate { it.type.start to (0 to if (it.type.text in macros) "$QUALIFIER " else "mediump ") },
+                precision = reached,
+                refusal = when {
+                    reached == precision -> null
+                    accumulators.isEmpty() -> "it has no convolution"
+                    kept.isNotEmpty() -> "highp is needed for ${kept.sorted().joinToString()}"
+                    else -> "it keeps no feature maps in workgroup memory"
+                },
+            )
         }
 
         /** Names whose value may reach a position or a condition, or come from a position. */

@@ -128,9 +128,63 @@ public class ShaderDiagnostics internal constructor() {
      */
     @Volatile public var lumaPackingEnabled: Boolean = true
 
-    /** How many programs of the latest graph came from a [ShaderProgramCache]. */
-    @Volatile public var programsFromCache: Int = 0
+    /** True when the running graph stores four luma pixels in one texel, see [lumaPackingEnabled]. */
+    @Volatile public var lumaPackingActive: Boolean = false
         internal set
+
+    /** How many draws [passMergingEnabled] saves in the running graph: 8 when 17 passes run as 9. */
+    @Volatile public var mergedPassCount: Int = 0
+        internal set
+
+    @Volatile internal var loweredPasses: Lazy<List<LoweredPass>> = lazyOf(emptyList())
+
+    /**
+     * The lowest precision that any compute pass of the running graph got. [optimizationRefusals]
+     * lists the passes that got less than requested. This is what the library asks for in the
+     * source: a driver may still compute `mediump` in `highp`.
+     *
+     * Read on demand: the first read after a start from a [ShaderProgramCache] analyses the source.
+     */
+    public val effectiveComputePrecision: ComputePrecision
+        get() = loweredPasses.value.maxOfOrNull { it.precision } ?: ComputePrecision.HIGH
+
+    /** How many programs the latest configuration took from a [ShaderProgramCache]. */
+    @Volatile public var programCacheHits: Int = 0
+        internal set
+
+    /**
+     * How many programs it had to compile although a [ShaderProgramCache] was set. Includes
+     * programs that the driver then rejected. Without a cache both counts are zero.
+     */
+    @Volatile public var programCacheMisses: Int = 0
+        internal set
+
+    @Volatile internal var refusals: List<OptimizationRefusal> = emptyList()
+
+    /**
+     * Why requested optimizations were not applied, or not everywhere. Empty for what is turned
+     * off. After a fallback see [ShaderGraphRuntimeStats.degradedReason] instead.
+     * Read on demand, like [effectiveComputePrecision].
+     */
+    public val optimizationRefusals: List<OptimizationRefusal>
+        get() = refusals + loweredPasses.value.mapNotNull { pass ->
+            pass.refusal?.let { OptimizationRefusal(ShaderOptimization.COMPUTE_PRECISION, pass.description, it) }
+        }
+
+    internal fun resetPlanning() {
+        lumaPackingActive = false
+        mergedPassCount = 0
+        loweredPasses = lazyOf(emptyList())
+        programCacheHits = 0
+        programCacheMisses = 0
+        refusals = emptyList()
+    }
+
+    internal fun countProgram(lookup: CacheLookup) {
+        if (lookup == CacheLookup.HIT) programCacheHits++ else programCacheMisses++
+        val refusal = lookup.refusal?.let { OptimizationRefusal(ShaderOptimization.PROGRAM_CACHE, null, it) } ?: return
+        if (refusal !in refusals) refusals += refusal
+    }
 
     /** Logical intermediate traffic of the running graph. Null before configuration or on fallback. */
     @Volatile public var traffic: ShaderTrafficEstimate? = null

@@ -13,6 +13,10 @@ class PassMergingTest {
     private fun names(plan: GraphPlan) = plan.passes.map { it.pass.desc }
     private fun merged(vararg passes: String) = plan(passes.joinToString("\n")).merged()
 
+    private fun refusals(vararg passes: String): List<Pair<String?, String>> = buildList {
+        plan(passes.joinToString("\n")).merged { pass, reason -> add(pass?.pass?.desc to reason) }
+    }
+
     private val left = pass(hook("HOOKED_texOff(vec2(-1, 0))"), "A")
     private val right = pass(hook("HOOKED_texOff(vec2(1, 0))"), "B")
     private val blend = pass(hook("A_texOff(vec2(0, 1)) + B_texOff(vec2(0, 1))"), binds = "A B")
@@ -93,6 +97,17 @@ class PassMergingTest {
         assertEquals(3, merged(left, pass(hook("L_tex(vec2(0.5))"), "B", "L"), blend, table).passes.size, "nothing shared")
     }
 
+    @Test fun everySeparatePassHasItsReason() {
+        assertEquals(listOf<Pair<String?, String>>("MAIN" to "it may read A at other pixels than its own"), refusals(left, right, blend))
+        assertEquals("it may read A at other pixels than its own", refusals(left, pass(hook("A_texOff(1)"), binds = "A")).single().second)
+        assertEquals("their sizes differ", refusals(left, pass(hook("HOOKED_texOff(1)"), "B", more = "//!WIDTH HOOKED.w 2 /"), blend).first().second)
+        val doubled = plan(asset("FSRCNNX_x2_8-0-4-1.glsl"))
+        var refused = 0
+        assertEquals(doubled.merged { _, _ -> refused++ }.passes.size - 1, refused)
+        val chain = List(5) { pass(hook("HOOKED_texOff(0) * 0.5")) }.toTypedArray()
+        assertEquals(listOf("a draw takes at most 4 passes"), refusals(*chain).map { it.second })
+    }
+
     @Test fun atMostTwoOutputs() {
         val third = pass(hook("HOOKED_texOff(2)"), "C")
         val end = pass(hook("A_texOff(1) + B_texOff(1) + C_texOff(1)"), binds = "A B C")
@@ -129,6 +144,16 @@ class PassMergingTest {
                 "sub-pixel convolution 1", "aggregation + <merge-planes>",
             ), names,
         )
+    }
+
+    /** Pictures of these prove nothing about merging. A device test needs a shader that does merge. */
+    @Test fun otherAssetsHaveNothingToMerge() {
+        for (name in listOf("Anime4K_Upscale_CNN_x2_S.glsl", "KrigBilateral.glsl", "SSimSuperRes.glsl", "ravu-r3.hook")) {
+            val plan = plan(asset(name))
+            var refused = 0
+            assertEquals(plan, plan.merged { _, _ -> refused++ }, name)
+            assertEquals(plan.passes.size - 1, refused, name)
+        }
     }
 
     @Test fun splittingRestoresTheOriginalPasses() {

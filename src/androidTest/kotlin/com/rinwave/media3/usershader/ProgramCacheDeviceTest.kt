@@ -32,8 +32,10 @@ class ProgramCacheDeviceTest {
         instrumentation.context.assets.open("usershader/$name").bufferedReader().use { it.readText() },
     )
 
-    /** The picture and the number of programs from the cache. Every call is a new GL context. */
-    private fun run(document: ShaderDocument, cached: Boolean = true, merging: Boolean = false): Pair<IntArray, Int> =
+    private class Drawn(val pixels: IntArray, val hits: Int, val misses: Int, val merged: Int, val refusals: List<OptimizationRefusal>)
+
+    /** Every call is a new GL context. */
+    private fun run(document: ShaderDocument, cached: Boolean = true, merging: Boolean = false): Drawn =
         UserShaderImageProcessor(document, targetSize = Size(128, 72)).use {
             if (cached) it.programCache = ShaderProgramCache(folder, 1 shl 24)
             it.diagnostics.passMergingEnabled = merging
@@ -41,7 +43,7 @@ class ProgramCacheDeviceTest {
             assertNull(result.stats.degradedReason)
             val pixels = IntArray(result.bitmap.width * result.bitmap.height)
             result.bitmap.getPixels(pixels, 0, result.bitmap.width, 0, 0, result.bitmap.width, result.bitmap.height)
-            pixels to it.diagnostics.programsFromCache
+            it.diagnostics.run { Drawn(pixels, programCacheHits, programCacheMisses, mergedPassCount, optimizationRefusals) }
         }
 
     private fun files() = folder.listFiles().orEmpty()
@@ -51,14 +53,20 @@ class ProgramCacheDeviceTest {
             for (merging in listOf(false, true)) {
                 folder.deleteRecursively()
                 val document = asset(name)
-                val (expected, none) = run(document, cached = false, merging)
-                assertEquals(0, none)
-                assertTrue(expected.contentEquals(run(document, merging = merging).first), name)
+                val plain = run(document, cached = false, merging)
+                val expected = plain.pixels
+                assertEquals(0 to 0, plain.hits to plain.misses)
+                assertEquals(merging && name.startsWith("FSRCNNX"), plain.merged > 0, "$name: ${plain.refusals}")
+                val first = run(document, merging = merging)
+                assertTrue(expected.contentEquals(first.pixels), name)
                 val stored = files().size
                 assertTrue(stored > 1, "this driver stores no programs")
-                val (actual, hits) = run(document, merging = merging)
-                assertTrue(hits >= stored, "$name: $hits of $stored")
-                assertTrue(expected.contentEquals(actual), name)
+                assertTrue(first.misses >= stored, "$name: ${first.misses} of $stored")
+                val second = run(document, merging = merging)
+                assertTrue(second.hits >= stored, "$name: ${second.hits} of $stored")
+                assertEquals(0, second.misses, name)
+                assertEquals(first.merged, second.merged, name)
+                assertTrue(expected.contentEquals(second.pixels), name)
                 assertEquals(stored, files().size)
             }
         }
@@ -67,7 +75,7 @@ class ProgramCacheDeviceTest {
     /** The checksum is right in all of these, so only the driver can refuse them. */
     @Test fun survivesProgramsThatTheDriverRefuses() {
         val document = asset("Anime4K_Upscale_CNN_x2_S.glsl")
-        val (expected, _) = run(document)
+        val expected = run(document).pixels
         val kept = files().associate { it.name to it.readBytes() }
         fun file(format: Int, bytes: ByteArray) = ByteBuffer.allocate(16 + bytes.size)
             .putInt(0x55535031).putInt(format).putLong(CRC32().apply { update(bytes) }.value).put(bytes).array()
@@ -80,10 +88,11 @@ class ProgramCacheDeviceTest {
                 val format = ByteBuffer.wrap(content).getInt(4)
                 File(folder, name).writeBytes(damage(format, content.copyOfRange(16, content.size)))
             }
-            val (actual, hits) = run(document)
-            assertEquals(0, hits, why)
-            assertTrue(expected.contentEquals(actual), why)
-            assertTrue(run(document).second > 0, "$why: not stored again")
+            val actual = run(document)
+            assertEquals(0, actual.hits, why)
+            assertTrue(actual.refusals.any { it.optimization == ShaderOptimization.PROGRAM_CACHE }, why)
+            assertTrue(expected.contentEquals(actual.pixels), why)
+            assertTrue(run(document).hits > 0, "$why: not stored again")
         }
     }
 
@@ -144,7 +153,7 @@ class ProgramCacheDeviceTest {
             program.drawFrame(ids[0], 0)
             glFinish()
             val drawn = System.nanoTime()
-            return "%d + %d ms, %d cached".format((configured - begin) / 1_000_000, (drawn - configured) / 1_000_000, diagnostics.programsFromCache)
+            return "%d + %d ms, %d cached".format((configured - begin) / 1_000_000, (drawn - configured) / 1_000_000, diagnostics.programCacheHits)
         } finally {
             program.release()
             egl.releaseCurrent()

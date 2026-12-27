@@ -49,10 +49,21 @@ class DirectOutputTest {
     @Test fun packedLumaIsTheSamePicture() {
         for (name in listOf("CuNNy-2x12-DS.glsl", "CuNNy-fast-DS.glsl", "ravu-lite-r3.hook")) for (direct in listOf(true, false)) {
             val separate = render(name, direct, packing = false)
-            val packed = render(name, direct)
+            val packed = render(name, direct, packs = true)
             assertEquals(name, separate.size, packed.size)
             assertEquals("$name: different values", 0, separate.indices.count { separate[it] != packed[it] })
         }
+    }
+
+    @Test fun saysWhyLumaStaysUnpacked() {
+        val effect = UserShaderGlEffect(shader("FSRCNNX_x2_8-0-4-1.glsl"))
+        active(effect, effect.diagnostics)
+        assertEquals(false, effect.diagnostics.lumaPackingActive)
+        assertEquals(listOf(ShaderOptimization.LUMA_PACKING), effect.diagnostics.optimizationRefusals.map { it.optimization })
+        // What is turned off is not refused.
+        effect.diagnostics.lumaPackingEnabled = false
+        active(effect, effect.diagnostics)
+        assertEquals(emptyList<OptimizationRefusal>(), effect.diagnostics.optimizationRefusals)
     }
 
     @Test fun copiesWhenTheFrameNeedsMoreThanTheLastPass() {
@@ -116,7 +127,7 @@ class DirectOutputTest {
         }
     }
 
-    private fun render(name: String, direct: Boolean, packing: Boolean = true): FloatArray {
+    private fun render(name: String, direct: Boolean, packing: Boolean = true, packs: Boolean = false): FloatArray {
         val effect = UserShaderGlEffect(shader(name)) { assertEquals(name, null, it.degradedReason) }
         effect.diagnostics.directRenderingEnabled = direct
         effect.diagnostics.lumaPackingEnabled = packing
@@ -124,6 +135,7 @@ class DirectOutputTest {
         try {
             val output = draw(program)
             assertEquals(name, direct, effect.diagnostics.directRenderingActive)
+            assertEquals("$name: ${effect.diagnostics.optimizationRefusals}", packs, effect.diagnostics.lumaPackingActive)
             glBindFramebuffer(GL_FRAMEBUFFER, output.fboId)
             val pixels = ByteBuffer.allocateDirect(output.width * output.height * 16).order(ByteOrder.nativeOrder())
             glReadPixels(0, 0, output.width, output.height, GL_RGBA, GL_FLOAT, pixels)

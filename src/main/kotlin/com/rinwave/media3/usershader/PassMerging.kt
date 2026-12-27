@@ -13,16 +13,20 @@ internal data class SecondOutput(val save: String, val value: String)
  * On FSRCNNX x2 8-0-4-1 this saves about 15 % on Mali-G715 and 25 % on Adreno 730. A pass stays
  * separate unless its source proves that the merged one computes the same. Heavy passes stay
  * separate too, because a shader that runs out of registers loses more than merging saves.
+ * [onRefused] gets every pass that is not drawn together with the one before it.
  */
-internal fun GraphPlan.merged(maxReads: Int = PassMerging.READS): GraphPlan {
+internal fun GraphPlan.merged(maxReads: Int = PassMerging.READS, onRefused: OnRefused = { _, _ -> }): GraphPlan {
     val merging = PassMerging(this, maxReads)
     val result = mutableListOf<PlannedPass>()
     var index = 0
     while (index < passes.size) {
+        merging.refusal = null
         val length = (minOf(PassMerging.MAX_PASSES, passes.size - index) downTo 2)
             .firstOrNull { merging.merge(index, it)?.also(result::add) != null }
         if (length == null) result += passes[index]
         index += length ?: 1
+        // The last attempt that failed was one pass longer than what is drawn now.
+        if (index < passes.size) onRefused(passes[index], merging.refusal ?: "a draw takes at most ${PassMerging.MAX_PASSES} passes")
     }
     return copy(passes = result)
 }
@@ -40,6 +44,8 @@ internal class PassMerging(plan: GraphPlan, private val maxReads: Int) {
     /** What [member] found, by first pass and pass. A longer run repeats the shorter ones. */
     private val members = mutableMapOf<Pair<Int, Int>, Member?>()
     private val textureReads = mutableMapOf<String, Boolean>()
+    /** Why the latest [merge] that returned null did so. */
+    var refusal: String? = null
     private val eligible = passes.map { !unsupported.containsMatchIn(it.pass.body) }
 
     init {
@@ -58,15 +64,17 @@ internal class PassMerging(plan: GraphPlan, private val maxReads: Int) {
 
     private fun slot(name: String, step: PlannedPass) = ShaderGraphPlanner.canonicalStage(name, step.stage)
 
+    private fun refuse(reason: String): Nothing? = null.also { refusal = reason }
+
     /** The passes from [first] on as one, or null. */
     fun merge(first: Int, count: Int): PlannedPass? {
         val run = first until first + count
         val lead = passes[first]
-        if (run.any { !fits(it, lead) }) return null
+        run.firstNotNullOfOrNull { obstacle(it, lead) }?.let { return refuse(it) }
         val outputs = run.filter { lastUse[it] >= first + count }
-        if (outputs.size !in 1..MAX_OUTPUTS) return null
+        if (outputs.size > MAX_OUTPUTS) return refuse("together they write more than $MAX_OUTPUTS textures that others read")
         // An unread pass would run for nothing, but then it is not worth a rule of its own.
-        if (run.any { lastUse[it] < 0 }) return null
+        if (outputs.isEmpty() || run.any { lastUse[it] < 0 }) return refuse("nothing reads one of the results")
 
         val binds = linkedSetOf<String>()
         val slots = mutableSetOf<String>()
@@ -78,16 +86,18 @@ internal class PassMerging(plan: GraphPlan, private val maxReads: Int) {
             val step = passes[i]
             val inner = producers[i].filterValues { it >= first }
             val outer = step.pass.binds.filter { slot(it, step) !in inner }
-            if (i > first && inner.isEmpty() && outer.none { slot(it, step) in slots }) return null
+            if (i > first && inner.isEmpty() && outer.none { slot(it, step) in slots }) return refuse("they share no input")
+            // A missing member is looked for again, which also repeats its reason.
             val member = members.getOrPut(first to i) { member(i, first, inner) } ?: return null
             reads += member.source.work.reads
             kept += member.source.work.kept
-            if (reads > maxReads || kept > MAX_KEPT) return null
+            if (reads > maxReads) return refuse("together they read $reads texels, more than $maxReads")
+            if (kept > MAX_KEPT) return refuse("together they keep $kept texels in variables, more than $MAX_KEPT")
             binds += outer
             slots += outer.map { slot(it, step) }
-            body.append(member.isolated ?: return null).append('\n')
+            body.append(member.isolated ?: return refuse("its names cannot be told apart safely")).append('\n')
         }
-        if (binds.size > MAX_TEXTURES) return null
+        if (binds.size > MAX_TEXTURES) return refuse("together they read more than $MAX_TEXTURES textures")
         body.append("vec4 hook() {\n")
         for (i in run) body.append("  ${value(i - first)} = mg${i - first}_hook();\n")
         body.append("  return ${value(outputs[0] - first)};\n}\n")
@@ -153,10 +163,11 @@ internal class PassMerging(plan: GraphPlan, private val maxReads: Int) {
         val source = sources[index] ?: Source(withoutComments(step.pass.body)).also { sources[index] = it }
         if (inner.isEmpty()) return Member(source, index - first)
         var text = source.text
-        if (derivative.containsMatchIn(text)) return null
+        if (derivative.containsMatchIn(text)) return refuse("it uses derivatives of the previous result")
         for ((name, producer) in inner) {
             val symbols = (step.pass.binds + UserShaderParser.HOOKED + step.hook).distinct().filter { slot(it, step) == name }
-            for (symbol in symbols) text = inlined(text, symbol, value(producer - first), step) ?: return null
+            for (symbol in symbols) text = inlined(text, symbol, value(producer - first), step)
+                ?: return refuse("it may read $symbol at other pixels than its own")
         }
         return Member(Source(text), index - first)
     }
@@ -166,12 +177,18 @@ internal class PassMerging(plan: GraphPlan, private val maxReads: Int) {
         val isolated: String? by lazy { source.declared?.let { renamed(source.text, it, "mg${part}_") } }
     }
 
-    private fun fits(index: Int, lead: PlannedPass): Boolean = with(passes[index].pass) {
+    /** Why pass [index] cannot be in one draw with [lead], whatever they compute. */
+    private fun obstacle(index: Int, lead: PlannedPass): String? = with(passes[index].pass) {
         val step = passes[index]
-        compute == null && offset == null && step.outWidth == lead.outWidth && step.outHeight == lead.outHeight &&
-            step.stage == lead.stage && step.hook == lead.hook &&
-            parameters == lead.pass.parameters && parameterValues == lead.pass.parameterValues &&
-            eligible[index]
+        when {
+            compute != null -> "compute passes are never merged"
+            offset != null -> "a pass has an //!OFFSET"
+            step.outWidth != lead.outWidth || step.outHeight != lead.outHeight -> "their sizes differ"
+            step.stage != lead.stage || step.hook != lead.hook -> "their hooks differ"
+            parameters != lead.pass.parameters || parameterValues != lead.pass.parameterValues -> "their parameters differ"
+            !eligible[index] -> "a pass uses GLSL that merging does not support"
+            else -> null
+        }
     }
 
     private fun value(part: Int) = "mg_value$part"
@@ -183,7 +200,7 @@ internal class PassMerging(plan: GraphPlan, private val maxReads: Int) {
         val result = text
             .replace(Regex("""\b${name}_tex\s*\(\s*${name}_pos\s*\)"""), value)
             .replace(Regex("""\b${name}_texOff\s*\(\s*$ZERO\s*\)"""), value)
-            // [fits] gives both passes the same size.
+            // [obstacle] gives both passes the same size.
             .replace(Regex("""\btexelFetch\s*\(\s*${name}_raw\s*,\s*ivec2\(gl_FragCoord\.xy\)\s*,\s*0\s*\)"""), value)
             .replace(Regex("""\b${name}_pos\b"""), "v_texcoord")
             .replace(Regex("""\b${name}_size\b"""), size)

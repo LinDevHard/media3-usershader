@@ -63,7 +63,10 @@ class PackedLumaTest {
 
     @Test fun staysUnpackedWithoutProof() {
         assertNotNull(plan(doubler()).packedLuma())
-        fun refused(why: String, source: String) = assertNull(plan(source).packedLuma(), why)
+        fun refused(why: String, source: String) {
+            val reasons = refusals(plan(source))
+            assertEquals("out", reasons.single().first, "$why: $reasons")
+        }
         refused("missing pixel", doubler(stores.take(3)))
         refused("same pixel twice", doubler(stores.take(3) + stores[0]))
         refused("fifth store", doubler(stores + stores[0]))
@@ -81,6 +84,24 @@ class PackedLumaTest {
         refused("size of the target", doubler(before = "r0.x += float(imageSize(out_image).x);"))
         refused("one thread per pixel", doubler(layout = "16 16 16 16"))
         refused("whole vector", doubler(corners.map { "imageStore(out_image, opos + ivec2($it), r0);" }))
+    }
+
+    /** The passes and reasons that keep [plan] unpacked. */
+    private fun refusals(plan: GraphPlan): List<Pair<String?, String>> {
+        val refusals = mutableListOf<Pair<String?, String>>()
+        assertNull(plan.packedLuma { pass, reason -> refusals += pass?.pass?.desc to reason })
+        return refusals
+    }
+
+    @Test fun refusalNamesTheReason() {
+        fun reason(source: String) = refusals(plan(source)).single().second
+        assertEquals("LUMA_pos depends on the size of the target", reason(doubler(before = "r0 += LUMA_tex(LUMA_pos);")))
+        assertEquals("something stands between its stores", reason(doubler(listOf(stores[0], "r0 = r0.wzyx;") + stores.drop(1))))
+        assertEquals("its stores may not fill exactly one 2x2 block per invocation", reason(doubler(stores.take(3))))
+        val reader = "\n//!DESC reader\n//!HOOK LUMA\n//!BIND HOOKED\n//!BIND LUMA\n//!SAVE X\nvec4 hook() { return LUMA_tex(LUMA_pos); }\n"
+        assertEquals("another pass reads its result", reason(doubler(after = reader)))
+        assertEquals("the graph does not process luma on its own", reason(asset("Anime4K_Upscale_CNN_x2_S.glsl")))
+        plan(doubler()).packedLuma { _, reason -> fail(reason) }
     }
 
     /** Every version compiles, so the fallback for driver errors would not catch a wrong picture. */

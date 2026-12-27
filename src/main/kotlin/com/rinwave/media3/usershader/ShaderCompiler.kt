@@ -29,7 +29,14 @@ internal interface ShaderCompilerApi {
  * One GLSL stage. [text] is what the driver compiles. It is made from [raw] on demand, because a
  * cached program needs only the key: [raw], [options] and the driver decide the text completely.
  */
-internal class StageSource(val type: Int, val raw: String, val options: String = "", adapt: (String) -> String = { it }) {
+internal class StageSource(
+    val type: Int,
+    val raw: String,
+    val options: String = "",
+    /** The precision of a compute stage. Like [text] it is found on demand. */
+    val lowered: Lazy<LoweredSource>? = null,
+    adapt: (String) -> String = { it },
+) {
     val text: String by lazy { adapt(raw) }
 }
 
@@ -53,11 +60,20 @@ internal fun PlannedPass.stages(
         )
     }
     val source = ShaderPreamble.computeSource(pass, compute, hook, document, paramValues)
+    val lowered = lazy { ConvolutionPrecision.lower(ShaderPreamble.adapt(source), precision) }
     return listOf(
-        StageSource(GLES31.GL_COMPUTE_SHADER, source, "shared=${caps.sharedMemoryLimit} precision=$precision") {
-            ShaderPreamble.adaptCompute(it, compute, caps.sharedMemoryLimit, precision)
+        StageSource(GLES31.GL_COMPUTE_SHADER, source, "shared=${caps.sharedMemoryLimit} precision=$precision", lowered) {
+            SharedMemory.fit(lowered.value.source, compute, caps.sharedMemoryLimit)
         },
     )
+}
+
+/** What a [ShaderProgramCache] had for one program. [refusal] is set when it could not do its work. */
+internal enum class CacheLookup(val refusal: String? = null) {
+    HIT,
+    ABSENT,
+    REJECTED("the driver rejected a stored program"),
+    UNSUPPORTED("the driver cannot store programs"),
 }
 
 /** Takes the program of [stages] from [cache], or compiles and stores it. The caller owns the result. */
@@ -65,17 +81,24 @@ internal fun loadOrCompile(
     stages: List<StageSource>,
     cache: ShaderProgramCache?,
     driver: ShaderCompilerApi = GlesShaderCompiler,
-    onHit: () -> Unit = {},
+    onLookup: (CacheLookup) -> Unit = {},
 ): Int {
     fun compile(keepBinary: Boolean) = compileShaderProgram(stages.map { it.type to it.text }, driver, keepBinary)
-    val identity = (if (cache == null) null else driver.binaryIdentity) ?: return compile(keepBinary = false)
+    if (cache == null) return compile(keepBinary = false)
+    val identity = driver.binaryIdentity
+    if (identity == null) {
+        onLookup(CacheLookup.UNSUPPORTED)
+        return compile(keepBinary = false)
+    }
     val key = ShaderProgramCache.key(identity, stages)
-    cache!!.load(key)?.let { binary ->
+    val stored = cache.load(key)
+    if (stored != null) {
         val program = driver.createProgram()
-        if (driver.loadBinary(program, binary)) return program.also { onHit() }
+        if (driver.loadBinary(program, stored)) return program.also { onLookup(CacheLookup.HIT) }
         driver.deleteProgram(program)
         cache.remove(key)
     }
+    onLookup(if (stored == null) CacheLookup.ABSENT else CacheLookup.REJECTED)
     return compile(keepBinary = true).also { program -> driver.binary(program)?.let { cache.store(key, it) } }
 }
 

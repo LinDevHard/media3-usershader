@@ -41,6 +41,27 @@ class ConvolutionPrecisionTest {
         assertEquals(stored.replace(" float f", " mediump float f").replace(" vec4 sum", " mediump vec4 sum"), mixed(source))
     }
 
+    @Test fun `the reached precision and the reason are reported`() {
+        fun reached(source: String, precision: ComputePrecision) =
+            ConvolutionPrecision.lower(source, precision).let { it.precision to it.refusal }
+        for (precision in ComputePrecision.entries) assertEquals(precision to null, reached(pass(), precision))
+        assertEquals(ComputePrecision.HIGH to "it has no convolution", reached(pass(terms = 3), ComputePrecision.MIXED))
+        val high = pass().replace("vec4 sum", "highp vec4 sum")
+        assertEquals(ComputePrecision.MIXED_STORAGE to "highp is needed for sum", reached(high, ComputePrecision.MIXED))
+        assertEquals(ComputePrecision.MIXED_STORAGE to null, reached(high, ComputePrecision.MIXED_STORAGE))
+        assertEquals(ComputePrecision.HIGH, reached(pass(extra = "int id = int(f);"), ComputePrecision.MIXED).first)
+    }
+
+    @Test fun `diagnostics report the lowest precision and every pass that got less`() {
+        val diagnostics = ShaderDiagnostics()
+        assertEquals(ComputePrecision.HIGH, diagnostics.effectiveComputePrecision)
+        diagnostics.loweredPasses = lazyOf(listOf(
+            LoweredPass("a", ComputePrecision.HIGH, "why"), LoweredPass("b", ComputePrecision.MIXED, null),
+        ))
+        assertEquals(ComputePrecision.MIXED, diagnostics.effectiveComputePrecision)
+        assertEquals(listOf(OptimizationRefusal(ShaderOptimization.COMPUTE_PRECISION, "a", "why")), diagnostics.optimizationRefusals)
+    }
+
     @Test fun `a colour matrix is not a convolution`() {
         val source = pass(terms = 3)
         assertEquals(source, mixed(source))

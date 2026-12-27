@@ -67,7 +67,7 @@ class ComputePrecisionTest {
         """.trimIndent()
         val gray = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff808080.toInt()) }
         for (precision in ComputePrecision.entries) {
-            val pixels = render("threshold", shader, gray, precision, scale = 1)
+            val pixels = render("threshold", shader, gray, precision, scale = 1, reached = ComputePrecision.HIGH)
             assertEquals("$precision", setOf(1f), pixels.toSet())
         }
     }
@@ -99,7 +99,7 @@ class ComputePrecisionTest {
         return render(name, source, bitmap, precision, scale = 2)
     }
 
-    private fun render(name: String, source: String, bitmap: Bitmap, precision: ComputePrecision, scale: Int): FloatArray {
+    private fun render(name: String, source: String, bitmap: Bitmap, precision: ComputePrecision, scale: Int, reached: ComputePrecision = precision): FloatArray {
         val effect = UserShaderGlEffect(UserShaderParser.parse(source)) { assertEquals(name, null, it.degradedReason) }
         effect.computePrecision = precision
         val program = effect.toGlShaderProgram(instrumentation.targetContext, false)
@@ -120,6 +120,7 @@ class ComputePrecisionTest {
             program.queueInputFrame(DefaultGlObjectsProvider(), GlTextureInfo(texture[0], -1, -1, bitmap.width, bitmap.height), 0)
             val frame = checkNotNull(output)
             // Otherwise this would compare `highp` with itself.
+            assertEquals("$name: ${effect.diagnostics.optimizationRefusals}", reached, effect.diagnostics.effectiveComputePrecision)
             assertEquals("$name must scale the picture by $scale", bitmap.width * scale, frame.width)
             glBindFramebuffer(GL_FRAMEBUFFER, frame.fboId)
             val pixels = ByteBuffer.allocateDirect(frame.width * frame.height * 16).order(ByteOrder.nativeOrder())

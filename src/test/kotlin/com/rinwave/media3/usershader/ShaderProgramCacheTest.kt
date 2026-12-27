@@ -11,6 +11,8 @@ class ShaderProgramCacheTest {
 
     @AfterTest fun cleanUp() { folder.deleteRecursively() }
 
+    private val lookups = mutableListOf<CacheLookup>()
+    private fun lookUp(lookup: CacheLookup) { lookups += lookup }
     private var adapted = 0
     private fun stages(text: String = "main", options: String = "") =
         listOf(StageSource(1, "vertex"), StageSource(2, text, options) { adapted++; "adapted $it" })
@@ -19,16 +21,17 @@ class ShaderProgramCacheTest {
         loadOrCompile(stages(), cache(), Driver())
         assertEquals(1, adapted)
         val restarted = Driver()
-        var hits = 0
-        loadOrCompile(stages(), cache(), restarted) { hits++ }
+        loadOrCompile(stages(), cache(), restarted, ::lookUp)
         assertEquals(1, adapted)
         assertEquals(emptyList(), restarted.compiled)
-        assertEquals(1, hits)
+        assertEquals(listOf(CacheLookup.HIT), lookups)
     }
 
     @Test fun withoutCacheOrBinariesItJustCompiles() {
-        loadOrCompile(stages(), null, Driver())
-        loadOrCompile(stages(), cache(), Driver(identity = null))
+        loadOrCompile(stages(), null, Driver(), ::lookUp)
+        assertEquals(emptyList(), lookups)
+        loadOrCompile(stages(), cache(), Driver(identity = null), ::lookUp)
+        assertEquals(listOf(CacheLookup.UNSUPPORTED), lookups)
         assertEquals(emptyList(), files())
         assertEquals(2, adapted)
     }
@@ -59,10 +62,24 @@ class ShaderProgramCacheTest {
     @Test fun aRefusedProgramIsCompiledAgain() {
         loadOrCompile(stages(), cache(), Driver())
         val driver = Driver(accepts = false)
-        val program = loadOrCompile(stages(), cache(), driver) { fail("not a hit") }
+        val program = loadOrCompile(stages(), cache(), driver, ::lookUp)
+        assertEquals(listOf(CacheLookup.REJECTED), lookups)
         assertEquals(2, driver.compiled.size)
         assertEquals(setOf(program), driver.live)
         assertEquals(1, files().size)
+    }
+
+    @Test fun diagnosticsCountLookupsAndNameEachProblemOnce() {
+        val diagnostics = ShaderDiagnostics()
+        for (lookup in listOf(CacheLookup.ABSENT, CacheLookup.HIT, CacheLookup.REJECTED, CacheLookup.REJECTED)) diagnostics.countProgram(lookup)
+        assertEquals(1 to 3, diagnostics.programCacheHits to diagnostics.programCacheMisses)
+        assertEquals(
+            listOf(OptimizationRefusal(ShaderOptimization.PROGRAM_CACHE, null, "the driver rejected a stored program")),
+            diagnostics.optimizationRefusals,
+        )
+        diagnostics.resetPlanning()
+        assertEquals(0 to 0, diagnostics.programCacheHits to diagnostics.programCacheMisses)
+        assertEquals(emptyList(), diagnostics.optimizationRefusals)
     }
 
     @Test fun oldestUseGoesFirst() {

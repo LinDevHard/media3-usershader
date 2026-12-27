@@ -431,8 +431,8 @@ on Mali-G715. [Measurements](docs/startup.md).
 The cache takes up to 16 MiB in the app's code cache folder and drops what was unused
 longest. Android empties the folder when the app is updated. A system or driver update
 makes the old programs unused. Files that are damaged or that the driver refuses are
-compiled again. `clear()` deletes everything, and `diagnostics.programsFromCache`
-tells how many programs of the current graph came from the cache.
+compiled again. `clear()` deletes everything. `diagnostics.programCacheHits` and
+`programCacheMisses` count the programs of the latest configuration.
 
 #### Merging passes (0.4.0)
 
@@ -463,6 +463,27 @@ width and height.
 
 Set `effect.diagnostics.lumaPackingEnabled = false` before preparing the player to
 turn it off. [Measurements](docs/luma-packing.md).
+
+#### What was really optimized (0.4.0)
+
+An optimization that cannot be proven safe, or that the driver rejects, is left out
+and the picture stays right. `effect.diagnostics` tells what the running graph uses:
+
+- `lumaPackingActive`
+- `mergedPassCount`: the draws that merging saves
+- `effectiveComputePrecision`: the lowest precision that any compute pass got
+- `programCacheHits` and `programCacheMisses`
+
+`optimizationRefusals` lists what was requested but not done, with the pass and the
+reason. What you turned off is not listed. Log it, but do not compare the text: the
+wording may change.
+
+```kotlin
+effect.diagnostics.optimizationRefusals.forEach { Log.i(TAG, "${it.optimization} ${it.pass}: ${it.reason}") }
+```
+
+Read these after the graph is configured. If the whole shader fell back to the original
+video, all of them are off and `ShaderGraphRuntimeStats.degradedReason` has the cause.
 
 #### Perfetto system tracing
 

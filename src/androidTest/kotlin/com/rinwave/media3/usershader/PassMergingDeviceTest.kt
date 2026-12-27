@@ -21,17 +21,36 @@ class PassMergingDeviceTest {
     private val arguments = InstrumentationRegistry.getArguments()
 
     @Test fun matchesSeparatePasses() {
-        for (name in listOf(
-            "Anime4K_Upscale_CNN_x2_S.glsl", "FSRCNNX_x2_8-0-4-1.glsl", "KrigBilateral.glsl", "SSimSuperRes.glsl", "ravu-r3.hook",
+        fun pass(save: String, binds: String, hook: String, globals: String = "") =
+            "//!HOOK MAIN\n${binds.split(' ').joinToString("") { "//!BIND $it\n" }}//!SAVE $save\n//!DESC $save\n$globals\nvec4 hook() { return $hook; }\n"
+        // Sampling its own pixel is not exact on Adreno: the separate passes were 0.003 off next to hard edges.
+        fun exact(name: String) = "texelFetch(${name}_raw, ivec2(gl_FragCoord.xy), 0)"
+        fun own(n: Int, read: String) = "#define K 0.$n\n#define g ($read * K)\nvec4 f(vec4 v) { return v.bgra + 0.0$n; }"
+        // The merged pass must be proven to run: of the shaders in the assets only FSRCNNX merges.
+        for ((name, document, merged) in listOf(
+            Triple("FSRCNNX", asset("FSRCNNX_x2_8-0-4-1.glsl"), 8),
+            Triple("two outputs", UserShaderParser.parse(
+                pass("A", "HOOKED", "HOOKED_texOff(vec2(-1, 0))") + pass("B", "HOOKED", "HOOKED_texOff(vec2(1, 0))") +
+                    pass("MAIN", "A B", "0.5 * (A_texOff(vec2(0, 1)) + B_texOff(vec2(1, 0)))"),
+            ), 1),
+            Triple("value instead of a texture", UserShaderParser.parse(
+                pass("A", "HOOKED", "HOOKED_texOff(1) - HOOKED_texOff(-1)") +
+                    pass("MAIN", "HOOKED A", "HOOKED_tex(HOOKED_pos) + ${exact("A")} * 0.5"),
+            ), 1),
+            Triple("in place, same names", UserShaderParser.parse(
+                pass("MAIN", "HOOKED", "f(g)", own(5, "HOOKED_texOff(1)")) + pass("MAIN", "HOOKED", "f(g)", own(7, exact("HOOKED"))),
+            ), 1),
         )) onGl {
-            val difference = difference(asset(name), WIDTH, HEIGHT)
+            val difference = difference(document, WIDTH, HEIGHT)
+            assertEquals(merged, difference.merged, "$name: ${difference.refusals}")
+            assertEquals(listOf(null, null), difference.reasons, name)
             assertTrue(difference.max <= TOLERANCE, "$name: $difference")
         }
     }
 
     @Test fun mergesFsrcnnx() = onGl {
-        Run(asset("FSRCNNX_x2_8-0-4-1.glsl"), WIDTH, HEIGHT, merging = true).use { assertEquals(9, it.passes.size, "${it.passes}") }
-        Run(asset("FSRCNNX_x2_8-0-4-1.glsl"), WIDTH, HEIGHT, merging = false).use { assertEquals(17, it.passes.size, "${it.passes}") }
+        Run(asset("FSRCNNX_x2_8-0-4-1.glsl"), WIDTH, HEIGHT, merging = true).use { assertEquals(9 to 8, it.passes.size to it.diagnostics.mergedPassCount, "${it.passes}") }
+        Run(asset("FSRCNNX_x2_8-0-4-1.glsl"), WIDTH, HEIGHT, merging = false).use { assertEquals(17 to 0, it.passes.size to it.diagnostics.mergedPassCount, "${it.passes}") }
     }
 
     /** Both passes declare `k` in a way that the analysis cannot see, so only the driver notices. */
@@ -42,7 +61,11 @@ class PassMergingDeviceTest {
         val end = "//!HOOK MAIN\n//!BIND A\n//!BIND B\nvec4 hook() { return A_texOff(1) + B_texOff(1); }\n"
         val document = UserShaderParser.parse(pass("A", -1) + pass("B", 1) + end)
         assertEquals(0f, difference(document, WIDTH, HEIGHT).max)
-        Run(document, WIDTH, HEIGHT, merging = true).use { assertEquals(3, it.passes.size) }
+        Run(document, WIDTH, HEIGHT, merging = true).use { run ->
+            assertEquals(3 to 0, run.passes.size to run.diagnostics.mergedPassCount)
+            val refusals = run.diagnostics.optimizationRefusals.filter { it.optimization == ShaderOptimization.PASS_MERGING }
+            assertTrue(refusals.any { it.pass == "A + B" && "driver rejected" in it.reason }, "$refusals")
+        }
     }
 
     /** Compares every shader in `-e corpus <folder on the device>`, or part `i/n` of them with `-e part i/n`. */
@@ -103,7 +126,7 @@ class PassMergingDeviceTest {
         }
     }
 
-    private class Difference(val max: Float, val over: Int, val passes: Int, val reasons: List<String?>) {
+    private class Difference(val max: Float, val over: Int, val passes: Int, val reasons: List<String?>, val merged: Int, val refusals: List<OptimizationRefusal>) {
         override fun toString() = "max $max, values over $TOLERANCE: $over"
     }
 
@@ -123,14 +146,15 @@ class PassMergingDeviceTest {
             if (!(step <= TOLERANCE)) over++
             if (!(step <= max)) max = if (step.isNaN()) Float.POSITIVE_INFINITY else step
         }
-        return Difference(max, over, merged.passes.size, listOf(separate.reason, merged.reason))
+        return Difference(max, over, merged.passes.size, listOf(separate.reason, merged.reason),
+            merged.diagnostics.mergedPassCount, merged.diagnostics.optimizationRefusals)
     }
 
     /** Copies into the output by default, because the direct path rounds differently on Adreno. */
     private class Run(document: ShaderDocument, width: Int, height: Int, merging: Boolean, direct: Boolean = false) : AutoCloseable {
         var passes = emptyList<String>()
         var reason: String? = null
-        private val diagnostics = ShaderDiagnostics().apply { passMergingEnabled = merging }
+        val diagnostics = ShaderDiagnostics().apply { passMergingEnabled = merging }
         private val program = UserShaderProgram(
             document, Size(width * 2, height * 2), diagnostics = diagnostics, allowDirect = direct,
         ) { stats ->

@@ -72,7 +72,7 @@ internal class UserShaderProgram(
     /** A compiled pass: an ordinary fragment program or a compute program. */
     private sealed interface PassProgram {
         class Fragment(val program: FragmentProgram) : PassProgram
-        class Compute(val programId: Int, val layout: ComputeLayout) : PassProgram
+        class Compute(val programId: Int, val layout: ComputeLayout, val lowered: Lazy<LoweredSource>?) : PassProgram
     }
 
     private data class BoundBuffer(val target: Int, val binding: Int, val id: Int)
@@ -126,7 +126,7 @@ internal class UserShaderProgram(
         diagnostics.pipeline = pipeline
         diagnostics.directRenderingActive = false
         diagnostics.traffic = null
-        diagnostics.programsFromCache = 0
+        diagnostics.resetPlanning()
         // Media3 configures inside the first queue call, so that frame has already been received.
         diagnostics.frameCounts = ShaderFrameCounts(received = if (queued) 1 else 0)
         diagnostics.plannedMemory = null
@@ -158,16 +158,33 @@ internal class UserShaderProgram(
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
             fun rendersDirectly(plan: GraphPlan) =
                 allowDirect && comparison == null && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
-            fun merged(plan: GraphPlan) = if (diagnostics.passMergingEnabled) plan.merged(caps.mergedReads) else plan
+            val refusals = mutableListOf<OptimizationRefusal>()
+            fun refuse(optimization: ShaderOptimization, into: MutableList<OptimizationRefusal> = refusals): OnRefused =
+                { step, reason -> into += OptimizationRefusal(optimization, step?.pass?.desc, reason) }
+            /** What stays separate in the graph as written, and in the packed one. */
+            val separate = mutableListOf<OptimizationRefusal>()
+            val packedSeparate = mutableListOf<OptimizationRefusal>()
+            fun merged(plan: GraphPlan, into: MutableList<OptimizationRefusal>) =
+                if (diagnostics.passMergingEnabled) plan.merged(caps.mergedReads, refuse(ShaderOptimization.PASS_MERGING, into)) else plan
             fun targetBytes(plan: GraphPlan) =
                 plan.estimateMemory(plan.targetSlots(), document, bound, rendersDirectly(plan)).targetBytes
-            val packed = if (diagnostics.lumaPackingEnabled) plan.packedLuma()?.let(::merged) else null
-            plan = merged(plan)
+            val packed = if (diagnostics.lumaPackingEnabled) {
+                plan.packedLuma(refuse(ShaderOptimization.LUMA_PACKING))?.let { merged(it, packedSeparate) }
+            } else {
+                null
+            }
+            plan = merged(plan, separate)
             /** What runs if the driver rejects the packed graph. */
             var unpacked: GraphPlan? = null
-            if (packed != null && targetBytes(packed) <= targetBytes(plan)) {
-                unpacked = plan
-                plan = packed
+            if (packed != null) {
+                val bytes = targetBytes(plan)
+                val packedBytes = targetBytes(packed)
+                if (packedBytes <= bytes) {
+                    unpacked = plan
+                    plan = packed
+                } else {
+                    refuse(ShaderOptimization.LUMA_PACKING)(null, "the graph would need $packedBytes bytes of targets instead of $bytes")
+                }
             }
             var slots: IntArray
             var programs: List<PassProgram>
@@ -184,10 +201,14 @@ internal class UserShaderProgram(
                     break
                 } catch (rejected: MergeRejectedException) {
                     Log.i(TAG, "'${rejected.step.pass.desc}' stays separate: ${rejected.cause?.message}")
+                    refuse(ShaderOptimization.PASS_MERGING, if (unpacked != null) packedSeparate else separate)(
+                        rejected.step, "the driver rejected the merged pass: ${rejected.cause?.message}",
+                    )
                     plan = plan.split(rejected.step)
                 } catch (rejected: UserShaderException) {
                     plan = unpacked ?: throw rejected
                     unpacked = null
+                    refuse(ShaderOptimization.LUMA_PACKING)(null, "the driver rejected the packed graph: ${rejected.message}")
                     Log.i(TAG, "luma stays unpacked: ${rejected.message}")
                 }
             }
@@ -213,6 +234,10 @@ internal class UserShaderProgram(
             }
             degraded = false
             degradedReason = null
+            diagnostics.lumaPackingActive = unpacked != null
+            diagnostics.mergedPassCount = plan.passes.sumOf { (it.parts.size - 1).coerceAtLeast(0) }
+            diagnostics.refusals += refusals + if (unpacked != null) packedSeparate else separate
+            diagnostics.loweredPasses = loweredPasses(programs)
         } catch (e: GlUtil.GlException) {
             degradeToPassthrough(e)
         } catch (e: UserShaderException) {
@@ -237,7 +262,7 @@ internal class UserShaderProgram(
             } catch (failure: UserShaderException) {
                 throw UserShaderException("compute pass '${step.pass.desc}': ${failure.message}", failure)
             }
-            return PassProgram.Compute(graphResources.own(id) { GLES31.glDeleteProgram(it) }, compute)
+            return PassProgram.Compute(graphResources.own(id) { GLES31.glDeleteProgram(it) }, compute, stages.single().lowered)
         }
         return try {
             PassProgram.Fragment(FragmentProgram(program(stages), graphResources))
@@ -246,8 +271,17 @@ internal class UserShaderProgram(
         }
     }
 
+    /** On demand, because a graph from the cache has not looked at the source yet. */
+    private fun loweredPasses(programs: List<PassProgram>): Lazy<List<LoweredPass>> {
+        if (precision == ComputePrecision.HIGH) return lazyOf(emptyList())
+        val sources = plan.passes.zip(programs).mapNotNull { (step, program) ->
+            (program as? PassProgram.Compute)?.lowered?.let { step.pass.desc to it }
+        }
+        return lazy { sources.map { (name, source) -> source.value.let { LoweredPass(name, it.precision, it.refusal) } } }
+    }
+
     private fun program(stages: List<StageSource>): Int =
-        loadOrCompile(stages, programCache()) { diagnostics.programsFromCache++ }
+        loadOrCompile(stages, programCache(), onLookup = diagnostics::countProgram)
 
     private fun configurePresenter() {
         val stages = listOf(
