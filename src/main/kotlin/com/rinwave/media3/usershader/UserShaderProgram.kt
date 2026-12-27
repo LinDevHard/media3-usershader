@@ -151,44 +151,21 @@ internal class UserShaderProgram(
                 paramValues,
                 scaler().takeIf { targetSize != null },
             )
-            val limit = IntArray(1)
-            GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, limit, 0)
-            val bound = boundNames()
-            val volumeLimit = IntArray(1)
-            GLES30.glGetIntegerv(GLES30.GL_MAX_3D_TEXTURE_SIZE, volumeLimit, 0)
-            plan.checkTextureSizes(limit[0], document.textures.filter { it.name in bound }, volumeLimit[0])
-            plan.checkComputeResources(document)
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
             fun rendersDirectly(plan: GraphPlan) =
                 allowDirect && comparison == null && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
-            val refusals = mutableListOf<OptimizationRefusal>()
+            val prepared = prepareGraph(
+                plan, document, caps, TextureLimits.probe(),
+                diagnostics.passMergingEnabled, diagnostics.lumaPackingEnabled, ::rendersDirectly,
+            )
+            val bound = prepared.bound
+            val refusals = prepared.refusals.toMutableList()
+            val separate = prepared.separate.toMutableList()
+            val packedSeparate = prepared.packedSeparate.toMutableList()
             fun refuse(optimization: ShaderOptimization, into: MutableList<OptimizationRefusal> = refusals): OnRefused =
                 { step, reason -> into += OptimizationRefusal(optimization, step?.pass?.desc, reason) }
-            /** What stays separate in the graph as written, and in the packed one. */
-            val separate = mutableListOf<OptimizationRefusal>()
-            val packedSeparate = mutableListOf<OptimizationRefusal>()
-            fun merged(plan: GraphPlan, into: MutableList<OptimizationRefusal>) =
-                if (diagnostics.passMergingEnabled) plan.merged(caps.mergedReads, refuse(ShaderOptimization.PASS_MERGING, into)) else plan
-            fun targetBytes(plan: GraphPlan) =
-                plan.estimateMemory(plan.targetSlots(), document, bound, rendersDirectly(plan)).targetBytes
-            val packed = if (diagnostics.lumaPackingEnabled) {
-                plan.packedLuma(refuse(ShaderOptimization.LUMA_PACKING))?.let { merged(it, packedSeparate) }
-            } else {
-                null
-            }
-            plan = merged(plan, separate)
-            /** What runs if the driver rejects the packed graph. */
-            var unpacked: GraphPlan? = null
-            if (packed != null) {
-                val bytes = targetBytes(plan)
-                val packedBytes = targetBytes(packed)
-                if (packedBytes <= bytes) {
-                    unpacked = plan
-                    plan = packed
-                } else {
-                    refuse(ShaderOptimization.LUMA_PACKING)(null, "the graph would need $packedBytes bytes of targets instead of $bytes")
-                }
-            }
+            plan = prepared.plan
+            var unpacked = prepared.unpacked
             var slots: IntArray
             var programs: List<PassProgram>
             val compiled = mutableMapOf<Pair<PlannedPass, Boolean>, PassProgram>()
@@ -673,14 +650,9 @@ internal class UserShaderProgram(
         bufferObjects = emptyList()
     }
 
-    /** All texture/buffer names the planned passes actually bind. */
-    private fun boundNames(): Set<String> = plan.passes
-        .flatMap { planned -> planned.pass.binds.map { ShaderGraphPlanner.canonicalStage(it, planned.stage) } }
-        .toSet()
-
     /** Uploads the `//!TEXTURE` blocks referenced by the planned passes as static LUTs. */
     private fun uploadLutTextures(): Map<String, TexRef> {
-        val bound = boundNames()
+        val bound = plan.boundNames()
         return document.textures
             .filter { !it.storage && it.name in bound }
             .associate { it.name to uploadLut(it) }
@@ -688,7 +660,7 @@ internal class UserShaderProgram(
 
     /** Creates the bound `//!TEXTURE … STORAGE` images (persist across frames). */
     private fun createStorageImages(): Map<String, TexRef> {
-        val bound = boundNames()
+        val bound = plan.boundNames()
         return document.textures.filter { it.storage && it.name in bound }.associate { texture ->
             val format = ShaderTextureFormats.validate(texture)
             val height = texture.height ?: 1
@@ -706,7 +678,7 @@ internal class UserShaderProgram(
 
     /** Allocates `//!BUFFER` blocks with their initial data, or zeroed, bound to their layout points. */
     private fun createBuffers(): List<BoundBuffer> {
-        val bound = boundNames()
+        val bound = plan.boundNames()
         return document.buffers.filter { it.name in bound }.map { buffer ->
             val size = BufferLayout.sizeOf(buffer)
             val target = if (buffer.storage) GLES31.GL_SHADER_STORAGE_BUFFER else GLES30.GL_UNIFORM_BUFFER

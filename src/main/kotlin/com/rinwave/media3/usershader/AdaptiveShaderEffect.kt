@@ -154,6 +154,9 @@ public class AdaptiveShaderEffect(
         private val rejected = mutableMapOf<ShaderCandidate, Measurement>()
         /** The latest measured time of each candidate and the size it belongs to. */
         private val times = mutableMapOf<ShaderCandidate, Pair<Measurement.Timed, Size>>()
+        /** What planning told about candidates without a measurement at the current [size]. */
+        private val forecasts = mutableMapOf<ShaderCandidate, Forecast>()
+        private var replanning = false
         private var size: Size? = null
         private var active: ShaderCandidate? = null
         private var failure: String? = null
@@ -172,6 +175,8 @@ public class AdaptiveShaderEffect(
                 isOverloaded(now) -> SelectionReason.SUSTAINED_LOAD
                 else -> return null
             }
+            replanning = previous != null
+            forecasts.clear()
             if (active != null) {
                 failure?.let { rejected[active] = Measurement.Unsupported(it) }
                 if (reason == SelectionReason.SUSTAINED_LOAD) leaveOut(active, size)
@@ -205,7 +210,30 @@ public class AdaptiveShaderEffect(
         private fun known(candidate: ShaderCandidate, size: Size): Measurement? =
             rejected[candidate]
                 ?: profiles.known(candidate, size)?.also { remember(candidate, it, size) }
-                ?: times[candidate]?.let { (time, measured) -> time.scaled(measured, size) }
+                // At the start the candidates are measured instead.
+                ?: if (replanning) forecasts.getOrPut(candidate) { Forecast(forecast(candidate, size)) }.result else null
+
+        /** Plans the graph for this size, because another one may run than at the measured size. Compiles nothing. */
+        private fun forecast(candidate: ShaderCandidate, size: Size): Measurement? {
+            val document = candidate.document
+            val caps = RuntimeCapabilities.probe()
+            fun rendersDirectly(plan: GraphPlan) = !useHdr && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
+            return forecast(
+                size, diagnostics.maxGraphBytes, times[candidate],
+                plan = {
+                    val target = resolveTargetSize(it.width, it.height, targetSize)
+                    ShaderGraphPlanner.plan(document, it.width, it.height, target.width, target.height, caps, candidate.paramValues)
+                },
+                memory = {
+                    val prepared = prepareGraph(
+                        it, document, caps, TextureLimits.probe(),
+                        diagnostics.passMergingEnabled, diagnostics.lumaPackingEnabled, ::rendersDirectly,
+                    )
+                    val plan = prepared.plan
+                    plan.estimateMemory(plan.targetSlots(), document, prepared.bound, rendersDirectly(plan)).totalBytes
+                },
+            )
+        }
 
         private fun remember(candidate: ShaderCandidate, result: Measurement, size: Size) {
             if (result is Measurement.Timed) times[candidate] = result to size
@@ -228,6 +256,9 @@ public class AdaptiveShaderEffect(
         }
     }
 
+    /** Null when the time stays unknown. */
+    private class Forecast(val result: Measurement?)
+
     public companion object {
         private const val TAG = "UserShader"
 
@@ -239,11 +270,4 @@ public class AdaptiveShaderEffect(
         /** Forgets all measurements of this app, also of shaders that failed. */
         public fun clearProfiles(context: Context): Unit = store(context).clear()
     }
-}
-
-/** Cost grows with the number of pixels. Good enough until the next start can measure. */
-@UnstableApi
-internal fun Measurement.Timed.scaled(from: Size, to: Size): Measurement.Timed {
-    val ratio = to.width.toDouble() * to.height / (from.width.toDouble() * from.height)
-    return Measurement.Timed((gpuTimeNs * ratio).toLong(), (memoryBytes * ratio).toLong())
 }

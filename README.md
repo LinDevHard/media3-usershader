@@ -521,7 +521,9 @@ At 24 fps both devices choose RAVU-Lite with `BALANCED` and CuNNy with `QUALITY`
   precision and `diagnostics` options. An app update removes them, and so does
   `AdaptiveShaderEffect.clearProfiles(context)`. A shader that fails twice, or once resets the GPU,
   is not tried again until then.
-- **Video size changes** during playback use saved times, or estimate them from the number of pixels.
+- **Video size changes** during playback use saved times. Without one, the graph is planned for the new size:
+  a shader without passes there is left out, and the memory is exact. An earlier time is scaled with
+  the number of pixels if the same passes run at both sizes. Otherwise the time is unknown.
 - **Lasting load.** When the median GPU time stays above the frame time for 10 seconds, or Android
   reports severe heat for 30, a lighter candidate takes over between two frames. If none is left, the original
   frames are shown. Without `prepare`, lighter shaders may have no measured time, and

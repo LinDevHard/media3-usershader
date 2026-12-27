@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- `AdaptiveShaderEffect` plans the graph of each candidate again when the video size changes. A shader whose `//!WHEN` turned it off at the new size stayed selected and showed the original frames, although a later candidate would run. Its report is now `INACTIVE`, memory is planned instead of scaled with the pixels, and an earlier time counts only if the same passes run at both sizes.
+
 ## 0.4.0
 
 - Add `scaler` to `UserShaderGlEffect` and `UserShaderImageProcessor`, off by default. It resizes the frame to `targetSize` between the `PREKERNEL` and `POSTKERNEL` hooks, as mpv does, so SSimDownscaler, `kSSIM_dscale_md`, `kSSIM_upscale_ms` and `kantiring_ms` run, and SSimSuperRes works at the target size. Choose `ShaderScaler.Bilinear`, `Bicubic`, `Lanczos`, `Sgsr` or `Custom` with your own GLSL.

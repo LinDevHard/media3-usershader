@@ -46,8 +46,40 @@ class CandidateSelectionTest {
         assertEquals(listOf(CandidateStatus.NOT_MEASURED, CandidateStatus.NOT_MEASURED, CandidateStatus.SELECTED), select(mapOf("light" to timed(5))))
     }
 
-    @Test fun estimatesFollowThePixels() {
-        assertEquals(timed(225, 90), timed(100, 40).scaled(Size(1280, 720), Size(1920, 1080)))
+    private val small = Size(1280, 720)
+    private val large = Size(1920, 1080)
+
+    /** For a 1080p target, measured at 720p with 100 ns and 40 bytes. */
+    private fun forecast(shader: String, size: Size = large, measured: Pair<Measurement.Timed, Size>? = timed(100, 40) to small, maxBytes: Long = 1000) =
+        forecast(
+            size, maxBytes, measured,
+            plan = { ShaderGraphPlanner.plan(UserShaderParser.parse(shader), it.width, it.height, large.width, large.height) },
+            memory = { 50L * it.passes.size },
+        )
+
+    private fun pass(whenLine: String = "", size: String = "") = "//!HOOK MAIN\n//!BIND HOOKED\n$whenLine${size}vec4 hook() { return vec4(1.0); }\n"
+    private val upscales = "//!WHEN OUTPUT.w HOOKED.w >\n"
+
+    @Test fun estimatesFollowThePixelsButPlanTheMemory() {
+        assertEquals(timed(225, 50), forecast(pass()))
+        assertEquals(timed(100, 50), forecast(pass(), large, timed(100, 40) to large))
+    }
+
+    @Test fun aShaderWithoutPassesAtTheNewSizeIsInactive() {
+        assertEquals(Measurement.Inactive, forecast(pass(upscales)))
+        assertEquals(Measurement.Inactive, forecast(pass(upscales), measured = null))
+    }
+
+    @Test fun aTimeOfOtherPassesSaysNothing() {
+        assertNull(forecast(pass() + pass(upscales)))
+        assertNull(forecast(pass(), measured = null))
+        // From two passes to one, and back.
+        assertNull(forecast(pass() + pass(upscales), small, timed(100) to large))
+    }
+
+    @Test fun planningAloneFindsWhatCannotRun() {
+        assertEquals(Measurement.OverMemory(100), forecast(pass() + pass(), measured = null, maxBytes = 99))
+        assertIs<Measurement.Unsupported>(forecast(pass(size = "//!WIDTH HOOKED.w 1920 -\n")))
     }
 
     @Test fun theFingerprintDependsOnContentsOnly() {
