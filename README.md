@@ -17,10 +17,11 @@ RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
 ## Installation
 
 Apache-2.0 applies from 0.1.2 onward. If Central is still syncing, build
-the matching tag locally with `git checkout v0.4.0` and `./gradlew publishToMavenLocal`.
+the matching tag locally with `git checkout v0.4.1` and `./gradlew publishToMavenLocal`.
 
 | Version | Source | License | Media3 baseline |
 | --- | --- | --- | --- |
+| [0.4.1](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.4.1) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 | [0.4.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.4.0) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 | [0.3.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.3.0) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
 | [0.2.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.2.0) | Maven Central | [Apache-2.0](LICENSE) | 1.11.2 |
@@ -34,7 +35,7 @@ Enable `google()` and `mavenCentral()` in your settings. In the app module:
 
 ```kotlin
 dependencies {
-    implementation("io.github.lindevhard:media3-usershader:0.4.0")
+    implementation("io.github.lindevhard:media3-usershader:0.4.1")
     implementation("androidx.media3:media3-exoplayer:1.11.2") // video only
 }
 ```
@@ -50,7 +51,7 @@ translator, available since 0.4.0, converts them to GLSL ES with glslang and
 SPIRV-Cross. Use the same version as the library:
 
 ```kotlin
-implementation("io.github.lindevhard:media3-usershader-translator:0.4.0")
+implementation("io.github.lindevhard:media3-usershader-translator:0.4.1")
 ```
 
 No code is needed. The library finds the translator itself and uses it only
@@ -70,11 +71,11 @@ desktop GLSL or `float16_t` ran with it
 
 <img src="docs/demo.png" width="280" alt="Shader Lab showing the original sunset on the left and Moonlight on the right">
 
-**0.4.0** · Build [Shader Lab](demo) from `v0.4.0` with JDK 21,
+**0.4.1** · Build [Shader Lab](demo) from `v0.4.1` with JDK 21,
 Android SDK 37 and a connected device or emulator.
 
 ```bash
-git clone --branch v0.4.0 https://github.com/LinDevHard/media3-usershader.git
+git clone --branch v0.4.1 https://github.com/LinDevHard/media3-usershader.git
 cd media3-usershader
 ./gradlew :demo:installDebug
 adb shell am start -n com.rinwave.usershader.demo/.MainActivity
@@ -864,9 +865,9 @@ We follow [Semantic Versioning 2.0.0](https://semver.org/) for the public Kotlin
 API and documented shader behavior. The library and Sakuro version independently.
 The Maven version is `MAJOR.MINOR.PATCH`. Annotated Git tags add a leading `v`.
 
-| Change | Next version from 0.4.0 |
+| Change | Next version from 0.4.1 |
 | --- | --- |
-| Compatible fix or internal optimization | 0.4.1 |
+| Compatible fix or internal optimization | 0.4.2 |
 | Compatible API addition or deprecation | 0.5.0 |
 | Breaking change during initial development | 0.5.0 with migration notes |
 
@@ -876,7 +877,7 @@ minor component. Never move a published tag or replace an artifact.
 
 Collect pending changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 For a release, set the Gradle version, rename that section to the exact version
-and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.4.0` with the intended tag.
+and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.4.1` with the intended tag.
 The Central workflow accepts stable numeric versions only. Verify the tagged
 commit and publish the GitHub release after Central accepts the upload.
 
@@ -890,7 +891,7 @@ For automated publishing, configure the `maven-central` GitHub environment with
 `SIGNING_KEY` (ASCII-armored private key), `SIGNING_PASSWORD`, `CENTRAL_USERNAME`
 and `CENTRAL_PASSWORD` (the two fields of a Central Portal user token).
 Restrict the environment to trusted release tags. Trigger the workflow manually
-on the matching tag, e.g. `gh workflow run android.yml --ref v0.4.0 -f release=true`.
+on the matching tag, e.g. `gh workflow run android.yml --ref v0.4.1 -f release=true`.
 This requests **automatic, permanent publication** after validation.
 A successful upload records a deployment ID in the job summary. Check the
 Central Portal for the final publication status before retrying.
