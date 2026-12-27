@@ -15,23 +15,22 @@ coverage of files, not as a share of what people use.
 | Anime4K | 50 | 44 | 6 | 0 | 0 | 44 | 0 |
 | Neural upscalers | 57 | 35 | 0 | 0 | 22 | 35 | 22 |
 | Classic upscalers | 102 | 93 | 3 | 0 | 6 | 94 | 5 |
-| Sharpening, anti-ringing | 19 | 17 | 0 | 0 | 2 | 15 | 2 |
+| Sharpening, anti-ringing | 19 | 17 | 0 | 0 | 2 | 17 | 2 |
 | Denoise, deblock | 26 | 11 | 2 | 0 | 13 | 11 | 13 |
 | Deband | 5 | 2 | 2 | 0 | 1 | 2 | 1 |
 | Chroma upscalers | 7 | 3 | 0 | 0 | 4 | 3 | 4 |
-| Downscalers, SSIM | 10 | 10 | 0 | 0 | 0 | 7 | 0 |
-| Grain, noise, misc | 21 | 12 | 6 | 0 | 3 | 12 | 3 |
+| Downscalers, SSIM | 10 | 10 | 0 | 0 | 0 | 10 | 0 |
+| Grain, noise, misc | 21 | 12 | 6 | 0 | 3 | 13 | 3 |
 | Colour, effects | 41 | 13 | 8 | 1 | 19 | 14 | 18 |
 | HDR toys (SDR input only) | 91 | 77 | 6 | 0 | 8 | 77 | 7 |
 | CRT, pixel art | 19 | 6 | 1 | 0 | 12 | 6 | 12 |
 | Geometry, stretch | 11 | 2 | 3 | 0 | 6 | 2 | 6 |
 | Anti-aliasing | 5 | 2 | 0 | 0 | 3 | 2 | 3 |
 | Deinterlace | 3 | 0 | 0 | 0 | 3 | 0 | 3 |
-| **Total** | **467** | **327** | **37** | **1** | **102** | **324** | **99** |
+| **Total** | **467** | **327** | **37** | **1** | **102** | **330** | **99** |
 
-The first four result columns are for Mali. They were measured again on 27 December 2026 with
-`scaler = ShaderScaler.Bilinear`, the filter of the references. The Adreno columns are from the
-first survey, before there was a scaler.
+The first four result columns are for Mali. Both GPUs were measured again on 27 December 2026 with
+`scaler = ShaderScaler.Bilinear`, the filter of the references.
 
 - **Match**: mean difference from libplacebo at most 1 step of 255, and at most 2 % of
   pixels differ by more than 8 steps.
@@ -97,7 +96,7 @@ The counts are for Mali.
 Two more gaps produced no error:
 
 - **Post-scale hooks ran at the source size.** Set a [`scaler`](../README.md#output-scaling-040) to resize
-  the frame between `PREKERNEL` and `POSTKERNEL`. On Mali, SSimDownscaler, `kSSIM_dscale_md`,
+  the frame between `PREKERNEL` and `POSTKERNEL`. On both GPUs, SSimDownscaler, `kSSIM_dscale_md`,
   `kSSIM_upscale_ms` and `kantiring_ms` then activate and match. SSimSuperRes and `unsharp_masking` have
   the target size and match too. No other file changed its result. Without a scaler they still never
   activate, or run at the source size.
@@ -387,7 +386,7 @@ the shader after 0.2.0 and names what was missing.
 | agyild | `CAS.glsl` | matches | matches | |
 | garamond13 | `gaussianBlur.glsl` | matches | matches | |
 | garamond13 | `unsharpMask.glsl` | matches | matches | |
-| garamond13 | `unsharp_masking.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
+| garamond13 | `unsharp_masking.glsl` | matches with a `scaler` | matches with a `scaler` | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | haasn | `antiring.hook` | matches | matches | |
 | hooke007 | `AMD_BCAS_RT.glsl` | matches | matches | |
 | hooke007 | `AMD_CAS_luma_RT.glsl` | matches | matches | |
@@ -398,7 +397,7 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `aWarpSharp3_RT.glsl` | matches | matches | |
 | hooke007 | `kwarpline_RT.glsl` | matches | matches | |
 | hooke007 | `unsharp_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
-| igv | `SSimSuperRes.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
+| igv | `SSimSuperRes.glsl` | matches with a `scaler` | matches with a `scaler` | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | igv | `adaptive-sharpen.glsl` | matches | matches | |
 | voltmtr | `LumaSharpenHook.glsl` | matches | matches | |
 
@@ -463,12 +462,12 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `DPID_RT.glsl` | matches | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | hooke007 | `kDPID_luma_RT.glsl` | matches | matches | |
 | hooke007 | `kSSIM_dscale_luma.glsl` | matches | matches | |
-| hooke007 | `kSSIM_dscale_md.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
+| hooke007 | `kSSIM_dscale_md.glsl` | matches with a `scaler` | matches with a `scaler` | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | hooke007 | `kSSIM_dscale_rgb.glsl` | matches | matches | |
 | hooke007 | `kSSIM_upscale_luma_RT.glsl` | matches | matches | |
-| hooke007 | `kSSIM_upscale_ms_RT.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
+| hooke007 | `kSSIM_upscale_ms_RT.glsl` | matches with a `scaler` | matches with a `scaler` | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | hooke007 | `kSSIM_upscale_rgb_RT.glsl` | matches | matches | |
-| igv | `SSimDownscaler.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
+| igv | `SSimDownscaler.glsl` | matches with a `scaler` | matches with a `scaler` | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 
 ### Grain, noise, misc
 
@@ -486,7 +485,7 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `kBFDN_RT.glsl` | matches | matches | |
 | hooke007 | `kCCD_RT.glsl` | runs, no visible change in this test | runs, no visible change in this test | |
 | hooke007 | `kGrainFactory_RT.glsl` | runs, not verified | runs, not verified | |
-| hooke007 | `kantiring_ms_RT.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
+| hooke007 | `kantiring_ms_RT.glsl` | matches with a `scaler` | matches with a `scaler` | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | hooke007 | `kgrain_ada_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
 | iwalton3 | `Anime4K_Denoise_Bilateral_Mean.glsl` | matches | matches | |
 | iwalton3 | `Anime4K_Denoise_Bilateral_Median.glsl` | matches | matches | |
