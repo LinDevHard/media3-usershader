@@ -2,6 +2,7 @@ package com.rinwave.media3.usershader
 
 import android.opengl.GLES30
 import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
 
 /** The largest textures of the current GL context. */
 internal class TextureLimits(val flat: Int, val volume: Int) {
@@ -91,6 +92,7 @@ internal fun GraphPlan.runsSamePasses(other: GraphPlan): Boolean =
  * @param plan the graph as written for a size
  * @param memory planned bytes of the graph that would run
  */
+@UnstableApi
 internal fun forecast(
     size: Size,
     maxBytes: Long,
@@ -115,5 +117,6 @@ internal fun forecast(
 }
 
 /** Cost grows with the number of pixels. Good enough until the next start can measure. */
+@UnstableApi
 private fun Measurement.Timed.scaledTime(from: Size, to: Size): Long =
     (gpuTimeNs * (to.width.toDouble() * to.height / (from.width.toDouble() * from.height))).toLong()
