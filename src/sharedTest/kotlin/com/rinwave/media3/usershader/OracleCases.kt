@@ -11,7 +11,7 @@ internal data class OracleCase(
     val shader: String,
     /** One of [INPUTS]: the picture is `oracle/input-<input>.png`. */
     val input: String,
-    val scale: Int,
+    val scale: Double,
     /** `rgb`, `yuv` or `yuv420`: how libplacebo received the picture (the reference only). */
     val planes: String,
     val pixels: Boolean,
@@ -24,6 +24,8 @@ internal data class OracleCase(
     val mean: Double = DEFAULT_MEAN,
     val outliers: Double = 0.0,
     val shift: Float = DEFAULT_SHIFT,
+    /** Null: the runtime leaves the size to the shader, and libplacebo scales what is left bilinearly. */
+    val scaler: String? = null,
 ) {
     /** The libplacebo reference picture, present for [pixels] cases. */
     val reference: String get() = "oracle/$name.png"
@@ -41,6 +43,7 @@ internal data class OracleCase(
             "colour", "grey", "colour-odd", "grey-odd", "grey-checker", "colour-frame", "grey-frame",
             "colour-live", "grey-live",
         )
+        private val SCALES = setOf(0.5, 1.0, 1.5, 2.0)
         private val PLANES = setOf("rgb", "yuv", "yuv420")
         private val CHECKS = mapOf(
             "pixels" to (true to false),
@@ -50,7 +53,8 @@ internal data class OracleCase(
             "raw" to (true to false),
             "raw+geometry" to (true to true),
         )
-        private val OPTIONS = setOf("max", "mean", "outliers", "shift")
+        private val SCALERS = setOf("bilinear", "bicubic", "lanczos")
+        private val OPTIONS = setOf("max", "mean", "outliers", "shift", "scaler")
 
         private val OFFSET = Regex("""(?m)^\s*//!OFFSET\b.*\R?""")
 
@@ -81,15 +85,15 @@ internal data class OracleCase(
         /** The six positional fields, with default tolerances. */
         private fun fixedFields(fields: List<String>): OracleCase {
             val input = fields[2]
-            val scale = fields[3].toIntOrNull()?.takeIf { it == 1 || it == 2 }
+            val scale = fields[3].toDoubleOrNull()?.takeIf { it in SCALES }
             val planes = fields[4]
             val checks = CHECKS[fields[5]]
-            require(scale != null) { "scale must be 1 or 2" }
+            require(scale != null) { "scale must be one of $SCALES" }
             require(input in INPUTS) { "input must be one of $INPUTS" }
             require(planes in PLANES) { "planes must be one of $PLANES" }
             require(checks != null) { "checks must be one of ${CHECKS.keys}" }
             val (pixels, geometry) = checks
-            require(!geometry || (input == "grey" && scale == 2)) { "the geometry check needs a grey input at scale 2" }
+            require(!geometry || (input == "grey" && scale == 2.0)) { "the geometry check needs a grey input at scale 2" }
             return OracleCase(
                 fields[0], fields[1], input, scale, planes, pixels, geometry,
                 raw = fields[5].startsWith("raw"), idle = fields[5] == "idle",
@@ -118,6 +122,7 @@ internal data class OracleCase(
                 mean = value("mean", String::toDoubleOrNull) ?: mean,
                 outliers = value("outliers", String::toDoubleOrNull) ?: outliers,
                 shift = value("shift", String::toFloatOrNull) ?: shift,
+                scaler = value("scaler") { name -> name.takeIf { it in SCALERS } },
             )
         }
     }

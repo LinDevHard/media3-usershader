@@ -30,9 +30,17 @@ class DeviceCheckPassesTest {
 
     private fun active(values: Map<String, Float> = emptyMap()) =
         UserShaderValidator.activePlans(document, RuntimeCapabilities.ES31, values)
-            .flatMap { it.passes }.map { it.pass.desc }.toSet()
+            .flatMap { it.passes }.map { it.pass.desc }.filter { !it.startsWith("<") }.toSet()
 
     @Test fun coversPassesActiveAtAnyCommonScale() = assertEquals(setOf("upscale", "downscale"), active())
+
+    @Test fun coversPassesThatWaitForAScaler() {
+        val source = javaClass.getResourceAsStream("/usershader/SSimDownscaler.glsl")!!.bufferedReader().use { it.readText() }
+        val shader = UserShaderParser.parse(source)
+        val active = UserShaderValidator.activePlans(shader, RuntimeCapabilities.ES31, emptyMap())
+            .flatMap { it.passes }.map { it.pass.desc }.toSet()
+        assertEquals(emptySet(), shader.passes.map { it.desc }.toSet() - active)
+    }
 
     @Test fun parameterValuesActivateOptionalPasses() =
         assertEquals(setOf("upscale", "downscale", "optional"), active(mapOf("extra" to 1f)))

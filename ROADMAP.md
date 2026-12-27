@@ -156,9 +156,8 @@ and a regression test for each confirmed resource leak.
   [Results on both GPUs](docs/startup.md).
 - [ ] Shorten the very first start. ArtCNN C4F16 needs 1.6 s on Mali-G715 and 2.8 s on
   Adreno 730, nearly all of it in the driver. Try compiling before playback or in parallel.
-- [ ] Run post-scale hooks at the target size. This needs a scaler between
-  `PREKERNEL` and `POSTKERNEL`. Without it SSimDownscaler never activates, and
-  SSimSuperRes and output-size CRT shaders run at the source size.
+- [x] Run post-scale hooks at the target size, with a selectable
+  [scaler](README.md#output-scaling-040) between `PREKERNEL` and `POSTKERNEL`.
 - [ ] Allow `//!BUFFER` in fragment passes where the GPU reports support (5 files), and
   store `r16f` images as `r32f` (4 files).
 - [x] Merge neighbouring fragment passes, opt-in with `diagnostics.passMergingEnabled`.

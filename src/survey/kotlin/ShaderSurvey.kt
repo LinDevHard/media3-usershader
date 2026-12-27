@@ -49,12 +49,14 @@ class ShaderSurvey {
         val target = Size((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt())
         return UserShaderImageProcessor(UserShaderParser.parse(shader.readText()), targetSize = target).use {
             it.diagnostics.passMergingEnabled = InstrumentationRegistry.getArguments().getString("merging") == "true"
+            // The references leave the scaling to libplacebo's bilinear filter.
+            it.scaler = ShaderScaler.Bilinear
             val start = System.nanoTime()
             val result = it.process(bitmap)
             val ms = (System.nanoTime() - start) / 1_000_000
             picture.outputStream().use { file -> result.bitmap.compress(Bitmap.CompressFormat.PNG, 100, file) }
             val failure = result.stats.degradedReason
-            "${if (failure == null) "OK" else "FAIL"}\t${result.stats.passes.size}\t" +
+            "${if (failure == null) "OK" else "FAIL"}\t${result.stats.passes.count { pass -> !pass.description.startsWith("<scale-bilinear>") }}\t" +
                 "${result.bitmap.width}x${result.bitmap.height}\t$ms\t${failure.orEmpty()}"
         }
     }

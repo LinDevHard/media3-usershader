@@ -291,6 +291,38 @@ For conditional upscaling, supply the actual display size using
 `OUTPUT` dimensions. The shader's `//!WIDTH` and `//!HEIGHT` determine the
 result size. Without a target, the planner assumes 4× input for these gates.
 
+## Output scaling (0.4.0)
+
+By default the shaders decide the output size, and hooks from `POSTKERNEL` on run at the size of
+the last `MAIN` pass. Set `scaler` to resize the frame to `targetSize` between `PREKERNEL` and
+`POSTKERNEL`, as mpv does. Post-scale shaders such as SSimDownscaler and SSimSuperRes need this.
+
+```kotlin
+val effect = UserShaderGlEffect(document, targetSize = Size(1920, 1080))
+effect.scaler = ShaderScaler.Lanczos
+```
+
+| Scaler | Use |
+| --- | --- |
+| `Bilinear` | The fastest. Soft, and skips pixels below half the size |
+| `Bicubic` | Catmull-Rom, sharper, two passes |
+| `Lanczos` | Three lobes, the sharpest filter, slight ringing, two passes |
+| `Sgsr(sharpness)` | Snapdragon GSR 1 for enlarging SDR up to about 2x. Uses `Bicubic` to shrink |
+| `Custom(glsl)` | Your own `vec4 hook()` that reads `MAIN` |
+
+```kotlin
+effect.scaler = ShaderScaler.Custom("vec4 hook() { return MAIN_tex(MAIN_pos); }")
+```
+
+- The output has exactly the target size, also without shaders. Pass the size of the video on the
+  screen, with its aspect ratio, not the size of the whole screen. Otherwise the picture is stretched.
+- A frame that already has the target size is not scaled. The scaler takes what an upscaler such as
+  Anime4K x2 left to do, in either direction.
+- Scaling needs a `targetSize`; without one, setting `scaler` throws. Set it before preparing the
+  player or processing the first image.
+- Filters work on gamma-encoded values, like mpv with linear and sigmoid scaling turned off.
+- If the graph fails, the fallback shows the original frame at its own size.
+
 ## GPU profiling and memory budget (0.2.0, fence timing since 0.3.0)
 
 Set options before preparing the player or processing the first bitmap.

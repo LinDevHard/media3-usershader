@@ -11,14 +11,14 @@ package com.rinwave.media3.usershader
  * materialized on demand by synthetic conversion passes, and `LUMA`/`CHROMA`
  * are virtual planes synthesized from (and merged back into) that frame. The
  * post-scale stages (`POSTKERNEL`, `SCALED`, `PREOUTPUT`, `OUTPUT`) share the
- * [POST] slot, which starts as the final `MAIN` (our "scaler kernel" is the
- * identity present pass). `RGB`/`XYZ`/`ALPHA` planes never occur (no RGB/XYZ
+ * [POST] slot, which starts as the final `MAIN`, resized to the target when a
+ * [ShaderScaler] is set. `RGB`/`XYZ`/`ALPHA` planes never occur (no RGB/XYZ
  * sources, no alpha in the video path) — passes hooking only them are skipped,
  * exactly as mpv skips hooks on textures that never occur.
  *
  * Known deviation: in mpv `PREKERNEL` sees linearized/sigmoidized data when
- * linear scaling is active; our kernel is the identity, so `PREKERNEL` fires in
- * electrical space (matching mpv's 1:1-scale behavior). Chains hooking both
+ * linear scaling is active; our scalers work in electrical space, so `PREKERNEL`
+ * fires in it too (matching mpv without linear scaling). Chains hooking both
  * `LINEAR`/`SIGMOID` and `PREKERNEL` will differ.
  */
 internal object ShaderStages {

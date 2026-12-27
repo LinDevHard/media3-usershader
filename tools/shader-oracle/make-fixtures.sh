@@ -56,7 +56,7 @@ rm -rf "$out"
 mkdir -p "$out"
 
 # Same fields as OracleCase.parse; the test itself validates the rest.
-while read -r name shader input scale planes checks _; do
+while read -r name shader input scale planes checks options; do
   case "$checks" in
     pixels | idle | pixels+geometry | raw | raw+geometry) ;;
     *) echo "$name: $checks only, no reference"; continue ;;
@@ -69,10 +69,14 @@ while read -r name shader input scale planes checks _; do
     # Same edit as OracleCase.withoutOffsets.
     raw*) source="$work/$name.hook"; sed '/^[[:space:]]*\/\/!OFFSET/d' "$shaders/$shader" > "$source" ;;
   esac
-  extra=()
-  [ "$planes" = rgb ] || extra=("$planes")
+  scaler=bilinear
+  for option in $options; do
+    case "$option" in scaler=*) scaler="${option#scaler=}" ;; esac
+  done
+  # Rounded down.
+  read -r tw th < <(awk -v w="$w" -v h="$h" -v s="$scale" 'BEGIN { print int(w * s), int(h * s) }')
   "$work/placebo_oracle" "$work/$input.ppm" "$source" "$work/$name.ppm" \
-    $((w * scale)) $((h * scale)) ${extra[@]+"${extra[@]}"}
+    "$tw" "$th" "$planes" "$scaler"
   ffmpeg -v error -y -i "$work/$name.ppm" "$out/$name.png"
-  echo "$name: ${w}x${h} -> $((w * scale))x$((h * scale)) ($planes)"
+  echo "$name: ${w}x${h} -> ${tw}x$th ($planes, $scaler)"
 done < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$cases")

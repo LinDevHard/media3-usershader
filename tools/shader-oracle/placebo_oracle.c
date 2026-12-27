@@ -3,7 +3,7 @@
 // and writes the result. The output is the reference the Media3 runtime in
 // lib/media3-usershader is held to (UserShaderOracleTest).
 //
-//   placebo_oracle <in.ppm> <shader.glsl|-> <out.ppm> <width> <height> [yuv|yuv420]
+//   placebo_oracle <in.ppm> <shader.glsl|-> <out.ppm> <width> <height> [rgb|yuv|yuv420 [bilinear|bicubic|lanczos]]
 //
 // <in.ppm> is a binary RGB PPM (P6, maxval 255). "-" as the shader runs no hook
 // (plain bilinear scaling, a sanity baseline). With [yuv] the picture is handed
@@ -11,6 +11,9 @@
 // and CHROMA hooks fire; without it, as one sRGB RGB plane. [yuv420] halves the
 // chroma planes: each sample averages a 2x2 block, with centred siting. Its planes
 // are 16-bit, so rounding does not blur the comparison with the FP16 runtime.
+//
+// The last argument picks the main scaler, bilinear by default. The other two average all
+// pixels when they shrink the picture; bicubic is Catmull-Rom.
 //
 // Everything that would make libplacebo deviate from "hooks, then a bilinear
 // resize" is switched off: no dithering, no linear-light or sigmoid scaling,
@@ -79,11 +82,17 @@ static pl_tex upload(pl_gpu gpu, const char *format, int width, int height, cons
 
 int main(int argc, char **argv) {
     if (argc < 6) {
-        fail("usage: placebo_oracle <in.ppm> <shader.glsl|-> <out.ppm> <width> <height> [yuv|yuv420]");
+        fail("usage: placebo_oracle <in.ppm> <shader.glsl|-> <out.ppm> <width> <height> [rgb|yuv|yuv420 [bilinear|bicubic|lanczos]]");
     }
     const int yuv420 = argc > 6 && strcmp(argv[6], "yuv420") == 0;
     const int yuv = argc > 6 && strcmp(argv[6], "yuv") == 0;
-    if (argc > 6 && !yuv && !yuv420) fail("the last argument must be yuv or yuv420");
+    if (argc > 6 && !yuv && !yuv420 && strcmp(argv[6], "rgb") != 0) fail("the planes must be rgb, yuv or yuv420");
+    const struct pl_filter_config *scaler = &pl_filter_bilinear;
+    if (argc > 7) {
+        if (strcmp(argv[7], "bicubic") == 0) scaler = &pl_filter_catmull_rom;
+        else if (strcmp(argv[7], "lanczos") == 0) scaler = &pl_filter_lanczos;
+        else if (strcmp(argv[7], "bilinear") != 0) fail("the scaler must be bilinear, bicubic or lanczos");
+    }
     const int width = atoi(argv[4]);
     const int height = atoi(argv[5]);
     Picture in = read_ppm(argv[1]);
@@ -197,14 +206,14 @@ int main(int argc, char **argv) {
 
     const struct pl_hook *hooks[1] = {hook};
     struct pl_render_params params = {
-        .upscaler = &pl_filter_bilinear,
-        .downscaler = &pl_filter_bilinear,
+        .upscaler = scaler,
+        .downscaler = scaler,
         .plane_upscaler = &pl_filter_bilinear,
         .plane_downscaler = &pl_filter_bilinear,
         .hooks = hook ? hooks : NULL,
         .num_hooks = hook ? 1 : 0,
         .disable_linear_scaling = true,
-        .skip_anti_aliasing = true,
+        .skip_anti_aliasing = scaler == &pl_filter_bilinear,
         // Undo sub-pixel offsets even at an exact 1:1 final scale, as the
         // Media3 runtime always undoes //!OFFSET (mpv's default
         // --scaler-resizes-only leaves this off, skipping the scaler at 1:1).

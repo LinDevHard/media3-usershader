@@ -2,7 +2,7 @@
 # tools/shader-oracle/make-fixtures.sh to render the libplacebo references, then
 #   ./gradlew connectedDebugAndroidTest
 #
-#   <name> <shader> <input> <scale> <planes> <checks> [max=N] [mean=X] [outliers=X] [shift=X]
+#   <name> <shader> <input> <scale> <planes> <checks> [max=N] [mean=X] [outliers=X] [shift=X] [scaler=NAME]
 #
 # name      unique id; the libplacebo reference is oracle/<name>.png
 # shader    a file in src/test/resources/usershader/
@@ -13,7 +13,7 @@
 #           grey-checker             — checkerboards of 1, 2, 3 and 8 px, 192x108
 #           colour-frame, grey-frame — a decoded H.264 frame of the demo clip, 192x108
 #           colour-live, grey-live   — a live-action film frame, 192x108
-# scale     1 | 2 — output size (and OUTPUT for //!WHEN) relative to the input
+# scale     0.5 | 1 | 1.5 | 2 — output size (and OUTPUT for //!WHEN) relative to the input
 # planes    rgb | yuv | yuv420 — how libplacebo receives the picture: one sRGB
 #           plane, full-range BT.709 YCbCr planes (needed for LUMA hooks to
 #           fire), or the same with half-size chroma (needed for CHROMA hooks)
@@ -27,6 +27,8 @@
 # mean      largest mean per-channel difference (default 0.1)
 # outliers  largest share of pixels more than 2 steps off (default 0)
 # shift     largest |edge shift| in px for the geometry check (default 0.1)
+# scaler    bilinear | bicubic | lanczos — resize to the output size before POSTKERNEL,
+#           as ShaderScaler does and with the same filter in libplacebo
 
 # Mali stays within 1 step on these three. Adreno 730: max 3, up to 0.015% of pixels
 # over 2 steps for Anime4K; max 6, 0.14% for FSRCNNX.
@@ -79,3 +81,14 @@ nnedi3-nns32-live        nnedi3-nns32-win8x4.hook      grey-live     2  yuv  raw
 adaptive-sharpen-live    adaptive-sharpen.glsl         colour-live   1  rgb  pixels  max=24 mean=0.5 outliers=0.04
 krig-bilateral-live      KrigBilateral.glsl            colour-live   1  yuv420  pixels  max=4 mean=0.15 outliers=0.0005
 fast-bilateral-live      FastBilateral.glsl            colour-live   1  yuv420  pixels  max=6 mean=0.15 outliers=0.002
+
+# The scaler between PREKERNEL and POSTKERNEL. The first shader changes nothing, so these compare the filters.
+scale-bilinear-up    scaler-probe.glsl    colour      2    rgb  pixels  scaler=bilinear
+scale-bicubic-up     scaler-probe.glsl    colour      2    rgb  pixels  scaler=bicubic
+scale-lanczos-up     scaler-probe.glsl    colour      2    rgb  pixels  scaler=lanczos
+scale-bicubic-1.5    scaler-probe.glsl    colour-odd  1.5  rgb  pixels  scaler=bicubic
+scale-lanczos-1.5    scaler-probe.glsl    colour-odd  1.5  rgb  pixels  scaler=lanczos
+scale-bicubic-down   scaler-probe.glsl    colour      0.5  rgb  pixels  scaler=bicubic
+scale-lanczos-down   scaler-probe.glsl    colour      0.5  rgb  pixels  scaler=lanczos
+ssim-downscaler      SSimDownscaler.glsl  colour      0.5  rgb  pixels  scaler=bilinear
+ssim-superres-scaled SSimSuperRes.glsl    colour      2    rgb  pixels  scaler=bilinear
