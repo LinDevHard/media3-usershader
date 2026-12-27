@@ -291,6 +291,38 @@ For conditional upscaling, supply the actual display size using
 `OUTPUT` dimensions. The shader's `//!WIDTH` and `//!HEIGHT` determine the
 result size. Without a target, the planner assumes 4× input for these gates.
 
+## Output scaling (0.4.0)
+
+By default the shaders decide the output size, and hooks from `POSTKERNEL` on run at the size of
+the last `MAIN` pass. Set `scaler` to resize the frame to `targetSize` between `PREKERNEL` and
+`POSTKERNEL`, as mpv does. Post-scale shaders such as SSimDownscaler and SSimSuperRes need this.
+
+```kotlin
+val effect = UserShaderGlEffect(document, targetSize = Size(1920, 1080))
+effect.scaler = ShaderScaler.Lanczos
+```
+
+| Scaler | Use |
+| --- | --- |
+| `Bilinear` | The fastest. Soft, and skips pixels below half the size |
+| `Bicubic` | Catmull-Rom, sharper, two passes |
+| `Lanczos` | Three lobes, the sharpest filter, slight ringing, two passes |
+| `Sgsr(sharpness)` | Snapdragon GSR 1 for enlarging SDR up to about 2x. Uses `Bicubic` to shrink |
+| `Custom(glsl)` | Your own `vec4 hook()` that reads `MAIN` |
+
+```kotlin
+effect.scaler = ShaderScaler.Custom("vec4 hook() { return MAIN_tex(MAIN_pos); }")
+```
+
+- The output has exactly the target size, also without shaders. Pass the size of the video on the
+  screen, with its aspect ratio, not the size of the whole screen. Otherwise the picture is stretched.
+- A frame that already has the target size is not scaled. The scaler takes what an upscaler such as
+  Anime4K x2 left to do, in either direction.
+- Scaling needs a `targetSize`; without one, setting `scaler` throws. Set it before preparing the
+  player or processing the first image.
+- Filters work on gamma-encoded values, like mpv with linear and sigmoid scaling turned off.
+- If the graph fails, the fallback shows the original frame at its own size.
+
 ## GPU profiling and memory budget (0.2.0, fence timing since 0.3.0)
 
 Set options before preparing the player or processing the first bitmap.
@@ -438,6 +470,67 @@ longest. Android empties the folder when the app is updated. A system or driver 
 makes the old programs unused. Files that are damaged or that the driver refuses are
 compiled again. `clear()` deletes everything. `diagnostics.programCacheHits` and
 `programCacheMisses` count the programs of the latest configuration.
+
+#### Automatic shader choice (0.4.0)
+
+`AdaptiveShaderEffect` finds out which shader this GPU can run in time. **List the
+candidates from the best picture to the lightest**: the library cannot judge quality and
+trusts the order.
+
+```kotlin
+val effect = AdaptiveShaderEffect(
+    candidates = listOf(
+        ShaderCandidate("ArtCNN", artCnn),
+        ShaderCandidate("CuNNy", cunny),
+        ShaderCandidate("RAVU-Lite", ravuLite),
+        ShaderCandidate("Anime4K", anime4k),
+    ),
+    targetFps = 24, // times the playback speed
+    quality = ShaderQuality.BALANCED,
+    maxMemoryMb = 256,
+    targetSize = Size(2560, 1440),
+)
+effect.programCache = programCache // recommended, see above
+
+// Optional, on a worker thread before playback
+effect.prepare(context, inputWidth = 1280, inputHeight = 720)
+
+player.setVideoEffects(listOf(effect))
+```
+
+It takes the first candidate that builds on this device, stays within the memory limit and needs at
+most 40% (`PERFORMANCE`), 60% (`BALANCED`) or 80% (`QUALITY`) of the time between two frames.
+If none fits, the original frames are shown. `effect.selection` and the `onSelected`
+callback tell the choice and why the other candidates were left out.
+
+From 720p to 1440p, with a short measurement of a cool device:
+
+| Shader | Mali-G715, ms | Adreno 730, ms | Memory, MiB |
+| --- | ---: | ---: | ---: |
+| ArtCNN C4F16 | 70.5 | 79.9 | 93 |
+| CuNNy 2x12 DS | 25.3 | 27.3 | 58 |
+| RAVU-Lite r3 | 10.3 | 8.4 | 15 |
+| Anime4K Upscale CNN x2 S | 10.1 | 12.7 | 14 |
+
+At 24 fps both devices choose RAVU-Lite with `BALANCED` and CuNNy with `QUALITY`.
+
+- **First start.** Without `prepare`, the first video of each size measures candidates until one fits,
+  which delays its first frame. No measurement begins after three seconds. Measuring all four shaders
+  above took 3.7 s on Mali and 5.6 s on Adreno, compilation included. Later starts read the
+  saved times.
+- **Saved results** belong to the GPU, driver and system build, video and target size, shader, parameters,
+  precision and `diagnostics` options. An app update removes them, and so does
+  `AdaptiveShaderEffect.clearProfiles(context)`. A shader that fails twice, or once resets the GPU,
+  is not tried again until then.
+- **Video size changes** during playback use saved times, or estimate them from the number of pixels.
+- **Lasting load.** When the median GPU time stays above the frame time for 10 seconds, or Android
+  reports severe heat for 30, a lighter candidate takes over between two frames. If none is left, the original
+  frames are shown. Without `prepare`, lighter shaders may have no measured time, and
+  the last one in the list is taken. A heavier shader returns only after the player is prepared again.
+- **Timing.** Playback keeps GPU timing on, which costs about a millisecond per frame. Devices without
+  a [timing method](#gpu-profiling-and-memory-budget-020-fence-timing-since-030) react to heat only.
+
+`withComparison`, frame pacing and `UserShaderImageProcessor` are not supported.
 
 #### Merging passes (0.4.0)
 

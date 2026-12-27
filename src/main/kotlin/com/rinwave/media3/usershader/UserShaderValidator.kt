@@ -104,12 +104,12 @@ public object UserShaderValidator {
         }
     }
 
-    /** Plans at each of [COMPILE_SCALES]. A size the graph cannot plan at is left to playback. */
+    /** Plans at each of [COMPILE_SCALES], with and without a scaler, which some post-scale hooks wait for. A size the graph cannot plan at is left to playback. */
     internal fun activePlans(
         document: ShaderDocument,
         caps: RuntimeCapabilities,
         paramValues: Map<String, Float>,
-    ): List<GraphPlan> = COMPILE_SCALES.mapNotNull { scale ->
+    ): List<GraphPlan> = COMPILE_SCALES.flatMap { scale -> listOf(scale to null, scale to ShaderScaler.Bilinear) }.mapNotNull { (scale, scaler) ->
         try {
             ShaderGraphPlanner.plan(
                 document,
@@ -119,6 +119,7 @@ public object UserShaderValidator {
                 (PROBE_HEIGHT * scale).toInt(),
                 caps,
                 paramValues,
+                scaler,
             )
         } catch (_: UserShaderException) {
             null

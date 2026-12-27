@@ -3,7 +3,6 @@ package com.rinwave.media3.usershader
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.GLES31
-import android.os.Build
 import java.nio.ByteBuffer
 
 /** Driver boundary for compilation; ownership and failure cleanup stay in [compileShaderProgram]. */
@@ -185,8 +184,7 @@ private object GlesShaderCompiler : ShaderCompilerApi {
             val formats = IntArray(1)
             GLES30.glGetIntegerv(GLES30.GL_NUM_PROGRAM_BINARY_FORMATS, formats, 0)
             if (formats[0] == 0) return null
-            return listOf(GLES20.GL_VENDOR, GLES20.GL_RENDERER, GLES20.GL_VERSION)
-                .joinToString("\n", postfix = "\n${Build.FINGERPRINT}") { GLES20.glGetString(it).orEmpty() }
+            return driverIdentity()
         }
 
     override fun keepBinary(program: Int) =

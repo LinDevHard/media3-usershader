@@ -46,6 +46,10 @@ internal data class GraphPlan(
  * around them. `//!OFFSET` shifts accumulate on the frame and are compensated by
  * the present pass; `ALIGN` resets the accumulator.
  *
+ * With a [ShaderScaler] the frame is resized to the output size before the first
+ * post-scale hook, or at the end when there is none. The scaler also undoes the
+ * accumulated `//!OFFSET`. Without one the post-scale slot starts as `MAIN`.
+ *
  * `OUTPUT` in RPN expressions is the target-size pseudo-texture (for gating
  * `//!WHEN`); hooking `OUTPUT` runs on the post-scale slot. Bare `//!PARAM`
  * names in expressions resolve to their effective values ([plan]'s
@@ -70,9 +74,10 @@ internal object ShaderGraphPlanner {
         outputHeight: Int,
         caps: RuntimeCapabilities = RuntimeCapabilities.BASELINE,
         paramValues: Map<String, Float> = emptyMap(),
+        scaler: ShaderScaler? = null,
     ): GraphPlan {
         validateResourceNames(document)
-        val builder = Builder(document, inputWidth, inputHeight, outputWidth, outputHeight, caps, paramValues)
+        val builder = Builder(document, inputWidth, inputHeight, outputWidth, outputHeight, caps, paramValues, scaler)
         val skipped = mutableListOf<String>()
         for (firing in expandFirings(document.passes, skipped, caps)) {
             builder.add(firing)
@@ -142,6 +147,7 @@ internal object ShaderGraphPlanner {
         outputHeight: Int,
         private val caps: RuntimeCapabilities,
         private val paramValues: Map<String, Float>,
+        private val scaler: ShaderScaler?,
     ) {
         private val sizes = hashMapOf(
             ShaderStages.MAIN to (inputWidth to inputHeight),
@@ -194,6 +200,7 @@ internal object ShaderGraphPlanner {
         fun build(skipped: List<String>): GraphPlan {
             closePlanes()
             closeColorStates()
+            scale()
             val presentSlot = if (postStarted) ShaderStages.POST else ShaderStages.MAIN
             val (outW, outH) = sizes.getValue(presentSlot)
             return GraphPlan(planned, outW, outH, skipped, presentSlot, offsetX, offsetY)
@@ -215,6 +222,7 @@ internal object ShaderGraphPlanner {
                 slot == ShaderStages.POST -> {
                     closePlanes()
                     closeColorStates()
+                    scale()
                     sizes.getOrPut(ShaderStages.POST) { sizes.getValue(ShaderStages.MAIN) }
                 }
                 else -> {
@@ -222,6 +230,24 @@ internal object ShaderGraphPlanner {
                     closeColorStates()
                 }
             }
+        }
+
+        /** Resizes the finished pre-scale frame to the output size and opens the post slot with it. */
+        private fun scale() {
+            if (scaler == null || ShaderStages.POST in sizes) return
+            val from = sizes.getValue(ShaderStages.MAIN)
+            val to = sizes.getValue(ShaderStages.OUTPUT_REF)
+            // Without a resize the present pass undoes the offset.
+            if (from == to) return
+            for (step in ScalerPasses.plan(scaler, from, to, offsetX to offsetY, caps.gather)) {
+                val planned = syntheticPass(step.desc, listOf(step.bind), step.save, step.width to step.height, step.body)
+                // Parameters of the shaders could clash with names in the scaler.
+                this.planned += planned.copy(pass = planned.pass.copy(parameters = emptyList()))
+            }
+            sizes[ShaderStages.POST] = to
+            postStarted = true
+            offsetX = 0f
+            offsetY = 0f
         }
 
         /** Registers the virtual plane sizes: full-res LUMA, half-res CHROMA (4:2:0). */

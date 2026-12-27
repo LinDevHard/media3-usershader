@@ -117,6 +117,74 @@ class PlayerLifecycleTest {
         assertEquals(counts.first(), counts.last(), "GL objects grow: $counts")
     }
 
+    @Test fun adaptiveEffectSkipsWhatDoesNotFitAndRemembersIt() {
+        AdaptiveShaderEffect.clearProfiles(instrumentation.targetContext)
+        val broken = ShaderCandidate("broken", UserShaderParser.parse("//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() { return nonsense; }"))
+        val candidates = listOf(broken, loaded("heavy", Color.RED, 20_000f), loaded("fits", Color.GREEN), loaded("spare", Color.BLUE))
+        val times = List(2) { start ->
+            val effect = AdaptiveShaderEffect(candidates, targetFps = 100)
+            Screen().use {
+                play(it, Color.GREEN, seconds = 15, effect)
+                // The first green frame of the second start may still come from the first effect.
+                val deadline = System.nanoTime() + 15_000_000_000
+                while (effect.selection == null && error == null && System.nanoTime() < deadline) Thread.sleep(5)
+            }
+            val selection = effect.selection!!
+            assertEquals(
+                listOf(CandidateStatus.UNSUPPORTED, CandidateStatus.TOO_SLOW, CandidateStatus.SELECTED, CandidateStatus.NOT_NEEDED),
+                selection.candidates.map { it.status }, "start $start: $selection",
+            )
+            selection.candidates.map { it.gpuTimeNs }
+        }
+        // Two measurements never agree to the nanosecond.
+        assertEquals(times[0], times[1])
+    }
+
+    @Test fun adaptiveEffectFollowsTheResolution() = Screen().use { screen ->
+        AdaptiveShaderEffect.clearProfiles(instrumentation.targetContext)
+        val selections = Collections.synchronizedList(mutableListOf<ShaderSelection>())
+        val effect = AdaptiveShaderEffect(listOf(loaded("fits", Color.GREEN)), targetFps = 100) { selections += it }
+        play(screen, Color.GREEN, seconds = 15, effect)
+        repeat(3) { round ->
+            screen.expect(Color.GREEN, "clip $round") { player.seekToNextMediaItem() }
+            Thread.sleep(300)
+        }
+        assertEquals(setOf(640, 320), selections.map { it.inputWidth }.toSet())
+        assertTrue(selections.drop(1).all { it.reason == SelectionReason.SIZE_CHANGED }, "$selections")
+    }
+
+    @Test fun adaptiveEffectMovesOnUnderLastingLoad() = lighterShaderTakesOver(outputs = 1)
+
+    @Test fun adaptiveEffectMovesOnWithSeveralOutputs() = lighterShaderTakesOver(outputs = 3)
+
+    private fun lighterShaderTakesOver(outputs: Int) = Screen().use { screen ->
+        AdaptiveShaderEffect.clearProfiles(instrumentation.targetContext)
+        val first = loaded("first", Color.GREEN)
+        val effect = AdaptiveShaderEffect(listOf(first, loaded("second", Color.BLUE)), targetFps = 100)
+        effect.outputBufferCount = outputs
+        onMain { player.repeatMode = Player.REPEAT_MODE_ONE }
+        play(screen, Color.GREEN, seconds = 15, effect)
+        assumeTrue("this device cannot time a graph", effect.diagnostics.gpuTimingMethod != null)
+        Thread.sleep(3000)
+        assertEquals(first, effect.selection!!.candidate)
+        // Stands for a GPU that has become slower.
+        first.parameters["load"] = 20_000f
+        screen.expect(Color.BLUE, "overload", seconds = 40) {}
+        val selection = effect.selection!!
+        assertEquals(SelectionReason.SUSTAINED_LOAD, selection.reason)
+        assertEquals(listOf(CandidateStatus.OVERLOADED, CandidateStatus.SELECTED), selection.candidates.map { it.status })
+        screen.expect(Color.BLUE, "seek afterwards") { player.seekTo(0, 500) }
+    }
+
+    /** Paints [color] and wastes GPU time in proportion to [load]. */
+    private fun loaded(name: String, color: Int, load: Float = 1f): ShaderCandidate {
+        val rgb = "${Color.red(color) / 255}.0, ${Color.green(color) / 255}.0, ${Color.blue(color) / 255}.0"
+        val shader = "//!PARAM load\n//!TYPE DYNAMIC int\n1\n//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() {\n" +
+            "float x = HOOKED_pos.x;\nfor (int i = 0; i < load; i++) x = fract(sin(x * 12.9898 + HOOKED_pos.y) * 437.5);\n" +
+            "return vec4($rgb, 1.0) + 0.001 * x;\n}\n"
+        return ShaderCandidate(name, UserShaderParser.parse(shader), mapOf("load" to load))
+    }
+
     /** Opt-in, see [ContextLossTest]. The process must survive, and a lighter shader must play afterwards. */
     @Test fun recoversFromGpuReset() = Screen().use { screen ->
         assumeTrue("pass -e gpuReset true", InstrumentationRegistry.getArguments().getString("gpuReset") == "true")
@@ -134,8 +202,8 @@ class PlayerLifecycleTest {
         assertTrue(causes.any { it is GpuContextLostException }, "$causes")
     }
 
-    private fun play(screen: Screen, color: Int, seconds: Int = 5) = screen.expect(color, "first frame", seconds) {
-        player.setVideoEffects(listOf(effect(color)))
+    private fun play(screen: Screen, color: Int, seconds: Int = 5, effect: GlEffect = effect(color)) = screen.expect(color, "first frame", seconds) {
+        player.setVideoEffects(listOf(effect))
         player.setVideoSurfaceHolder(screen)
         player.prepare()
         player.play()

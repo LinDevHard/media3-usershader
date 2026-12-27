@@ -57,9 +57,17 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
     }
 
     /** Runs [shader] on `oracle/input-[input].png` with the `OUTPUT` size [target]. */
-    private fun run(shader: String, input: String, target: Size, raw: Boolean = false, idle: Boolean = false): Bitmap {
+    private fun run(
+        shader: String, input: String, target: Size, raw: Boolean = false, idle: Boolean = false, scaler: String? = null,
+    ): Bitmap {
         val document = shader(shader, raw)
         UserShaderImageProcessor(document, targetSize = target).use { processor ->
+            processor.scaler = when (scaler) {
+                "bilinear" -> ShaderScaler.Bilinear
+                "bicubic" -> ShaderScaler.Bicubic
+                "lanczos" -> ShaderScaler.Lanczos
+                else -> null
+            }
             // The references hold for merged passes too: run with `-e merging true`.
             processor.diagnostics.passMergingEnabled = InstrumentationRegistry.getArguments().getString("merging") == "true"
             val result = processor.process(bitmap("oracle/input-$input.png"))
@@ -77,7 +85,7 @@ internal class UserShaderOracleTest(private val case: OracleCase) {
     fun matchesLibplacebo() {
         assumeTrue("${case.name} has no libplacebo reference", case.pixels)
         val expected = bitmap(case.reference)
-        val actual = run(case.shader, case.input, Size(expected.width, expected.height), case.raw, case.idle)
+        val actual = run(case.shader, case.input, Size(expected.width, expected.height), case.raw, case.idle, case.scaler)
         val difference = compare(expected, actual)
         Log.i(TAG, "${case.name}: $difference")
         val passed = difference.max <= case.max &&

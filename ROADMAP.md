@@ -156,9 +156,8 @@ and a regression test for each confirmed resource leak.
   [Results on both GPUs](docs/startup.md).
 - [ ] Shorten the very first start. ArtCNN C4F16 needs 1.6 s on Mali-G715 and 2.8 s on
   Adreno 730, nearly all of it in the driver. Try compiling before playback or in parallel.
-- [ ] Run post-scale hooks at the target size. This needs a scaler between
-  `PREKERNEL` and `POSTKERNEL`. Without it SSimDownscaler never activates, and
-  SSimSuperRes and output-size CRT shaders run at the source size.
+- [x] Run post-scale hooks at the target size, with a selectable
+  [scaler](README.md#output-scaling-040) between `PREKERNEL` and `POSTKERNEL`.
 - [ ] Allow `//!BUFFER` in fragment passes where the GPU reports support (5 files), and
   store `r16f` images as `r32f` (4 files).
 - [x] Merge neighbouring fragment passes, opt-in with `diagnostics.passMergingEnabled`.
@@ -169,9 +168,10 @@ and a regression test for each confirmed resource leak.
 - [x] Store the four luma pixels of a CuNNy or RAVU-Lite invocation in one texel, and read luma without
   filtering when the planes are merged. [Results on both GPUs](docs/luma-packing.md).
   ArtCNN C4F16 could skip its last pass the same way, but gains only about 1 %.
-- [ ] Prototype opt-in quality tiers selected by the host app. Test a smaller
-  chain before passthrough when a plan exceeds its budget. Require sustained
-  pressure to switch down and a recovery window before switching back.
+- [x] Choose among shaders by measuring them, within a frame time and memory budget, and switch
+  down under sustained pressure: [`AdaptiveShaderEffect`](README.md#automatic-shader-choice-040).
+- [ ] Switch back to the heavier shader after a recovery window, without going back and forth.
+- [ ] Check `AdaptiveShaderEffect` in long runs that really heat the device. So far the load was simulated.
 - [ ] Evaluate narrower intermediate formats only where reference comparisons
   demonstrate acceptable precision. Report memory savings and timing changes.
 

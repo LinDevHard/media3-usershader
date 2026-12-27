@@ -57,6 +57,8 @@ internal class UserShaderProgram(
     private val precision: ComputePrecision = ComputePrecision.HIGH,
     private val outputBufferCount: Int = 1,
     private val programCache: () -> ShaderProgramCache? = { null },
+    /** Resizes to [targetSize], so it needs one. */
+    private val scaler: () -> ShaderScaler? = { null },
     private val trace: ShaderTrace? = if (diagnostics.tracingEnabled) ShaderTrace() else null,
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, outputBufferCount) {
@@ -147,6 +149,7 @@ internal class UserShaderProgram(
                 targetHeight,
                 caps,
                 paramValues,
+                scaler().takeIf { targetSize != null },
             )
             val limit = IntArray(1)
             GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, limit, 0)

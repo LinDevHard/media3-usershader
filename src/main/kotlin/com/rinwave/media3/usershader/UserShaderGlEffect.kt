@@ -21,7 +21,8 @@ import androidx.media3.effect.GlShaderProgram
  * and the `target_size` uniform, so upscalers gated on "output larger than
  * the source" skip themselves when the screen is not bigger. Null means
  * unknown: `OUTPUT` is then assumed 4× the input, which keeps every upscale
- * gate open. It is fixed for the effect's lifetime.
+ * gate open. It is fixed for the effect's lifetime. The frame itself gets this
+ * size only with a [scaler].
  *
  * [onConfigured] runs on the Media3 GL thread each time the graph is (re)built.
  */
@@ -52,6 +53,17 @@ public class UserShaderGlEffect(
     /** Stores compiled programs for the next start. Set before preparation. */
     @Volatile public var programCache: ShaderProgramCache? = null
 
+    /**
+     * Resizes the frame to the target size between the `PREKERNEL` and `POSTKERNEL` hooks. The output then has
+     * exactly the target size, so pass the size of the video on the screen, not of the whole screen.
+     * Null, the default, leaves the size to the shaders. Needs a target size. Set before preparation.
+     */
+    @Volatile public var scaler: ShaderScaler? = null
+        set(value) {
+            require(value == null || targetSize != null) { "a scaler needs a targetSize" }
+            field = value
+        }
+
     public val diagnostics: ShaderDiagnostics = ShaderDiagnostics()
 
     init {
@@ -64,7 +76,8 @@ public class UserShaderGlEffect(
         UserShaderProgram(
             document, targetSize = targetSize, paramValues = paramValues, parameters = parameters,
             diagnostics = diagnostics, allowDirect = !useHdr, outputBufferCount = outputBufferCount,
-            pacing = framePacing, precision = computePrecision, programCache = { programCache }, onConfigured = onConfigured,
+            pacing = framePacing, precision = computePrecision, programCache = { programCache }, scaler = { scaler },
+            onConfigured = onConfigured,
         )
 
     /**
@@ -76,10 +89,12 @@ public class UserShaderGlEffect(
     public fun withComparison(position: () -> Float): GlEffect = object : GlEffect {
         override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
             UserShaderProgram(document, targetSize, paramValues, position, parameters, diagnostics, outputBufferCount = outputBufferCount,
-            pacing = framePacing, precision = computePrecision, programCache = { programCache }, onConfigured = onConfigured)
+            pacing = framePacing, precision = computePrecision, programCache = { programCache }, scaler = { scaler }, onConfigured = onConfigured)
 
-        override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
+        override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
+            this@UserShaderGlEffect.isNoOp(inputWidth, inputHeight)
     }
 
-    public override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = document.isEmpty
+    public override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
+        document.isEmpty && (scaler == null || targetSize == Size(inputWidth, inputHeight))
 }
