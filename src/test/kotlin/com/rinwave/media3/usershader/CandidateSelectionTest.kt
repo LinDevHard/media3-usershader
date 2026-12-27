@@ -140,6 +140,15 @@ class CandidateSelectionTest {
         assertEquals(CandidateStatus.SELECTED, select(ShaderVariant(shaders[0], ComputePrecision.MIXED)).last().status)
     }
 
+    @Test fun aReportKeepsItsPrecision() {
+        val shader = bundled("CuNNy-2x12-DS.glsl", ComputePrecision.HIGH, ComputePrecision.MIXED)
+        val mixed = CandidateReport(shader, CandidateStatus.SELECTED, 1, 2, null, ComputePrecision.MIXED)
+        assertEquals(ComputePrecision.MIXED, mixed.copy(detail = "x").computePrecision)
+        assertEquals(mixed, mixed.copy())
+        assertNotEquals(mixed, CandidateReport(shader, CandidateStatus.SELECTED, 1, 2))
+        assertEquals(ComputePrecision.HIGH, mixed.copy(candidate = candidates[0]).computePrecision)
+    }
+
     @Test fun measuringEnds() {
         val ms = 1_000_000L
         assertFalse(isMeasured(0, 9000 * ms))

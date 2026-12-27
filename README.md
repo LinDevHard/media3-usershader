@@ -549,6 +549,20 @@ when none does, also under lasting load. `selection.computePrecision` tells the 
 an entry for each. Precisions that change nothing are left out: RAVU-Lite and fragment shaders such as
 Anime4K have no convolutions to lower. More variants take longer to measure, so call `prepare` before the first playback.
 
+Measured by `prepare` from 720p to 1440p, one run on each device:
+
+| Shader | Precision | Mali-G715, ms | Adreno 730, ms |
+| --- | --- | ---: | ---: |
+| ArtCNN C4F16 | `HIGH` | 71.4 | 80.0 |
+| ArtCNN C4F16 | `MIXED_STORAGE` | 61.4 | 81.5 |
+| ArtCNN C4F16 | `MIXED` | 34.0 | 71.7 |
+| CuNNy 2x12 DS | `HIGH` | 26.3 | 17.7 |
+| CuNNy 2x12 DS | `MIXED_STORAGE` | 22.0 | 16.7 |
+| CuNNy 2x12 DS | `MIXED` | 11.7 | 27.0 |
+| RAVU-Lite r3 | `HIGH` | 7.0 | 7.6 |
+
+At 30 fps with `BALANCED`, Mali runs CuNNy in `MIXED` and Adreno runs it in `HIGH`, where `MIXED` is slower.
+
 `withComparison`, frame pacing and `UserShaderImageProcessor` are not supported.
 
 #### Merging passes (0.4.0)

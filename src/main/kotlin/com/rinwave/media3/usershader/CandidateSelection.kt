@@ -111,16 +111,52 @@ public enum class CandidateStatus {
  * @property gpuTimeNs measured time of one frame, or an estimate from another size after the video size changed
  * @property memoryBytes planned memory as in [ShaderMemoryEstimate.totalBytes]
  */
-public data class CandidateReport(
+public class CandidateReport internal constructor(
     public val candidate: ShaderCandidate,
     public val status: CandidateStatus,
-    public val gpuTimeNs: Long? = null,
-    public val memoryBytes: Long? = null,
+    public val gpuTimeNs: Long?,
+    public val memoryBytes: Long?,
     /** For logs. The wording may change between versions. */
-    public val detail: String? = null,
+    public val detail: String?,
     /** The precision that this entry is about, one of [ShaderCandidate.allowedPrecisions]. */
-    public val computePrecision: ComputePrecision = candidate.computePrecision,
-)
+    public val computePrecision: ComputePrecision,
+) {
+    /** For the first of the allowed precisions. */
+    public constructor(
+        candidate: ShaderCandidate,
+        status: CandidateStatus,
+        gpuTimeNs: Long? = null,
+        memoryBytes: Long? = null,
+        detail: String? = null,
+    ) : this(candidate, status, gpuTimeNs, memoryBytes, detail, candidate.computePrecision)
+
+    // Written out, because one more property in a data class would replace the constructor and copy() of 0.4.0.
+    public operator fun component1(): ShaderCandidate = candidate
+    public operator fun component2(): CandidateStatus = status
+    public operator fun component3(): Long? = gpuTimeNs
+    public operator fun component4(): Long? = memoryBytes
+    public operator fun component5(): String? = detail
+
+    /** Keeps [computePrecision], unless the candidate is another one. */
+    public fun copy(
+        candidate: ShaderCandidate = this.candidate,
+        status: CandidateStatus = this.status,
+        gpuTimeNs: Long? = this.gpuTimeNs,
+        memoryBytes: Long? = this.memoryBytes,
+        detail: String? = this.detail,
+    ): CandidateReport = CandidateReport(
+        candidate, status, gpuTimeNs, memoryBytes, detail,
+        if (candidate === this.candidate) computePrecision else candidate.computePrecision,
+    )
+
+    private val values get() = listOf(candidate, status, gpuTimeNs, memoryBytes, detail, computePrecision)
+
+    override fun equals(other: Any?): Boolean = other is CandidateReport && values == other.values
+    override fun hashCode(): Int = values.hashCode()
+    override fun toString(): String =
+        "CandidateReport(candidate=$candidate, status=$status, gpuTimeNs=$gpuTimeNs, memoryBytes=$memoryBytes, " +
+            "detail=$detail, computePrecision=$computePrecision)"
+}
 
 public enum class SelectionReason {
     START,
