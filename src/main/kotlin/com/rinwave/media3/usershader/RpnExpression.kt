@@ -21,6 +21,8 @@ import kotlin.math.max
  */
 internal class RpnExpression private constructor(private val tokens: List<String>) {
 
+    override fun toString(): String = tokens.joinToString(" ")
+
     fun references(name: String): Boolean = name in tokens
 
     /**

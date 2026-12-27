@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `AdaptiveShaderEffect`, which measures a list of shaders on the device and runs the first that fits the frame time and a memory limit. It remembers the results and moves on to a lighter shader when the GPU stays too slow or the device too hot. [How it chooses](README.md#automatic-shader-choice-040).
 - Add `diagnostics.lumaPackingActive`, `mergedPassCount` and `effectiveComputePrecision`, which tell what the running graph uses, and `optimizationRefusals`, which tells why a requested optimization was left out.
 - Keep the four luma pixels that CuNNy and RAVU-Lite compute together in one texel. At 1080p this plans 47 MiB less, with the same picture. CuNNy takes 3 to 6 % less time on Mali-G715 and Adreno 730, RAVU-Lite r3 takes 38 % less on Mali and 20 % less on Adreno. It is on by default, and `diagnostics.lumaPackingEnabled = false` turns it off. [Measurements](docs/luma-packing.md).
 - Read luma without filtering when the planes are merged. Adreno 730 is now closer to libplacebo for shaders that change luma. The picture on Mali-G715 stays the same.
