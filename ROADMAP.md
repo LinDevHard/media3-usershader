@@ -1,6 +1,6 @@
 # Media3 UserShader roadmap
 
-Proposed priorities after 0.3.0. Version targets may change as device testing
+Proposed priorities after 0.4.0. Version targets may change as device testing
 reveals issues. See [CHANGELOG.md](CHANGELOG.md) for shipped features.
 
 `[x]` is done and in `main`, though not necessarily released. `[ ]` is still open.
@@ -9,7 +9,7 @@ Partly finished work is split into separate lines.
 Priorities draw on two sets of measurements from December 2026:
 
 - the [shader compatibility survey](docs/shader-compatibility.md): 467 files on Mali-G715,
-  of which 321 match libplacebo and 102 fail (249 and 118 in 0.2.0);
+  of which 327 match libplacebo and 102 fail (249 and 118 in 0.2.0);
 - the [Sakuro upscaling benchmark](https://github.com/LinDevHard/sakuro/blob/3d24010f3ba9eea7b7c053d28a996309f9010f12/docs/research/shader-upscaling.md):
   quality and cost on Mali-G715 and Adreno 730.
 
@@ -96,31 +96,21 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
 - [x] **Frames up to the screen.** The playback test counts source, submitted, drawn, released and
   shown frames, tells intentional skips from drops, checks the surface and display, and uses every GPU
   sample once. See [how](tools/sustained-playback/README.md).
-- [ ] **GPU clock on Adreno.** `adb` cannot read it on the test tablet. Try another device or a
-  Qualcomm profiler.
 - [x] **Direct output.** Skip the copy for eligible SDR fragment graphs. Compare Anime4K
   1080p to 4K on both GPUs in [short playback runs](docs/direct-output.md).
 - [x] **Adreno image differences.** The copy was wrong, not direct output: its filtered read mixed in
   neighbouring pixels on Adreno 730. It now fetches exact pixels, and both paths agree within 0.002.
 - [x] **Direct output over time on Adreno.** Ten minutes per mode at a steady 24 fps, with 13 % less GPU
   time than the copy. See [the results](docs/direct-output.md#ten-minutes-on-adreno).
-- [ ] **Direct output over time on Mali.** Repeat the paired runs for ten minutes per mode.
-  Check p95, frame losses, graphics memory and temperature.
 - [x] **Slow convolutions on Adreno.** Smaller workgroups make ArtCNN C4F16 about 5 times faster on
   Adreno 730: 83 ms a frame at 720p instead of about 410. Mali keeps the size in the shader.
-- [ ] **ArtCNN C4F32 on Adreno.** Smaller workgroups make it slower. In C4F16, a pass that writes one
-  result of four took 3 ms instead of 82, so splitting heavy passes by result may help here.
 - [x] **Sustained tests.** Ten minutes each of passthrough, blur, sharpening and CNN upscaling at 720p,
   1080p and 4K, plus five heavier upscalers, on Adreno 730. See [the results](docs/sustained-playback.md).
-- [ ] **Sustained tests on Mali.** Repeat the same runs on Mali-G715.
-- [ ] **8K output on Adreno.** Anime4K x2 S from 4K loses 8 % of the frames although its GPU time
-  fits. Find out why.
 - [x] **Batches of images.** `UserShaderImageProcessor` reuses its textures and buffers, and
   `processAll` works on the next image while the GPU finishes the last one.
-- [ ] **Opt-in `mediump` compute.** It made ArtCNN C4F16 1.9 times faster on Mali and
-  5.2 times on Adreno. Keep it off by default: FSR 1 loses quality, and the
-  fastest variant depends on the GPU. The same mode can supply `float16_t` to
-  the 4 surveyed files that require it.
+- [x] **Opt-in `mediump` compute.** [`computePrecision`](docs/compute-precision.md) lowers only the convolutions of
+  compute passes. It is off by default, because the fastest variant depends on the GPU. The 4 surveyed
+  files that need `float16_t` run with the translator.
 - [x] **Heavy shaders.** ArtCNN C4F32 at 720p no longer resets the GPU on Adreno. A
   context loss is detected and reported, and the host app can recover with a new player.
 - [x] **Desktop GLSL prototype.** glslang with SPIRV-Cross makes 70 of 72 rejected files
@@ -137,7 +127,7 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   resolution changes and repeated graph swaps. Track GL objects through
   teardown and verify resources return to baseline.
 
-Release gate: reproducible results on two GPU families, a downloadable report
+Release gate: reproducible results on two GPU families
 and a regression test for each confirmed resource leak.
 
 ## P2 · 0.5.0 · Optimize bottlenecks and widen compatibility
@@ -173,6 +163,19 @@ and a regression test for each confirmed resource leak.
 - [ ] Check `AdaptiveShaderEffect` in long runs that really heat the device. So far the load was simulated.
 - [ ] Evaluate narrower intermediate formats only where reference comparisons
   demonstrate acceptable precision. Report memory savings and timing changes.
+
+Moved from 0.4.0:
+
+- [ ] **GPU clock on Adreno.** `adb` cannot read it on the test tablet. Try another device or a
+  Qualcomm profiler.
+- [ ] **Direct output over time on Mali.** Repeat the paired runs for ten minutes per mode.
+  Check p95, frame losses, graphics memory and temperature.
+- [ ] **ArtCNN C4F32 on Adreno.** Smaller workgroups make it slower. In C4F16, a pass that writes one
+  result of four took 3 ms instead of 82, so splitting heavy passes by result may help here.
+- [ ] **Sustained tests on Mali.** Repeat the same runs on Mali-G715.
+- [ ] **8K output on Adreno.** Anime4K x2 S from 4K loses 8 % of the frames although its GPU time
+  fits. Find out why.
+- [ ] **Downloadable report.** Save what Shader Lab shows on the screen to a file.
 
 Release gate: rerun the compatibility survey with no new failures. Keep
 optimizations that improve a measured workload without exceeding the fixture
