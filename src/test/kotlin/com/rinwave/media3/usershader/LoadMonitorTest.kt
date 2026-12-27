@@ -37,6 +37,38 @@ class LoadMonitorTest {
         assertTrue(play(3, severe = true))
     }
 
+    private fun calm(seconds: Int, timed: Boolean = true) = monitor.calm(now, seconds * 1_000_000_000L, timed)
+
+    @Test fun roomToSpareMustLast() {
+        play(89, { 25 })
+        assertFalse(calm(90))
+        play(3, { 25 })
+        assertTrue(calm(90))
+        play(3, { 30 })
+        assertFalse(calm(1))
+        play(60, { 25 })
+        play(2, { 25 }, severe = true)
+        play(60, { 25 })
+        assertFalse(calm(90))
+        assertTrue(calm(55))
+        now += 6_000_000_000
+        play(5, { 25 })
+        assertFalse(calm(10))
+    }
+
+    @Test fun singleSlowFramesDoNotDisturbTheCalm() {
+        play(92, { if (it % 3 == 0) 200 else 20 })
+        assertTrue(calm(90))
+    }
+
+    @Test fun withoutTimesOnlyTheHeatDisturbs() {
+        repeat(25 * 91) { now += frame; monitor.frame(now); monitor.thermal(false, now) }
+        assertFalse(calm(90))
+        assertTrue(calm(90, timed = false))
+        monitor.thermal(true, now)
+        assertFalse(calm(0, timed = false))
+    }
+
     @Test fun pausesAndChangesStartOver() {
         assertFalse(play(9, { 50 }))
         now += 6_000_000_000

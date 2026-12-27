@@ -22,9 +22,9 @@ import java.io.File
  * and precision. When no candidate fits, the original frames are shown.
  *
  * During playback the effect moves on to a lighter candidate when the GPU stays too slow for ten
- * seconds, or when Android reports severe heat for thirty. It does not return to a heavier one before
- * the player is prepared again. Without GPU timing, see [ShaderDiagnostics.gpuTimingMethod], only
- * the heat counts.
+ * seconds, or when Android reports severe heat for thirty. It returns to a heavier one only when the
+ * player is prepared again, or with [qualityRecoveryEnabled]. Without GPU timing, see
+ * [ShaderDiagnostics.gpuTimingMethod], only the heat counts.
  *
  * @param targetFps frames to draw per second: the frame rate of the video times the playback speed
  * @param maxMemoryMb limit for each graph in MiB, counted as in [ShaderDiagnostics.maxGraphBytes]
@@ -58,6 +58,19 @@ public class AdaptiveShaderEffect(
      * compilation, and so does a lighter one during playback if [prepare] has measured it.
      */
     @Volatile public var programCache: ShaderProgramCache? = null
+
+    /**
+     * Experimental and off by default. Tries the previous shader again after the lighter one has run for 90
+     * seconds with 35 % of the frame time to spare and without severe heat. If the GPU cannot keep up again,
+     * the next wait is twice as long. After three failed returns the lighter shader stays until the player
+     * is prepared again.
+     *
+     * The return builds the heavier shader between two frames, so set a [programCache] to keep that short.
+     */
+    @Volatile public var qualityRecoveryEnabled: Boolean = false
+
+    /** Shorter in tests. */
+    internal var recoveryWaitNs = QualityRecovery.WAIT_NS
 
     /**
      * Describes the running shader. Its options apply to all candidates, also while they are
@@ -154,7 +167,7 @@ public class AdaptiveShaderEffect(
         private val profiles = Profiles(context, useHdr)
         private val power = context.getSystemService(PowerManager::class.java)
         private val monitor = LoadMonitor(frameNs)
-        private val overloaded = mutableSetOf<ShaderVariant>()
+        private val recovery = QualityRecovery<ShaderVariant>(recoveryWaitNs)
         private val rejected = mutableMapOf<ShaderVariant, Measurement>()
         /** The latest measured time of each variant and the size it belongs to. */
         private val times = mutableMapOf<ShaderVariant, Pair<Measurement.Timed, Size>>()
@@ -175,10 +188,15 @@ public class AdaptiveShaderEffect(
             val reason = when {
                 previous == null -> SelectionReason.START
                 previous != size -> SelectionReason.SIZE_CHANGED
-                active == null -> return null
-                failure != null -> SelectionReason.REJECTED
-                isOverloaded(now) -> SelectionReason.SUSTAINED_LOAD
-                else -> return null
+                active != null && failure != null -> SelectionReason.REJECTED
+                else -> {
+                    watch(now)
+                    when {
+                        active != null && monitor.overloaded(now) -> SelectionReason.SUSTAINED_LOAD
+                        mayReturn(now) -> SelectionReason.RECOVERED
+                        else -> return null
+                    }
+                }
             }
             replanning = previous != null
             plans.clear()
@@ -187,6 +205,7 @@ public class AdaptiveShaderEffect(
                 failure?.let { rejected[active] = Measurement.Unsupported(it) }
                 if (reason == SelectionReason.SUSTAINED_LOAD) leaveOut(active, size)
             }
+            if (reason == SelectionReason.RECOVERED) recovery.undoStep()
             // A graph that is too large here may fit at another size.
             if (reason == SelectionReason.SIZE_CHANGED) rejected.clear()
             failure = null
@@ -195,12 +214,17 @@ public class AdaptiveShaderEffect(
 
             // Later on, a measurement would freeze the picture.
             val deadline = if (previous == null) now + MEASURE_NS else now
-            val reports = selectCandidate(variants, limitNs, diagnostics.maxGraphBytes, overloaded, { known(it, size) }) {
+            val reports = selectCandidate(variants, limitNs, diagnostics.maxGraphBytes, recovery.leftOut, { known(it, size) }) {
                 if (System.nanoTime() >= deadline) null else profiles.measure(it, size).also { result -> remember(it, result, size) }
             }
             val selected = selection(reason, size, reports)
-            selection = selected
             val chosen = selected.candidate?.let { ShaderVariant(it, checkNotNull(selected.computePrecision)) }
+            if (reason == SelectionReason.RECOVERED) {
+                // What was left out may not fit any more, for example at another size.
+                if (chosen == active) return null
+                recovery.switchedUp()
+            }
+            selection = selected
             this.active = chosen
             Log.i(TAG, "$reason: ${chosen ?: "original frames"}")
             onSelected(selected)
@@ -254,18 +278,25 @@ public class AdaptiveShaderEffect(
 
         /** Also everything that is known to need about as long. */
         private fun leaveOut(active: ShaderVariant, size: Size) {
-            overloaded += active
-            val limit = (known(active, size) as? Measurement.Timed ?: return).gpuTimeNs * 0.9
-            overloaded += variants.filter { other -> (known(other, size) as? Measurement.Timed)?.let { it.gpuTimeNs >= limit } == true }
+            val limit = (known(active, size) as? Measurement.Timed)?.let { it.gpuTimeNs * 0.9 }
+            val similar = if (limit == null) emptyList() else variants.filter { other ->
+                (known(other, size) as? Measurement.Timed)?.let { it.gpuTimeNs >= limit } == true
+            }
+            recovery.stepDown(similar.toSet() + active)
         }
 
-        private fun isOverloaded(now: Long): Boolean {
+        /** Showing the original frames costs next to nothing, so then only the heat counts. */
+        private fun mayReturn(now: Long): Boolean {
+            val wait = if (qualityRecoveryEnabled) recovery.waitNs else null
+            return wait != null && monitor.calm(now, wait, timed = active != null && diagnostics.gpuTimingMethod != null)
+        }
+
+        private fun watch(now: Long) {
             monitor.frame(now)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && now - thermalCheck >= 1_000_000_000) {
                 thermalCheck = now
                 monitor.thermal(power != null && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE, now)
             }
-            return monitor.overloaded(now)
         }
     }
 

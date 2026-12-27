@@ -176,6 +176,24 @@ class PlayerLifecycleTest {
         screen.expect(Color.BLUE, "seek afterwards") { player.seekTo(0, 500) }
     }
 
+    @Test fun adaptiveEffectReturnsWhenTheLoadIsGone() = Screen().use { screen ->
+        AdaptiveShaderEffect.clearProfiles(instrumentation.targetContext)
+        val first = loaded("first", Color.GREEN)
+        val effect = AdaptiveShaderEffect(listOf(first, loaded("second", Color.BLUE)), targetFps = 100)
+        effect.qualityRecoveryEnabled = true
+        effect.recoveryWaitNs = 3_000_000_000
+        onMain { player.repeatMode = Player.REPEAT_MODE_ONE }
+        play(screen, Color.GREEN, seconds = 15, effect)
+        assumeTrue("this device cannot time a graph", effect.diagnostics.gpuTimingMethod != null)
+        first.parameters["load"] = 20_000f
+        screen.expect(Color.BLUE, "overload", seconds = 40) {}
+        first.parameters["load"] = 1f
+        screen.expect(Color.GREEN, "recovery", seconds = 30) {}
+        val selection = effect.selection!!
+        assertEquals(SelectionReason.RECOVERED, selection.reason)
+        assertEquals(listOf(CandidateStatus.SELECTED, CandidateStatus.NOT_NEEDED), selection.candidates.map { it.status })
+    }
+
     /** Paints [color] and wastes GPU time in proportion to [load]. */
     private fun loaded(name: String, color: Int, load: Float = 1f): ShaderCandidate {
         val rgb = "${Color.red(color) / 255}.0, ${Color.green(color) / 255}.0, ${Color.blue(color) / 255}.0"

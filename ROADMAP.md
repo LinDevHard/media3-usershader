@@ -160,7 +160,9 @@ and a regression test for each confirmed resource leak.
   ArtCNN C4F16 could skip its last pass the same way, but gains only about 1 %.
 - [x] Choose among shaders by measuring them, within a frame time and memory budget, and switch
   down under sustained pressure: [`AdaptiveShaderEffect`](README.md#automatic-shader-choice-040).
-- [ ] Switch back to the heavier shader after a recovery window, without going back and forth.
+- [x] Switch back to the heavier shader after a recovery window, without going back and forth, opt-in with
+  [`qualityRecoveryEnabled`](README.md#returning-to-the-heavier-shader).
+- [ ] Tune the recovery window and the required headroom on devices that are really hot, before it can become the default.
 - [ ] Check `AdaptiveShaderEffect` in long runs that really heat the device. So far the load was simulated.
 - [x] Store one or two channels in `R16F` and `RG16F` targets where the source proves that a fragment pass needs
   no more. The picture is identical. [Results on both GPUs](docs/narrow-targets.md).

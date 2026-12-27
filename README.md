@@ -527,7 +527,8 @@ At 24 fps both devices choose RAVU-Lite with `BALANCED` and CuNNy with `QUALITY`
 - **Lasting load.** When the median GPU time stays above the frame time for 10 seconds, or Android
   reports severe heat for 30, a lighter candidate takes over between two frames. If none is left, the original
   frames are shown. Without `prepare`, lighter shaders may have no measured time, and
-  the last one in the list is taken. A heavier shader returns only after the player is prepared again.
+  the last one in the list is taken. A heavier shader returns only after the player is prepared again, unless you
+  turn on [quality recovery](#returning-to-the-heavier-shader).
 - **Timing.** Playback keeps GPU timing on, which costs about a millisecond per frame. Devices without
   a [timing method](#gpu-profiling-and-memory-budget-020-fence-timing-since-030) react to heat only.
 
@@ -562,6 +563,22 @@ Measured by `prepare` from 720p to 1440p, one run on each device:
 | RAVU-Lite r3 | `HIGH` | 7.0 | 7.6 |
 
 At 30 fps with `BALANCED`, Mali runs CuNNy in `MIXED` and Adreno runs it in `HIGH`, where `MIXED` is slower.
+
+##### Returning to the heavier shader
+
+**Next version, experimental.** `effect.qualityRecoveryEnabled = true` undoes a step down when the load is gone. It is off by default,
+because the limits below are first guesses and have not been checked on a device that is really hot.
+
+| Condition | What happens |
+| --- | --- |
+| Overload for 10 seconds, or severe heat for 30 | A lighter shader takes over, as without this option |
+| 90 seconds without severe heat, and the median GPU time leaves 35% of the frame time free | The previous shader returns |
+| Another overload after a return | The next wait is twice as long: 180, then 360 seconds |
+| The third return fails | The lighter shader stays until the player is prepared again |
+
+A pause of more than five seconds starts the wait over. Without a GPU timing method only the heat counts.
+`selection.reason` is `RECOVERED` after a return. The heavier shader is built between two frames, which can freeze the picture
+for as long as its [start](docs/startup.md) takes, so set `programCache`.
 
 `withComparison`, frame pacing and `UserShaderImageProcessor` are not supported.
 

@@ -103,7 +103,10 @@ public enum class CandidateStatus {
     /** No time is known and there was no opportunity to measure. */
     NOT_MEASURED,
 
-    /** Left out until the next start, because the GPU could not keep up with it or with a faster one. */
+    /**
+     * Left out, because the GPU could not keep up with it or with a faster one. Until the next start,
+     * or until [AdaptiveShaderEffect.qualityRecoveryEnabled] allows another try.
+     */
     OVERLOADED,
 }
 
@@ -167,6 +170,9 @@ public enum class SelectionReason {
 
     /** The previous choice did not build. */
     REJECTED,
+
+    /** A heavier shader returns after an overload, see [AdaptiveShaderEffect.qualityRecoveryEnabled]. */
+    RECOVERED,
 }
 
 /** What [AdaptiveShaderEffect] decided. Without a [candidate] the original frames are shown. */
