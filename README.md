@@ -581,6 +581,17 @@ width and height.
 Set `effect.diagnostics.lumaPackingEnabled = false` before preparing the player to
 turn it off. [Measurements](docs/luma-packing.md).
 
+#### Narrow targets (unreleased)
+
+A fragment pass gets an `R16F` or `RG16F` texture instead of `RGBA16F` when the source
+proves that only one or two channels matter, for example for luma and chroma planes. From
+1080p to 4K, FSRCNNX x2 8-0-4-1 plans 117 MiB instead of 162. Light shaders take 5 to 25%
+less time, heavy ones about the same. The picture stays the same. Results of compute
+passes stay `RGBA16F`, because ES 3.1 cannot write narrower half-float images.
+
+Set `effect.diagnostics.narrowTargetsEnabled = false` before preparing the player to
+turn it off. [Measurements](docs/narrow-targets.md).
+
 #### What was really optimized (0.4.0)
 
 An optimization that cannot be proven safe, or that the driver rejects, is left out
@@ -588,6 +599,7 @@ and the picture stays right. `effect.diagnostics` tells what the running graph u
 
 - `lumaPackingActive`
 - `mergedPassCount`: the draws that merging saves
+- `narrowTargetCount`: the textures with one or two channels (unreleased)
 - `effectiveComputePrecision`: the lowest precision that any compute pass got
 - `programCacheHits` and `programCacheMisses`
 
@@ -622,7 +634,7 @@ and search for `UserShader.` on the GL thread.
 #### Traffic and frame budget
 
 After configuration, `effect.diagnostics.traffic` estimates logical intermediate
-texture traffic per frame. Each pass writes its full RGBA16F target and reads
+texture traffic per frame. Each pass writes its full target and reads
 each distinct bound intermediate once. Presentation reads the final intermediate
 once. Reusing storage saves memory but still incurs writes. External input and
 output, LUTs, storage images and buffers are excluded. Actual bandwidth depends

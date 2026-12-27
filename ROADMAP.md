@@ -162,8 +162,10 @@ and a regression test for each confirmed resource leak.
   down under sustained pressure: [`AdaptiveShaderEffect`](README.md#automatic-shader-choice-040).
 - [ ] Switch back to the heavier shader after a recovery window, without going back and forth.
 - [ ] Check `AdaptiveShaderEffect` in long runs that really heat the device. So far the load was simulated.
-- [ ] Evaluate narrower intermediate formats only where reference comparisons
-  demonstrate acceptable precision. Report memory savings and timing changes.
+- [x] Store one or two channels in `R16F` and `RG16F` targets where the source proves that a fragment pass needs
+  no more. The picture is identical. [Results on both GPUs](docs/narrow-targets.md).
+- [ ] Evaluate 8-bit intermediate formats only where reference comparisons demonstrate acceptable precision.
+  Feature maps of neural networks are out: they hold negative values and values above one.
 
 Moved from 0.4.0:
 

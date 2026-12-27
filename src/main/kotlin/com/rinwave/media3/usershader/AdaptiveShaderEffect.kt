@@ -127,7 +127,7 @@ public class AdaptiveShaderEffect(
         private fun key(variant: ShaderVariant, size: Size) = ShaderProfileStore.key(
             listOf(
                 measuredDriver.orEmpty(), "${size.width}x${size.height}", "$targetSize", "hdr=$useHdr",
-                diagnostics.run { "$passMergingEnabled $lumaPackingEnabled $directRenderingEnabled" },
+                diagnostics.run { "$passMergingEnabled $lumaPackingEnabled $directRenderingEnabled $narrowTargetsEnabled" },
             ) + variant.candidate.fingerprint(variant.precision),
         )
 
@@ -141,6 +141,7 @@ public class AdaptiveShaderEffect(
                 passMergingEnabled = diagnostics.passMergingEnabled
                 lumaPackingEnabled = diagnostics.lumaPackingEnabled
                 directRenderingEnabled = diagnostics.directRenderingEnabled
+                narrowTargetsEnabled = diagnostics.narrowTargetsEnabled
             }
             store.finish(key, result)
             Log.i(TAG, "$variant at ${size.width}x${size.height}: $result")
@@ -235,12 +236,13 @@ public class AdaptiveShaderEffect(
                 },
                 memory = {
                     memory.getOrPut(candidate) {
+                        val narrowing = caps.narrowTargets && diagnostics.narrowTargetsEnabled
                         val prepared = prepareGraph(
                             it, document, caps, TextureLimits.probe(),
-                            diagnostics.passMergingEnabled, diagnostics.lumaPackingEnabled, ::rendersDirectly,
+                            diagnostics.passMergingEnabled, diagnostics.lumaPackingEnabled, narrowing, ::rendersDirectly,
                         )
                         val plan = prepared.plan
-                        plan.estimateMemory(plan.targetSlots(), document, prepared.bound, rendersDirectly(plan)).totalBytes
+                        plan.targetMemory(document, prepared.bound, narrowing, rendersDirectly(plan)).totalBytes
                     }
                 },
             )

@@ -75,30 +75,33 @@ public data class GpuCapabilities(
                 renderer = GLES30.glGetString(GLES30.GL_RENDERER).orEmpty(),
                 vendor = GLES30.glGetString(GLES30.GL_VENDOR).orEmpty(),
                 glVersion = GLES30.glGetString(GLES30.GL_VERSION).orEmpty(),
-                fp16Renderable = fp16FramebufferComplete(),
+                fp16Renderable = canRender(GLES30.GL_RGBA16F),
             )
         }
 
-        /** Same allocation as the runtime's pass targets: immutable RGBA16F + FBO. */
-        private fun fp16FramebufferComplete(): Boolean {
-            val texture = IntArray(1)
+        /** Tries a framebuffer with these colour formats, allocated like the runtime's pass targets. */
+        internal fun canRender(vararg formats: Int): Boolean {
+            val textures = IntArray(formats.size)
             val fbo = IntArray(1)
-            GLES30.glGenTextures(1, texture, 0)
+            GLES30.glGenTextures(textures.size, textures, 0)
             GLES30.glGenFramebuffers(1, fbo, 0)
             try {
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture[0])
-                GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, 4, 4)
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
-                GLES30.glFramebufferTexture2D(
-                    GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texture[0], 0,
-                )
+                for ((i, format) in formats.withIndex()) {
+                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[i])
+                    GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, format, 4, 4)
+                    GLES30.glFramebufferTexture2D(
+                        GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0 + i, GLES30.GL_TEXTURE_2D, textures[i], 0,
+                    )
+                }
+                GLES30.glDrawBuffers(formats.size, IntArray(formats.size) { GLES30.GL_COLOR_ATTACHMENT0 + it }, 0)
                 val complete = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) ==
                     GLES30.GL_FRAMEBUFFER_COMPLETE
                 return complete && GLES30.glGetError() == GLES30.GL_NO_ERROR
             } finally {
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
                 GLES30.glDeleteFramebuffers(1, fbo, 0)
-                GLES30.glDeleteTextures(1, texture, 0)
+                GLES30.glDeleteTextures(textures.size, textures, 0)
             }
         }
     }

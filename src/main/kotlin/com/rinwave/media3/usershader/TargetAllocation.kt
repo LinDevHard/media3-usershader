@@ -24,8 +24,9 @@ internal fun GraphPlan.checkTextureSizes(limit: Int, textures: List<ShaderTextur
 /**
  * Track each write separately, including overwrites of the same SAVE name. The second output of
  * pass `i` is entry `passes.size + i`; without second outputs there is one entry per pass.
+ * Only writes with the same number of [channels] share a texture. [complete] tells which passes write every pixel.
  */
-internal fun GraphPlan.targetSlots(): IntArray {
+internal fun GraphPlan.targetSlots(channels: IntArray = wideChannels(), complete: List<Boolean> = completeWrites()): IntArray {
     val count = passes.size
     val lastUse = IntArray(2 * count) { it % count }
     val writers = mutableMapOf<String, Int>()
@@ -46,17 +47,17 @@ internal fun GraphPlan.targetSlots(): IntArray {
     // pixels unwritten needs a dedicated target across frames.
     val slots = IntArray(if (passes.any { it.second != null }) 2 * count else count)
     val retired = List(count + 1) { mutableListOf<Int>() }
-    val free = mutableMapOf<Pair<Int, Int>, ArrayDeque<Int>>()
+    val free = mutableMapOf<Triple<Int, Int, Int>, ArrayDeque<Int>>()
     for ((index, step) in passes.withIndex()) {
         for (prior in retired[index]) {
             val old = passes[prior % count]
-            free.getOrPut(old.outWidth to old.outHeight) { ArrayDeque() }.addLast(slots[prior])
+            free.getOrPut(Triple(old.outWidth, old.outHeight, channels[prior])) { ArrayDeque() }.addLast(slots[prior])
         }
-        val reusable = step.pass.writesEveryPixel()
+        val reusable = complete[index]
         for (write in listOfNotNull(index, step.second?.let { count + index })) {
             slots[write] = if (reusable) {
                 if (lastUse[write] < count) retired[lastUse[write] + 1].add(write)
-                free[step.outWidth to step.outHeight]?.removeLastOrNull() ?: write
+                free[Triple(step.outWidth, step.outHeight, channels[write])]?.removeLastOrNull() ?: write
             } else write
         }
     }
@@ -72,5 +73,7 @@ internal fun GraphPlan.canRenderDirectly(): Boolean {
         ShaderGraphPlanner.canonicalStage(last.pass.save, last.stage) == presentSlot
 }
 
-private fun UserShaderPass.writesEveryPixel(): Boolean =
+internal fun GraphPlan.completeWrites(): List<Boolean> = passes.map { it.pass.writesEveryPixel() }
+
+internal fun UserShaderPass.writesEveryPixel(): Boolean =
     if (compute == null) "discard" !in body else ComputeCoverage.isComplete(body, compute)

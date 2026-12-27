@@ -38,6 +38,7 @@ internal fun prepareGraph(
     limits: TextureLimits,
     merging: Boolean,
     packing: Boolean,
+    narrowing: Boolean,
     rendersDirectly: (GraphPlan) -> Boolean,
 ): PreparedGraph {
     val bound = written.boundNames()
@@ -50,7 +51,7 @@ internal fun prepareGraph(
         { step, reason -> into += OptimizationRefusal(optimization, step?.pass?.desc, reason) }
     fun merged(plan: GraphPlan, into: MutableList<OptimizationRefusal>) =
         if (merging) plan.merged(caps.mergedReads, refuse(ShaderOptimization.PASS_MERGING, into)) else plan
-    fun targetBytes(plan: GraphPlan) = plan.estimateMemory(plan.targetSlots(), document, bound, rendersDirectly(plan)).targetBytes
+    fun targetBytes(plan: GraphPlan) = plan.targetMemory(document, bound, narrowing, rendersDirectly(plan)).targetBytes
 
     val packed = if (packing) {
         written.packedLuma(refuse(ShaderOptimization.LUMA_PACKING, refusals))?.let { merged(it, packedSeparate) }
@@ -65,6 +66,12 @@ internal fun prepareGraph(
         refuse(ShaderOptimization.LUMA_PACKING, refusals)(null, "the graph would need $packedBytes bytes of targets instead of $bytes")
     }
     return PreparedGraph(plain, null, bound, refusals, separate, packedSeparate)
+}
+
+/** The memory of the targets that would be created. */
+internal fun GraphPlan.targetMemory(document: ShaderDocument, bound: Set<String>, narrowing: Boolean, direct: Boolean): ShaderMemoryEstimate {
+    val layout = targetLayout(document, narrowing, direct)
+    return estimateMemory(layout.slots, document, bound, direct, layout.channels)
 }
 
 /** All texture and buffer names that the passes bind. */

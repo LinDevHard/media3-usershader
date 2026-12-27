@@ -2,12 +2,9 @@ package com.rinwave.media3.usershader
 
 import android.opengl.GLES30.*
 import android.os.Bundle
-import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -49,8 +46,8 @@ class PassMergingDeviceTest {
     }
 
     @Test fun mergesFsrcnnx() = onGl {
-        Run(asset("FSRCNNX_x2_8-0-4-1.glsl"), WIDTH, HEIGHT, merging = true).use { assertEquals(9 to 8, it.passes.size to it.diagnostics.mergedPassCount, "${it.passes}") }
-        Run(asset("FSRCNNX_x2_8-0-4-1.glsl"), WIDTH, HEIGHT, merging = false).use { assertEquals(17 to 0, it.passes.size to it.diagnostics.mergedPassCount, "${it.passes}") }
+        GraphRun(asset("FSRCNNX_x2_8-0-4-1.glsl"), WIDTH, HEIGHT) { passMergingEnabled = true }.use { assertEquals(9 to 8, it.passes.size to it.diagnostics.mergedPassCount, "${it.passes}") }
+        GraphRun(asset("FSRCNNX_x2_8-0-4-1.glsl"), WIDTH, HEIGHT) { passMergingEnabled = false }.use { assertEquals(17 to 0, it.passes.size to it.diagnostics.mergedPassCount, "${it.passes}") }
     }
 
     /** Both passes declare `k` in a way that the analysis cannot see, so only the driver notices. */
@@ -61,7 +58,7 @@ class PassMergingDeviceTest {
         val end = "//!HOOK MAIN\n//!BIND A\n//!BIND B\nvec4 hook() { return A_texOff(1) + B_texOff(1); }\n"
         val document = UserShaderParser.parse(pass("A", -1) + pass("B", 1) + end)
         assertEquals(0f, difference(document, WIDTH, HEIGHT).max)
-        Run(document, WIDTH, HEIGHT, merging = true).use { run ->
+        GraphRun(document, WIDTH, HEIGHT) { passMergingEnabled = true }.use { run ->
             assertEquals(3 to 0, run.passes.size to run.diagnostics.mergedPassCount)
             val refusals = run.diagnostics.optimizationRefusals.filter { it.optimization == ShaderOptimization.PASS_MERGING }
             assertTrue(refusals.any { it.pass == "A + B" && "driver rejected" in it.reason }, "$refusals")
@@ -106,7 +103,7 @@ class PassMergingDeviceTest {
         for (path in files) onGl {
             val document = UserShaderParser.parse(File(path).readText())
             val input = gradient(width, height)
-            val runs = listOf(false, true).map { Run(document, width, height, it, direct = true) }
+            val runs = listOf(false, true).map { GraphRun(document, width, height, direct = true) { passMergingEnabled = it } }
             if (runs.any { it.reason != null }) return@onGl runs.forEach { it.close() }
             val times = runs.map { mutableListOf<Double>() }
             repeat(rounds + 10) { round ->
@@ -132,9 +129,9 @@ class PassMergingDeviceTest {
 
     private fun difference(document: ShaderDocument, width: Int, height: Int): Difference {
         val input = gradient(width, height)
-        val separate = Run(document, width, height, merging = false)
+        val separate = GraphRun(document, width, height) { passMergingEnabled = false }
         val expected = separate.use { it.draw(input); it.pixels() }
-        val merged = Run(document, width, height, merging = true)
+        val merged = GraphRun(document, width, height) { passMergingEnabled = true }
         val actual = merged.use { it.draw(input); it.pixels() }
         assertEquals(expected.size, actual.size)
         assertEquals(GL_NO_ERROR, glGetError())
@@ -150,85 +147,11 @@ class PassMergingDeviceTest {
             merged.diagnostics.mergedPassCount, merged.diagnostics.optimizationRefusals)
     }
 
-    /** Copies into the output by default, because the direct path rounds differently on Adreno. */
-    private class Run(document: ShaderDocument, width: Int, height: Int, merging: Boolean, direct: Boolean = false) : AutoCloseable {
-        var passes = emptyList<String>()
-        var reason: String? = null
-        val diagnostics = ShaderDiagnostics().apply { passMergingEnabled = merging }
-        private val program = UserShaderProgram(
-            document, Size(width * 2, height * 2), diagnostics = diagnostics, allowDirect = direct,
-        ) { stats ->
-            passes = stats.passes.map { it.description }
-            reason = stats.degradedReason
-        }
-        private val start = System.nanoTime()
-        private val size = program.configure(width, height)
-        val buildMs = (System.nanoTime() - start) / 1e6
-        val mebibytes get() = (diagnostics.plannedMemory?.totalBytes ?: 0) shr 20
-        private val texture = IntArray(1)
-        private val framebuffer = IntArray(1)
-
-        init {
-            glGenTextures(1, texture, 0)
-            glBindTexture(GL_TEXTURE_2D, texture[0])
-            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, size.width, size.height)
-            glGenFramebuffers(1, framebuffer, 0)
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer[0])
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture[0], 0)
-        }
-
-        fun draw(input: Int) {
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer[0])
-            program.drawFrame(input, 0)
-        }
-
-        fun pixels(): FloatArray {
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer[0])
-            val pixels = ByteBuffer.allocateDirect(size.width * size.height * 16).order(ByteOrder.nativeOrder())
-            glReadPixels(0, 0, size.width, size.height, GL_RGBA, GL_FLOAT, pixels)
-            return FloatArray(size.width * size.height * 4).also { pixels.asFloatBuffer().get(it) }
-        }
-
-        override fun close() {
-            program.release()
-            glDeleteTextures(1, texture, 0)
-            glDeleteFramebuffers(1, framebuffer, 0)
-        }
-    }
-
     private fun asset(name: String) = UserShaderParser.parse(
         instrumentation.context.assets.open("usershader/$name").bufferedReader().use { it.readText() },
     )
 
     private fun report(key: String, text: String) = instrumentation.sendStatus(0, Bundle().apply { putString(key, text) })
-
-    private fun onGl(block: () -> Unit) {
-        val egl = checkNotNull(OffscreenEgl.create())
-        try {
-            check(egl.makeCurrent())
-            block()
-        } finally {
-            egl.releaseCurrent()
-            egl.destroy()
-        }
-    }
-
-    private fun gradient(width: Int, height: Int): Int {
-        val pixels = ByteBuffer.allocateDirect(width * height * 4)
-        for (y in 0 until height) for (x in 0 until width) {
-            pixels.put((x * 255 / width).toByte()).put((y * 255 / height).toByte())
-            pixels.put((if ((x / 9 + y / 7) % 2 == 0) 230 else 20).toByte()).put(255.toByte())
-        }
-        pixels.position(0)
-        val texture = IntArray(1)
-        glGenTextures(1, texture, 0)
-        glBindTexture(GL_TEXTURE_2D, texture[0])
-        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width, height)
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
-        for (filter in listOf(GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER)) glTexParameteri(GL_TEXTURE_2D, filter, GL_LINEAR)
-        for (wrap in listOf(GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T)) glTexParameteri(GL_TEXTURE_2D, wrap, GL_CLAMP_TO_EDGE)
-        return texture[0]
-    }
 
     private companion object {
         const val WIDTH = 161

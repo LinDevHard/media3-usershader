@@ -154,9 +154,10 @@ internal class UserShaderProgram(
             plan.skipped.forEach { Log.i(TAG, "pass '$it' skipped: its hooks never fire in this pipeline") }
             fun rendersDirectly(plan: GraphPlan) =
                 allowDirect && comparison == null && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
+            val narrowing = caps.narrowTargets && diagnostics.narrowTargetsEnabled
             val prepared = prepareGraph(
                 plan, document, caps, TextureLimits.probe(),
-                diagnostics.passMergingEnabled, diagnostics.lumaPackingEnabled, ::rendersDirectly,
+                diagnostics.passMergingEnabled, diagnostics.lumaPackingEnabled, narrowing, ::rendersDirectly,
             )
             val bound = prepared.bound
             val refusals = prepared.refusals.toMutableList()
@@ -166,13 +167,16 @@ internal class UserShaderProgram(
                 { step, reason -> into += OptimizationRefusal(optimization, step?.pass?.desc, reason) }
             plan = prepared.plan
             var unpacked = prepared.unpacked
-            var slots: IntArray
+            var layout: TargetLayout
+            if (diagnostics.narrowTargetsEnabled && !caps.narrowTargets) {
+                refuse(ShaderOptimization.NARROW_TARGETS)(null, "the GPU cannot render to R16F and RG16F textures")
+            }
             var programs: List<PassProgram>
             val compiled = mutableMapOf<Pair<PlannedPass, Boolean>, PassProgram>()
             while (true) {
                 direct = rendersDirectly(plan)
-                slots = plan.targetSlots()
-                diagnostics.checkBudget(plan.estimateMemory(slots, document, bound, direct))
+                layout = plan.targetLayout(document, narrowing, direct)
+                diagnostics.checkBudget(plan.estimateMemory(layout.slots, document, bound, direct, layout.channels))
                 try {
                     programs = plan.passes.mapIndexed { index, planned ->
                         val isFinal = direct && index == plan.passes.lastIndex
@@ -194,7 +198,7 @@ internal class UserShaderProgram(
             }
             val allocated = mutableMapOf<Int, Target>()
             fun target(write: Int, pass: PlannedPass) =
-                allocated.getOrPut(slots[write]) { createFp16Target(pass.outWidth, pass.outHeight) }
+                allocated.getOrPut(layout.slots[write]) { createFp16Target(pass.outWidth, pass.outHeight, layout.channels[write]) }
             val targets = List(programs.size - if (direct) 1 else 0) { index -> target(index, plan.passes[index]) }
             val seconds = targets.indices.filter { plan.passes[it].second != null }
                 .associateWith { target(programs.size + it, plan.passes[it]) }
@@ -216,6 +220,8 @@ internal class UserShaderProgram(
             degradedReason = null
             diagnostics.lumaPackingActive = unpacked != null
             diagnostics.mergedPassCount = plan.passes.sumOf { (it.parts.size - 1).coerceAtLeast(0) }
+            diagnostics.narrowTargetCount = layout.narrowCount(targets.indices + seconds.keys.map { programs.size + it })
+            diagnostics.traffic = plan.estimateTraffic(direct, layout.channels)
             diagnostics.refusals += refusals + if (unpacked != null) packedSeparate else separate
             diagnostics.loweredPasses = loweredPasses(programs)
         } catch (e: GlUtil.GlException) {
@@ -226,7 +232,6 @@ internal class UserShaderProgram(
 
         if (!direct) configurePresenter()
         diagnostics.directRenderingActive = direct
-        if (!degraded) diagnostics.traffic = plan.estimateTraffic(direct)
         reportConfiguration(inputWidth, inputHeight)
     }
 
@@ -737,13 +742,18 @@ internal class UserShaderProgram(
         return TexRef(tex[0], texture.width, height, target)
     }
 
-    private fun createFp16Target(width: Int, height: Int): Target {
+    private fun createFp16Target(width: Int, height: Int, channels: Int): Target {
         val texture = IntArray(1)
         GLES30.glGenTextures(1, texture, 0)
         graphResources.own(texture[0]) { GLES30.glDeleteTextures(1, intArrayOf(it), 0) }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture[0])
         // Immutable storage: image load/store (compute out_image) requires it.
-        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, width, height)
+        val format = when (channels) {
+            1 -> GLES30.GL_R16F
+            2 -> GLES30.GL_RG16F
+            else -> GLES30.GL_RGBA16F
+        }
+        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, format, width, height)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
@@ -759,7 +769,7 @@ internal class UserShaderProgram(
         val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
         if (status != GLES30.GL_FRAMEBUFFER_COMPLETE) {
             throw GlUtil.GlException(
-                "FP16 FBO is incomplete (status=$status) — color-renderable RGBA16F is unavailable",
+                "FP16 FBO with $channels channels is incomplete (status=$status)",
             )
         }
         return Target(texture[0], fbo[0], width, height)

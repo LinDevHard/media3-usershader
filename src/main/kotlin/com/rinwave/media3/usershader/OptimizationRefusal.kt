@@ -8,6 +8,9 @@ public enum class ShaderOptimization {
     /** [ShaderDiagnostics.passMergingEnabled] */
     PASS_MERGING,
 
+    /** [ShaderDiagnostics.narrowTargetsEnabled] */
+    NARROW_TARGETS,
+
     /** [UserShaderGlEffect.computePrecision] */
     COMPUTE_PRECISION,
 

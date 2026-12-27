@@ -132,6 +132,17 @@ public class ShaderDiagnostics internal constructor() {
     @Volatile public var lumaPackingActive: Boolean = false
         internal set
 
+    /**
+     * Store only the channels that the shader uses in the targets of fragment passes, `R16F` or `RG16F` instead of
+     * `RGBA16F`. A target stays wide unless the source proves that nothing reads the other channels.
+     * Takes effect at the next configuration.
+     */
+    @Volatile public var narrowTargetsEnabled: Boolean = true
+
+    /** How many textures of the running graph hold one or two channels, see [narrowTargetsEnabled]. */
+    @Volatile public var narrowTargetCount: Int = 0
+        internal set
+
     /** How many draws [passMergingEnabled] saves in the running graph: 8 when 17 passes run as 9. */
     @Volatile public var mergedPassCount: Int = 0
         internal set
@@ -174,6 +185,7 @@ public class ShaderDiagnostics internal constructor() {
     internal fun resetPlanning() {
         lumaPackingActive = false
         mergedPassCount = 0
+        narrowTargetCount = 0
         loweredPasses = lazyOf(emptyList())
         programCacheHits = 0
         programCacheMisses = 0
@@ -269,13 +281,14 @@ internal fun GraphPlan.estimateMemory(
     document: ShaderDocument,
     bound: Set<String>,
     direct: Boolean = false,
+    channels: IntArray = wideChannels(),
 ): ShaderMemoryEstimate {
     val seen = mutableSetOf<Int>()
     var targets = 0L
     for ((index, step) in passes.withIndex()) {
         if (direct && index == passes.lastIndex) break
         for (write in listOfNotNull(index, step.second?.let { passes.size + index })) {
-            if (seen.add(slots[write])) targets += 8L * step.outWidth * step.outHeight
+            if (seen.add(slots[write])) targets += 2L * channels[write] * step.outWidth * step.outHeight
         }
     }
     var textures = 0L
