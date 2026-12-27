@@ -531,6 +531,24 @@ At 24 fps both devices choose RAVU-Lite with `BALANCED` and CuNNy with `QUALITY`
 - **Timing.** Playback keeps GPU timing on, which costs about a millisecond per frame. Devices without
   a [timing method](#gpu-profiling-and-memory-budget-020-fence-timing-since-030) react to heat only.
 
+##### Several precisions of one shader
+
+**Next version.** A candidate may name the [compute precisions](docs/compute-precision.md) that you accept for it, the best
+picture first:
+
+```kotlin
+ShaderCandidate(
+    name = "CuNNy",
+    document = cunny,
+    allowedPrecisions = listOf(ComputePrecision.HIGH, ComputePrecision.MIXED_STORAGE, ComputePrecision.MIXED),
+)
+```
+
+Each one is measured and saved separately, and the first that fits runs. The next shader in the list is considered only
+when none does, also under lasting load. `selection.computePrecision` tells the choice, and `selection.candidates` has
+an entry for each. Precisions that change nothing are left out: RAVU-Lite and fragment shaders such as
+Anime4K have no convolutions to lower. More variants take longer to measure, so call `prepare` before the first playback.
+
 `withComparison`, frame pacing and `UserShaderImageProcessor` are not supported.
 
 #### Merging passes (0.4.0)

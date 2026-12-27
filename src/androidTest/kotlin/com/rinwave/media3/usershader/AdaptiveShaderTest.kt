@@ -115,6 +115,31 @@ class AdaptiveShaderTest {
         }
     }
 
+    /** A limit between two measured times must choose the precision that fits, and run exactly that one. */
+    @Test fun lowersThePrecisionBeforeItTakesALighterShader() {
+        val shaders = candidates.take(3).map { ShaderCandidate(it.name, it.document, ComputePrecision.entries) }
+        AdaptiveShaderEffect.clearProfiles(context)
+        val size = Size(1280, 720)
+        val all = AdaptiveShaderEffect(shaders, 100_000, targetSize = Size(2560, 1440)).prepare(context, size.width, size.height)
+        report(all.candidates.joinToString("\n") { "  ${it.candidate} ${it.computePrecision} ${it.status} ${it.gpuTimeNs?.div(1e6)} ms" })
+        // RAVU-Lite has nothing to lower.
+        assertEquals(listOf(3, 3, 1), shaders.map { shader -> all.candidates.count { it.candidate === shader } })
+        assertNull(all.computePrecision)
+
+        val times = all.candidates.map { checkNotNull(it.gpuTimeNs) }
+        for (fps in listOf(5, 10, 15, 24, 30, 40, 60)) {
+            val effect = AdaptiveShaderEffect(shaders, fps, targetSize = Size(2560, 1440))
+            val expected = times.indexOfFirst { it <= (1_000_000_000L / fps * ShaderQuality.BALANCED.frameShare).toLong() }
+            playSizes(effect, clear = false) { frame ->
+                frame(size.width, size.height)
+                val selection = effect.selection!!
+                report("$fps fps: ${selection.candidate} ${selection.computePrecision}")
+                assertEquals(expected, selection.candidates.indexOfFirst { it.status == CandidateStatus.SELECTED })
+                if (selection.candidate != null) assertEquals(selection.computePrecision, effect.diagnostics.effectiveComputePrecision)
+            }
+        }
+    }
+
     @Test fun memoryAtANewSizeIsWhatTheGraphPlans() {
         for (candidate in candidates) for (merging in listOf(false, true)) {
             val effect = AdaptiveShaderEffect(listOf(candidate), 1, targetSize = Size(1280, 720))
@@ -134,8 +159,8 @@ class AdaptiveShaderTest {
     }
 
     /** Runs the effect as Media3 does. The block gets a function that sends a blue frame of a size and gives the colour of the result. */
-    private fun playSizes(effect: AdaptiveShaderEffect, block: ((Int, Int) -> Int) -> Unit) {
-        AdaptiveShaderEffect.clearProfiles(context)
+    private fun playSizes(effect: AdaptiveShaderEffect, clear: Boolean = true, block: ((Int, Int) -> Int) -> Unit) {
+        if (clear) AdaptiveShaderEffect.clearProfiles(context)
         val egl = checkNotNull(OffscreenEgl.create())
         try {
             check(egl.makeCurrent())

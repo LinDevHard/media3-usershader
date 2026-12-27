@@ -12,8 +12,9 @@ class CandidateSelectionTest {
         fresh: Map<String, Measurement> = emptyMap(),
         overloaded: Set<String> = emptySet(),
     ) = selectCandidate(
-        candidates, limitNs = 100, maxBytes = 1000, candidates.filter { it.name in overloaded }.toSet(), { known[it.name] },
-    ) { candidate -> measured += candidate.name; fresh[candidate.name] }.map { it.status }
+        candidates.flatMap { it.variants }, limitNs = 100, maxBytes = 1000,
+        candidates.flatMap { it.variants }.filter { it.candidate.name in overloaded }.toSet(), { known[it.candidate.name] },
+    ) { variant -> measured += variant.candidate.name; fresh[variant.candidate.name] }.map { it.status }
 
     private fun timed(ns: Long, bytes: Long = 10) = Measurement.Timed(ns, bytes)
 
@@ -98,13 +99,45 @@ class CandidateSelectionTest {
             vec4 hook() { return vec4($body); }
         """.trimIndent()
         fun print(text: String = shader(), values: Map<String, Float> = emptyMap(), precision: ComputePrecision = ComputePrecision.HIGH) =
-            ShaderCandidate("a", UserShaderParser.parse(text), values, precision).fingerprint
+            ShaderCandidate("a", UserShaderParser.parse(text), values, precision).fingerprint(precision)
         assertEquals(print(), print())
         val different = listOf(
             print(), print(shader(body = "0.5")), print(shader(data = "00000001")), print(shader(width = "MAIN.w 2 *")),
             print(values = mapOf("strength" to 1f)), print(precision = ComputePrecision.MIXED),
         )
         assertEquals(different.size, different.toSet().size)
+    }
+
+    private fun bundled(name: String, vararg precisions: ComputePrecision) =
+        ShaderCandidate(name, UserShaderParser.parse(checkNotNull(javaClass.getResource("/usershader/$name")).readText()), precisions.toList())
+
+    @Test fun onlyPrecisionsThatMakeADifferenceAreTried() {
+        val all = ComputePrecision.entries.toTypedArray()
+        assertEquals(all.toList(), bundled("ArtCNN_C4F16.glsl", *all).variants.map { it.precision })
+        assertEquals(all.toList(), bundled("CuNNy-2x12-DS.glsl", *all).variants.map { it.precision })
+        for (name in listOf("ravu-lite-r3.hook", "Anime4K_Upscale_CNN_x2_S.glsl")) {
+            assertEquals(listOf(ComputePrecision.HIGH), bundled(name, *all).variants.map { it.precision }, name)
+        }
+        val given = arrayOf(ComputePrecision.MIXED, ComputePrecision.HIGH, ComputePrecision.MIXED)
+        assertEquals(given.take(2), bundled("ArtCNN_C4F16.glsl", *given).variants.map { it.precision })
+        assertFailsWith<IllegalArgumentException> { bundled("ArtCNN_C4F16.glsl") }
+    }
+
+    @Test fun everyPrecisionIsTriedBeforeTheNextShader() {
+        val shaders = listOf(bundled("CuNNy-2x12-DS.glsl", *ComputePrecision.entries.toTypedArray()), candidates.last())
+        val times = mapOf(ComputePrecision.HIGH to 300L, ComputePrecision.MIXED_STORAGE to 200L, ComputePrecision.MIXED to 90L)
+        fun select(vararg overloaded: ShaderVariant) = selectCandidate(
+            shaders.flatMap { it.variants }, limitNs = 100, maxBytes = 1000, overloaded.toSet(),
+            { if (it.candidate === shaders[0]) timed(times.getValue(it.precision)) else timed(1) },
+        )
+        val reports = select()
+        assertEquals(
+            listOf(CandidateStatus.TOO_SLOW, CandidateStatus.TOO_SLOW, CandidateStatus.SELECTED, CandidateStatus.NOT_NEEDED),
+            reports.map { it.status },
+        )
+        assertEquals(ComputePrecision.entries + ComputePrecision.HIGH, reports.map { it.computePrecision })
+        assertEquals(ComputePrecision.MIXED, ShaderSelection(shaders[0], SelectionReason.START, 1, 1, reports).computePrecision)
+        assertEquals(CandidateStatus.SELECTED, select(ShaderVariant(shaders[0], ComputePrecision.MIXED)).last().status)
     }
 
     @Test fun measuringEnds() {

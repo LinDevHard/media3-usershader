@@ -13,7 +13,8 @@ import java.io.File
 /**
  * Chooses the shader for this device by itself: the first of [candidates] that its GPU can run
  * in time and within the memory limit. **List them from the best picture to the lightest.** The
- * library cannot judge quality and trusts the order.
+ * library cannot judge quality and trusts the order. A candidate with several
+ * [ShaderCandidate.allowedPrecisions] is tried in each of them before the next one.
  *
  * The first start on a device measures the candidates, one after another until one fits. That
  * delays the first frame, by at most about three seconds and one more shader. Call [prepare]
@@ -40,6 +41,8 @@ public class AdaptiveShaderEffect(
     private val onSelected: (ShaderSelection) -> Unit = {},
 ) : GlEffect {
     private val candidates = candidates.toList()
+    /** On first use, because telling the precisions apart takes a look at the source. */
+    private val variants by lazy { this.candidates.flatMap { it.variants } }
     private val frameNs = 1_000_000_000L / targetFps.also { require(it > 0) { "targetFps must be positive, was $it" } }
     private val limitNs = (frameNs * quality.frameShare).toLong()
 
@@ -83,8 +86,8 @@ public class AdaptiveShaderEffect(
     public fun prepare(context: Context, inputWidth: Int, inputHeight: Int): ShaderSelection {
         val size = Size(inputWidth, inputHeight)
         val profiles = Profiles(context, useHdr = false)
-        val results = candidates.associateWith { profiles.known(it, size) ?: profiles.measure(it, size) }
-        return selection(SelectionReason.START, size, selectCandidate(candidates, limitNs, diagnostics.maxGraphBytes, known = results::get))
+        val results = variants.associateWith { profiles.known(it, size) ?: profiles.measure(it, size) }
+        return selection(SelectionReason.START, size, selectCandidate(variants, limitNs, diagnostics.maxGraphBytes, known = results::get))
     }
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
@@ -99,19 +102,19 @@ public class AdaptiveShaderEffect(
     )
 
     private fun program(
-        candidate: ShaderCandidate?,
+        variant: ShaderVariant?,
         useHdr: Boolean,
         diagnostics: ShaderDiagnostics,
         outputs: Int = 1,
         onConfigured: (ShaderGraphRuntimeStats) -> Unit,
     ) = UserShaderProgram(
-        candidate?.document ?: ShaderDocument.EMPTY,
+        variant?.candidate?.document ?: ShaderDocument.EMPTY,
         targetSize = targetSize,
-        paramValues = candidate?.paramValues.orEmpty(),
-        parameters = candidate?.parameters ?: DynamicShaderParameters(ShaderDocument.EMPTY),
+        paramValues = variant?.candidate?.paramValues.orEmpty(),
+        parameters = variant?.candidate?.parameters ?: DynamicShaderParameters(ShaderDocument.EMPTY),
         diagnostics = diagnostics,
         allowDirect = !useHdr,
-        precision = candidate?.computePrecision ?: ComputePrecision.HIGH,
+        precision = variant?.precision ?: ComputePrecision.HIGH,
         outputBufferCount = outputs,
         programCache = { programCache },
         onConfigured = onConfigured,
@@ -121,26 +124,26 @@ public class AdaptiveShaderEffect(
     private inner class Profiles(context: Context, private val useHdr: Boolean) {
         private val store = store(context)
 
-        private fun key(candidate: ShaderCandidate, size: Size) = ShaderProfileStore.key(
+        private fun key(variant: ShaderVariant, size: Size) = ShaderProfileStore.key(
             listOf(
                 measuredDriver.orEmpty(), "${size.width}x${size.height}", "$targetSize", "hdr=$useHdr",
                 diagnostics.run { "$passMergingEnabled $lumaPackingEnabled $directRenderingEnabled" },
-            ) + candidate.fingerprint,
+            ) + variant.candidate.fingerprint(variant.precision),
         )
 
-        fun known(candidate: ShaderCandidate, size: Size): Measurement? = store.find(key(candidate, size))
+        fun known(variant: ShaderVariant, size: Size): Measurement? = store.find(key(variant, size))
 
-        fun measure(candidate: ShaderCandidate, size: Size): Measurement {
-            val key = key(candidate, size)
+        fun measure(variant: ShaderVariant, size: Size): Measurement {
+            val key = key(variant, size)
             store.begin(key)
-            val result = measureShader(size, { own, onConfigured -> program(candidate, useHdr, own, onConfigured = onConfigured) }) {
+            val result = measureShader(size, { own, onConfigured -> program(variant, useHdr, own, onConfigured = onConfigured) }) {
                 maxGraphBytes = diagnostics.maxGraphBytes
                 passMergingEnabled = diagnostics.passMergingEnabled
                 lumaPackingEnabled = diagnostics.lumaPackingEnabled
                 directRenderingEnabled = diagnostics.directRenderingEnabled
             }
             store.finish(key, result)
-            Log.i(TAG, "$candidate at ${size.width}x${size.height}: $result")
+            Log.i(TAG, "$variant at ${size.width}x${size.height}: $result")
             return result
         }
     }
@@ -150,15 +153,16 @@ public class AdaptiveShaderEffect(
         private val profiles = Profiles(context, useHdr)
         private val power = context.getSystemService(PowerManager::class.java)
         private val monitor = LoadMonitor(frameNs)
-        private val overloaded = mutableSetOf<ShaderCandidate>()
-        private val rejected = mutableMapOf<ShaderCandidate, Measurement>()
-        /** The latest measured time of each candidate and the size it belongs to. */
-        private val times = mutableMapOf<ShaderCandidate, Pair<Measurement.Timed, Size>>()
-        /** What planning told about candidates without a measurement at the current [size]. */
-        private val forecasts = mutableMapOf<ShaderCandidate, Forecast>()
+        private val overloaded = mutableSetOf<ShaderVariant>()
+        private val rejected = mutableMapOf<ShaderVariant, Measurement>()
+        /** The latest measured time of each variant and the size it belongs to. */
+        private val times = mutableMapOf<ShaderVariant, Pair<Measurement.Timed, Size>>()
+        /** For the current [size]. The precision changes neither the graph nor its memory. */
+        private val plans = mutableMapOf<Pair<ShaderCandidate, Size>, GraphPlan>()
+        private val memory = mutableMapOf<ShaderCandidate, Long>()
         private var replanning = false
         private var size: Size? = null
-        private var active: ShaderCandidate? = null
+        private var active: ShaderVariant? = null
         private var failure: String? = null
         private var thermalCheck = 0L
 
@@ -176,7 +180,8 @@ public class AdaptiveShaderEffect(
                 else -> return null
             }
             replanning = previous != null
-            forecasts.clear()
+            plans.clear()
+            memory.clear()
             if (active != null) {
                 failure?.let { rejected[active] = Measurement.Unsupported(it) }
                 if (reason == SelectionReason.SUSTAINED_LOAD) leaveOut(active, size)
@@ -189,61 +194,67 @@ public class AdaptiveShaderEffect(
 
             // Later on, a measurement would freeze the picture.
             val deadline = if (previous == null) now + MEASURE_NS else now
-            val reports = selectCandidate(candidates, limitNs, diagnostics.maxGraphBytes, overloaded, { known(it, size) }) {
+            val reports = selectCandidate(variants, limitNs, diagnostics.maxGraphBytes, overloaded, { known(it, size) }) {
                 if (System.nanoTime() >= deadline) null else profiles.measure(it, size).also { result -> remember(it, result, size) }
             }
             val selected = selection(reason, size, reports)
             selection = selected
-            this.active = selected.candidate
-            Log.i(TAG, "$reason: ${selected.candidate ?: "original frames"}")
+            val chosen = selected.candidate?.let { ShaderVariant(it, checkNotNull(selected.computePrecision)) }
+            this.active = chosen
+            Log.i(TAG, "$reason: ${chosen ?: "original frames"}")
             onSelected(selected)
             // The running program adapts to a new size by itself.
-            if (previous != null && selected.candidate === active) return null
-            return create(selected.candidate)
+            if (previous != null && chosen == active) return null
+            return create(chosen)
         }
 
-        private fun create(candidate: ShaderCandidate?): GlShaderProgram {
+        private fun create(variant: ShaderVariant?): GlShaderProgram {
             diagnostics.onGraphSample = { monitor.sample(it, System.nanoTime()) }
-            return program(candidate, useHdr, diagnostics, outputs) { failure = it.degradedReason }
+            return program(variant, useHdr, diagnostics, outputs) { failure = it.degradedReason }
         }
 
-        private fun known(candidate: ShaderCandidate, size: Size): Measurement? =
-            rejected[candidate]
-                ?: profiles.known(candidate, size)?.also { remember(candidate, it, size) }
+        private fun known(variant: ShaderVariant, size: Size): Measurement? =
+            rejected[variant]
+                ?: profiles.known(variant, size)?.also { remember(variant, it, size) }
                 // At the start the candidates are measured instead.
-                ?: if (replanning) forecasts.getOrPut(candidate) { Forecast(forecast(candidate, size)) }.result else null
+                ?: if (replanning) forecast(variant, size) else null
 
         /** Plans the graph for this size, because another one may run than at the measured size. Compiles nothing. */
-        private fun forecast(candidate: ShaderCandidate, size: Size): Measurement? {
+        private fun forecast(variant: ShaderVariant, size: Size): Measurement? {
+            val candidate = variant.candidate
             val document = candidate.document
             val caps = RuntimeCapabilities.probe()
             fun rendersDirectly(plan: GraphPlan) = !useHdr && diagnostics.directRenderingEnabled && plan.canRenderDirectly()
             return forecast(
-                size, diagnostics.maxGraphBytes, times[candidate],
+                size, diagnostics.maxGraphBytes, times[variant],
                 plan = {
-                    val target = resolveTargetSize(it.width, it.height, targetSize)
-                    ShaderGraphPlanner.plan(document, it.width, it.height, target.width, target.height, caps, candidate.paramValues)
+                    plans.getOrPut(candidate to it) {
+                        val target = resolveTargetSize(it.width, it.height, targetSize)
+                        ShaderGraphPlanner.plan(document, it.width, it.height, target.width, target.height, caps, candidate.paramValues)
+                    }
                 },
                 memory = {
-                    val prepared = prepareGraph(
-                        it, document, caps, TextureLimits.probe(),
-                        diagnostics.passMergingEnabled, diagnostics.lumaPackingEnabled, ::rendersDirectly,
-                    )
-                    val plan = prepared.plan
-                    plan.estimateMemory(plan.targetSlots(), document, prepared.bound, rendersDirectly(plan)).totalBytes
+                    memory.getOrPut(candidate) {
+                        val prepared = prepareGraph(
+                            it, document, caps, TextureLimits.probe(),
+                            diagnostics.passMergingEnabled, diagnostics.lumaPackingEnabled, ::rendersDirectly,
+                        )
+                        val plan = prepared.plan
+                        plan.estimateMemory(plan.targetSlots(), document, prepared.bound, rendersDirectly(plan)).totalBytes
+                    }
                 },
             )
         }
 
-        private fun remember(candidate: ShaderCandidate, result: Measurement, size: Size) {
-            if (result is Measurement.Timed) times[candidate] = result to size
+        private fun remember(variant: ShaderVariant, result: Measurement, size: Size) {
+            if (result is Measurement.Timed) times[variant] = result to size
         }
 
         /** Also everything that is known to need about as long. */
-        private fun leaveOut(active: ShaderCandidate, size: Size) {
+        private fun leaveOut(active: ShaderVariant, size: Size) {
             overloaded += active
             val limit = (known(active, size) as? Measurement.Timed ?: return).gpuTimeNs * 0.9
-            overloaded += candidates.filter { other -> (known(other, size) as? Measurement.Timed)?.let { it.gpuTimeNs >= limit } == true }
+            overloaded += variants.filter { other -> (known(other, size) as? Measurement.Timed)?.let { it.gpuTimeNs >= limit } == true }
         }
 
         private fun isOverloaded(now: Long): Boolean {
@@ -255,9 +266,6 @@ public class AdaptiveShaderEffect(
             return monitor.overloaded(now)
         }
     }
-
-    /** Null when the time stays unknown. */
-    private class Forecast(val result: Measurement?)
 
     public companion object {
         private const val TAG = "UserShader"

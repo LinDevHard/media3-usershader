@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add `allowedPrecisions` to `ShaderCandidate`. `AdaptiveShaderEffect` measures the shader in each `ComputePrecision` you allow, in your order, before it moves on to the next shader. Precisions that change nothing for a shader are not measured. `ShaderSelection.computePrecision` and `CandidateReport.computePrecision` tell which one an entry is about. [How it chooses](README.md#several-precisions-of-one-shader).
+
 ## 0.4.1
 
 - `AdaptiveShaderEffect` plans the graph of each candidate again when the video size changes. A shader whose `//!WHEN` turned it off at the new size stayed selected and showed the original frames, although a later candidate would run. Its report is now `INACTIVE`, memory is planned instead of scaled with the pixels, and an earlier time counts only if the same passes run at both sizes.
