@@ -66,6 +66,53 @@ class ConvolutionPrecisionTest {
         assertHigh(pass(extra = "if (f > 0.5) sum = vec4(0.0);"))
     }
 
+    @Test fun `a comparison keeps both sides high`() {
+        // The result goes to a variable of its own: `gate` alone would keep `sum` high.
+        val gate = "bool gate = base.x > 4; vec4 o = vec4(0.0);"
+        for (condition in listOf(
+            "sum.x > 0.50001", "0.50001 < sum.x", "sum.x >= 0.50001", "sum.x <= 0.50001", "sum == vec4(0.50001)", "sum.x != 0.50001",
+            "!(sum.x > 0.50001)", "gate && sum.x > 0.50001", "sum.x > 0.50001 || gate", "gate ^^ sum.x > 0.50001",
+            "max(sum.x, 0.1) * 2.0 - 1.0 > 0.00002", "f + 0.1 > 0.60001",
+        )) {
+            assertHigh(pass(extra = "$gate o = $condition ? vec4(1.0) : vec4(0.0);"))
+            assertHigh(pass(extra = "$gate bool bright = $condition; o = bright ? vec4(1.0) : vec4(0.0);"))
+            assertHigh(pass(extra = "$gate if ($condition) o = vec4(1.0);"))
+            assertHigh(pass(extra = "$gate for (; $condition; ) o = vec4(1.0);"))
+        }
+        assertHigh(pass(extra = "$gate float copy = sum.x; float twice = copy * 2.0; o = twice > 1.00002 ? vec4(1.0) : vec4(0.0);"))
+        assertHigh(pass(extra = "$gate o = gate ? sum.x > 0.50001 ? vec4(1.0) : vec4(0.0) : vec4(0.5);"))
+        assertHigh("#define BRIGHT (sum.x > 0.50001)\n" + pass(extra = "$gate o = BRIGHT ? vec4(1.0) : vec4(0.0);"))
+    }
+
+    @Test fun `a threshold on the stored value keeps the example of the report high`() {
+        assertHigh(pass().replace("imageStore(out_image, base, sum)", "imageStore(out_image, base, sum.x > 0.50001 ? vec4(1.0) : vec4(0.0))"))
+    }
+
+    @Test fun `a function with a jump keeps its input high`() {
+        for (jump in listOf("step(0.50001, sum)", "sign(sum - 0.50001)", "floor(sum)", "fract(sum)", "vec4(greaterThan(sum, vec4(0.50001)))")) {
+            assertHigh(pass(extra = "vec4 o = $jump;"))
+        }
+    }
+
+    @Test fun `a value that leaves its function stays high`() {
+        val body = pass().substringAfter("float f").substringBefore("imageStore")
+        val shader = { signature: String, end: String, use: String ->
+            "precision highp float;\nshared float cache[4];\n$signature { float f$body $end }\nvoid hook() { $use }"
+        }
+        assertHigh(shader("float light()", "return sum.x;", "vec4 c = light() > 0.50001 ? vec4(1.0) : vec4(0.0);"))
+        assertHigh(shader("void light(out float result)", "result = sum.x;", "float l; light(l); vec4 c = l > 0.50001 ? vec4(1.0) : vec4(0.0);"))
+    }
+
+    @Test fun `a condition on another value does not stop the branches`() {
+        for (extra in listOf(
+            "sum = other > 0.5 ? sum : vec4(0.0);",
+            "sum = other + 1.0 < 2.0 && other != 0.3 ? vec4(0.0) : sum * 2.0;",
+            "sum = max(other > 0.5 ? sum : vec4(f), vec4(0.0));",
+        )) {
+            assertContains(mixed(pass(extra = "float other = texelFetch(tex, base, 0).x; $extra")), " mediump vec4 sum", message = extra)
+        }
+    }
+
     @Test fun `a sum that reaches a coordinate stays high with its features`() {
         val source = pass(extra = "vec4 other = texture(tex, sum.xy);")
         assertEquals(source, mixed(source))

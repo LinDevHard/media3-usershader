@@ -13,8 +13,9 @@ import com.rinwave.media3.usershader.GlslTokens.expressionEnd
  * variable, such as `sum += mat4(0.1, …) * feature;`. A colour matrix has fewer. GLSL ES gives
  * literals no precision of their own, so a kernel follows the feature that it is multiplied by.
  *
- * A variable keeps `highp` when its value can reach a coordinate, an index, a condition or a
- * function not known to be harmless, or when it is computed from positions, sizes or integers.
+ * A variable keeps `highp` when its value can reach a coordinate, an index, a comparison or a
+ * function not known to be harmless, when it leaves its function, or when it is computed from
+ * positions, sizes or integers. Every condition on a float starts with a comparison or a call.
  * The default precision never changes, so whatever the scan does not recognize stays `highp`.
  * Local variables are lowered for the whole convolution or not at all.
  */
@@ -34,15 +35,20 @@ internal object ConvolutionPrecision {
     private val precisions = setOf("highp", "mediump", "lowp")
     private val assignments = setOf("=", "+=", "-=", "*=", "/=")
 
-    /** Functions whose result is as harmless as their arguments. */
-    private val arithmetic = setOf("max", "min", "clamp", "dot", "abs", "mix", "step", "sign", "return")
+    private val comparisons = setOf("<", ">", "<=", ">=", "==", "!=")
+
+    /** What ends an operand of a comparison, next to the brackets around it. */
+    private val operandEnds = assignments + setOf(";", ",", "?", ":", "&&", "||", "&", "|", "^", "{", "}", "return")
+
+    /** Functions whose result is as harmless as their arguments. `step` and `sign` jump, so rounding can flip them. */
+    private val arithmetic = setOf("max", "min", "clamp", "dot", "abs", "mix")
     private val sampling = Regex("""texture\w*|texelFetch\w*|imageLoad|\w+_tex""")
 
     private class Declaration(val type: Token, val names: List<String>, val lowerable: Boolean, val shared: Boolean)
 
     private class Assignment(val target: String, val value: List<String>)
 
-    /** The names in an expression. [exposed] are arguments of unknown calls, or indices. */
+    /** The names in an expression. [exposed] are compared, returned, indices or arguments of unknown calls. */
     private class Uses(val direct: Set<String>, val exposed: Set<String>)
 
     fun apply(source: String, precision: ComputePrecision): String {
@@ -96,11 +102,12 @@ internal object ConvolutionPrecision {
                 .associate { it.type.start to (0 to if (it.type.text in macros) "$QUALIFIER " else "mediump ") }
         }
 
-        /** Names whose value may reach a position, or come from one. */
+        /** Names whose value may reach a position or a condition, or come from a position. */
         private fun highOnly(): Set<String> {
             val reaching = uses(text).exposed.toMutableSet()
             // The scan does not follow the arguments of a macro, so it must not hide a variable.
             macros.values.flatten().forEach { reaching += it.names }
+            reaching += results()
             val coming = positional.toMutableSet()
             do {
                 val before = reaching.size + coming.size
@@ -130,10 +137,13 @@ internal object ConvolutionPrecision {
             val exposed = mutableSetOf<String>()
             // One entry per open bracket: the call it belongs to and whether it hides its content.
             val calls = ArrayList<Pair<String, Boolean>>()
+            val decides = compared(expression)
             var argument = 0
             var stored = -1
+            var returned = false
             for ((i, part) in expression.withIndex()) {
                 val member = expression.getOrNull(i - 1) == "."
+                if (part == "return") returned = true else if (part == ";") returned = false
                 when (part) {
                     "(", "[", "{" -> {
                         val name = expression.getOrNull(i - 1).orEmpty()
@@ -153,10 +163,39 @@ internal object ConvolutionPrecision {
                         // The value that imageStore writes is not a position. Its other arguments are.
                         val hidden = calls.any { it.second } || stored >= 0 && argument < 2
                         (if (hidden) exposed else direct) += part
+                        if (decides[i] || returned) exposed += part
                     }
                 }
             }
             return Uses(direct, exposed)
+        }
+
+        /** Marks the operands of every comparison, where rounding may choose the other result. */
+        private fun compared(expression: List<String>): BooleanArray {
+            val result = BooleanArray(expression.size)
+            for (operator in expression.indices) {
+                if (expression[operator] !in comparisons) continue
+                for (direction in intArrayOf(-1, 1)) {
+                    var depth = 0
+                    var i = operator + direction
+                    while (i in expression.indices) {
+                        val part = expression[i]
+                        if (depth == 0 && part in operandEnds) break
+                        if (part == "(" || part == "[") depth += direction else if (part == ")" || part == "]") depth -= direction
+                        if (depth < 0) break
+                        result[i] = true
+                        i += direction
+                    }
+                }
+            }
+            return result
+        }
+
+        /** Parameters that hand a value back to the caller, which the scan does not follow. */
+        private fun results(): List<String> = text.indices.filter { text[it] == "out" || text[it] == "inout" }.mapNotNull {
+            var name = it + 1
+            if (text.getOrNull(name) in precisions) name++
+            text.getOrNull(name + 1)
         }
 
         /** Variables multiplied by a constructor of literals: `vec4(0.1, -0.2, …) * name`. */

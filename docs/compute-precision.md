@@ -13,8 +13,9 @@ an index in 268 of the 380 surveyed compute shaders that glslang compiles. The n
 | Sums of a convolution | highp | highp | mediump |
 
 A convolution is a variable that sums at least four products of a literal kernel and a variable. A variable
-stays `highp` if it can reach a coordinate, an index, a condition or an unknown function, or if it comes from
-a position. So the modes change ArtCNN and CuNNy (except its `-Q` files) and leave RAVU, NNEDI3, FSR and the
+stays `highp` if it can reach a coordinate, an index, a comparison, `step`, `sign` or an unknown function, if
+it leaves its function, or if it comes from a position. Near a threshold even a small rounding error would turn
+white into black. So the modes change ArtCNN and CuNNy (except its `-Q` files) and leave RAVU, NNEDI3, FSR and the
 HDR tone mappers in the survey exactly as they were.
 
 ## Device results
@@ -84,4 +85,4 @@ adb -s SERIAL shell am instrument -w -r -e class com.rinwave.media3.usershader.S
   com.rinwave.media3.usershader.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-[Checks without a device](../tools/shader-precision/README.md) cover coordinates and, with Arm's compiler, registers and cycles.
+[Checks without a device](../tools/shader-precision/README.md) cover coordinates, conditions and, with Arm's compiler, registers and cycles.

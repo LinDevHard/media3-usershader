@@ -37,11 +37,12 @@ jobs:
           ./gradlew --no-daemon "${args[@]}" verifyReleaseVersion testDebugUnitTest lintRelease \
             :demo:assembleDebug :assembleDebugAndroidTest :translator:assembleDebugAndroidTest \
             publishReleasePublicationToStagingRepository
-      - name: Check the precision of coordinates in compute shaders
+      - name: Check the precision of coordinates and conditions in compute shaders
         run: |
           sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends glslang-tools spirv-tools
           COMPUTE_DUMP_DIR=build/shader-precision ./gradlew --no-daemon :testDebugUnitTest --rerun \
             --tests '*ConvolutionPrecisionTest'
+          tools/shader-precision/coordinates_test.py
           tools/shader-precision/coordinates.py build/shader-precision
       # Off until the repository provides an archive, see tools/shader-precision/README.md.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

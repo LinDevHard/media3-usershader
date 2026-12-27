@@ -9,15 +9,17 @@ COMPUTE_DUMP_DIR=build/shader-precision ./gradlew :testDebugUnitTest --rerun --t
 
 `COMPUTE_DUMP_SOURCES=build/shader-survey/corpus` adds the shaders of the [survey](../shader-survey/README.md).
 
-## Coordinates
+## Coordinates and conditions
 
 ```bash
+tools/shader-precision/coordinates_test.py
 tools/shader-precision/coordinates.py build/shader-precision
 ```
 
-Needs `glslangValidator` and `spirv-dis`. It follows every texture coordinate, image position and index
-backwards through the SPIR-V and fails if a mode puts `RelaxedPrecision` on that way where `high` does not.
+Needs `glslangValidator` and `spirv-dis`. It follows every texture coordinate, image position, index and
+condition backwards through the SPIR-V, and the arguments of functions with a jump such as `step`. It fails if a mode puts `RelaxedPrecision` on that way where `high` does not.
 Shaders that glslang rejects in every mode are counted and skipped. CI runs this for the test shaders.
+`coordinates_test.py` checks the check itself on small shaders with a threshold.
 
 ## Mali Offline Compiler
 

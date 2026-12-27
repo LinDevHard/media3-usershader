@@ -47,6 +47,31 @@ class ComputePrecisionTest {
         assertEquals(emptyList<String>(), wrong)
     }
 
+    /** The threshold lies between 128/255 and the 16-bit float next to it, so rounding turns white into black. */
+    @Test fun aThresholdDoesNotFlip() {
+        val shader = """
+            //!HOOK MAIN
+            //!BIND HOOKED
+            //!COMPUTE 8 8
+            //!DESC Threshold
+            void hook() {
+                ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+                float f = texelFetch(HOOKED_raw, pos, 0).r;
+                vec4 sum = vec4(0.0);
+                sum += vec4(0.25) * f;
+                sum += vec4(0.25) * f;
+                sum += vec4(0.25) * f;
+                sum += vec4(0.25) * f;
+                imageStore(out_image, pos, sum.x > 0.501957 ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0));
+            }
+        """.trimIndent()
+        val gray = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff808080.toInt()) }
+        for (precision in ComputePrecision.entries) {
+            val pixels = render("threshold", shader, gray, precision, scale = 1)
+            assertEquals("$precision", setOf(1f), pixels.toSet())
+        }
+    }
+
     private fun compare(reference: FloatArray, pixels: FloatArray, onWrong: () -> Unit): String {
         assertEquals(reference.size, pixels.size)
         var sum = 0.0
@@ -71,6 +96,10 @@ class ComputePrecisionTest {
 
     private fun render(name: String, bitmap: Bitmap, precision: ComputePrecision): FloatArray {
         val source = instrumentation.context.assets.open("usershader/$name").bufferedReader().use { it.readText() }
+        return render(name, source, bitmap, precision, scale = 2)
+    }
+
+    private fun render(name: String, source: String, bitmap: Bitmap, precision: ComputePrecision, scale: Int): FloatArray {
         val effect = UserShaderGlEffect(UserShaderParser.parse(source)) { assertEquals(name, null, it.degradedReason) }
         effect.computePrecision = precision
         val program = effect.toGlShaderProgram(instrumentation.targetContext, false)
@@ -90,7 +119,8 @@ class ComputePrecisionTest {
             })
             program.queueInputFrame(DefaultGlObjectsProvider(), GlTextureInfo(texture[0], -1, -1, bitmap.width, bitmap.height), 0)
             val frame = checkNotNull(output)
-            assertEquals("$name must double the picture", bitmap.width * 2, frame.width)
+            // Otherwise this would compare `highp` with itself.
+            assertEquals("$name must scale the picture by $scale", bitmap.width * scale, frame.width)
             glBindFramebuffer(GL_FRAMEBUFFER, frame.fboId)
             val pixels = ByteBuffer.allocateDirect(frame.width * frame.height * 16).order(ByteOrder.nativeOrder())
             glReadPixels(0, 0, frame.width, frame.height, GL_RGBA, GL_FLOAT, pixels)

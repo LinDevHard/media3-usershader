@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Fails when reduced precision can reach a texture coordinate, an image position or an index.
+"""Fails when reduced precision can reach a texture coordinate, an image position, an index or a condition.
 
-Compiles each compute shader with glslang and follows every coordinate and index in the SPIR-V
-backwards, through variables too. The modes in <dump> may not carry RelaxedPrecision there more
-often than high/ does: a shader may lower values itself, and unpackHalf2x16 always returns mediump.
+Compiles each compute shader with glslang and follows every coordinate, index, condition and argument
+of a function with a jump, such as step, in the SPIR-V backwards, through variables too. The modes in
+<dump> may not carry RelaxedPrecision there more often than high/ does: a shader may lower values itself,
+and unpackHalf2x16 always returns mediump.
 Needs glslangValidator and spirv-dis. Usage: coordinates.py <dump>, see README.md.
 """
 import re
@@ -17,10 +18,11 @@ from pathlib import Path
 FLOAT16 = "GL_EXT_shader_explicit_arithmetic_types_float16"
 INSTRUCTION = re.compile(r"\s*(?:(%\w+) = )?(Op\w+)(.*)")
 IMAGE = re.compile(r"OpImage(Sample|Fetch|Gather|Read|Write|TexelPointer|Dref)")
+# Rounding just below or above a threshold changes the result of these by a whole step.
+JUMPS = {"Round", "RoundEven", "Trunc", "FSign", "Floor", "Ceil", "Fract", "Step"}
 
 
-def disassemble(path):
-    text = path.read_text()
+def disassemble(text):
     text = re.sub(rf"#extension {FLOAT16}[^\n]*", "", text).replace(FLOAT16, "NO_FLOAT16")
     with tempfile.TemporaryDirectory() as directory:
         source, binary = Path(directory, "shader.comp"), Path(directory, "shader.spv")
@@ -34,7 +36,7 @@ def disassemble(path):
 
 
 def inspect(assembly):
-    """Returns the number of relaxed values and the relaxed ids that reach a position."""
+    """Returns the number of relaxed values and the relaxed ids that reach a position or a condition."""
     relaxed, defined, stores, calls, parameters, returns = set(), {}, {}, [], {}, {}
     roots, function = [], None
     for line in assembly.splitlines():
@@ -60,6 +62,14 @@ def inspect(assembly):
             calls.append(ids[1:])
         elif op == "OpStore":
             stores.setdefault(ids[0], []).append(ids[1])
+        elif op in ("OpBranchConditional", "OpSwitch"):
+            roots.append(ids[0])
+        elif op == "OpSelect":
+            roots.append(ids[1])
+        elif op in ("OpConvertFToS", "OpConvertFToU"):
+            roots.append(ids[1])
+        elif op == "OpExtInst" and rest.split()[2] in JUMPS:
+            roots += ids[2:]
         elif IMAGE.match(op):
             roots.append(ids[1] if op == "OpImageWrite" else ids[2])
         if op in ("OpAccessChain", "OpInBoundsAccessChain"):
@@ -95,7 +105,7 @@ def inspect(assembly):
 
 def check(file):
     try:
-        return inspect(disassemble(file))
+        return inspect(disassemble(file.read_text()))
     except ValueError as error:
         return error
 
@@ -120,7 +130,7 @@ def main():
             lowered += after[0] > before[0]
             if len(after[1]) > len(before[1]):
                 failed += 1
-                print(f"FAIL {mode}/{file}: relaxed values reach a position: {' '.join(after[1][:8])}")
+                print(f"FAIL {mode}/{file}: relaxed values reach a position or a condition: {' '.join(after[1][:8])}")
         print(f"{mode}: {lowered} of {compiled} shaders compute more in reduced precision")
         # A run that lowered nothing proves nothing.
         failed += lowered == 0
