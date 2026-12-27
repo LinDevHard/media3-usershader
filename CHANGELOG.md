@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Add `scaler` to `UserShaderGlEffect` and `UserShaderImageProcessor`, off by default. It resizes the frame to `targetSize` between the `PREKERNEL` and `POSTKERNEL` hooks, as mpv does, so SSimDownscaler, `kSSIM_dscale_md`, `kSSIM_upscale_ms` and `kantiring_ms` run, and SSimSuperRes works at the target size. Choose `ShaderScaler.Bilinear`, `Bicubic`, `Lanczos`, `Sgsr` or `Custom` with your own GLSL.
 - `UserShaderValidator.checkOnDevice` also compiles the passes that run only after a scaler.

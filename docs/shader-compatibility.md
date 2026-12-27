@@ -1,6 +1,6 @@
 # mpv shader compatibility
 
-Survey date: 25 December 2026. Runtime: 0.3.0. Devices: Pixel 9 Pro XL
+Survey dates: 25 and 27 December 2026. Runtime: 0.4.0 before its release. Devices: Pixel 9 Pro XL
 (Mali-G715, OpenGL ES 3.2) and Xiaomi 23046RP50C (Adreno 730, Android 15).
 
 The corpus has 467 shader files: the mpv wiki's user shader list, and popular packs such as
