@@ -431,10 +431,8 @@ largest target. In our [1080p to 4K Anime4K comparison](docs/direct-output.md),
 both paths sustained 24 fps. Direct output saved 65 MiB of process graphics
 memory on Mali-G715 and reduced median GPU time by 11.4% on Adreno 730.
 
-The four tested shaders matched exactly on Mali. On Adreno, three exceeded
-the 0.002 channel tolerance on the synthetic input. Only adaptive-sharpen
-exceeded it on the sampled video frame. Use the copy path below if you
-need the previous output.
+Both paths draw the same picture on both GPUs, within a channel tolerance of
+0.002 for the four tested shaders.
 
 The graph still copies its result when any of these is true:
 

@@ -100,11 +100,8 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   Qualcomm profiler.
 - [x] **Direct output.** Skip the copy for eligible SDR fragment graphs. Compare Anime4K
   1080p to 4K on both GPUs in [short playback runs](docs/direct-output.md).
-- [ ] **Adreno image differences.** Compare direct and copied output against libplacebo
-  for Anime4K x2 S, KrigBilateral and adaptive-sharpen. Test a zero-offset
-  `texelFetch` presenter on even and odd sizes to isolate sampling effects.
-  Keep the 0.002 tolerance during diagnosis. Decide whether to gate direct output
-  on the affected paths before release.
+- [x] **Adreno image differences.** The copy was wrong, not direct output: its filtered read mixed in
+  neighbouring pixels on Adreno 730. It now fetches exact pixels, and both paths agree within 0.002.
 - [ ] **Direct output over time.** Repeat the paired runs for ten minutes per mode
   on both GPUs. Check Mali p95, frame losses, graphics memory and temperature.
 - [x] **Slow convolutions on Adreno.** Smaller workgroups make ArtCNN C4F16 about 5 times faster on

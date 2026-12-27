@@ -3,7 +3,8 @@
 On 26 December 2026 we compared the default direct path with a separate
 presentation pass in the 0.4.0 debug build. Both kept up with 24 fps.
 Direct output saved graphics memory on the Pixel and reduced GPU time on
-the Xiaomi. **Adreno failed the pixel comparison** on the synthetic input.
+the Xiaomi. The pictures first differed on Adreno. Since 27 December, with an
+[exact copy](#the-cause-was-the-copy), they agree on both GPUs.
 
 ## Playback
 
@@ -44,6 +45,9 @@ It also removes a full write and read per frame. These estimates exclude
 Media3 input and output. Hardware traffic depends on caches and compression.
 Other graphs may reuse a target that earlier passes still need.
 
+The copy in these runs still used a filtered read. The timing was not measured
+again with the exact copy.
+
 ## Image comparison
 
 We read back floating-point RGBA values from both paths. A pixel counts once
@@ -52,7 +56,7 @@ gradient and checkerboard from `DirectOutputTest` and a demo frame at five
 seconds scaled to 640×360. The first two shaders double both dimensions.
 
 **Mali-G715** returned identical values for all four shaders on both inputs.
-The table shows **Adreno 730** only. Maxima are absolute channel differences.
+The table shows **Adreno 730** only, with the old filtered copy. Maxima are absolute channel differences.
 
 | Shader | Synthetic pixels over tolerance | Max | Demo pixels over tolerance | Max |
 | --- | ---: | ---: | ---: | ---: |
@@ -67,9 +71,17 @@ The counts repeated, copy versus copy matched exactly, and alpha stayed
 within tolerance. The demo frame and per-shader counts came from that
 additional run. The checked-in test covers the synthetic input.
 
-These checks establish differences between paths. Which output is closer
-to libplacebo remains open. For applications that need the previous behavior,
-set `effect.diagnostics.directRenderingEnabled = false` before playback.
+### The cause was the copy
+
+The copy has the size of the frame, but it read the frame with linear
+filtering. On Adreno 730 that mixed in a little of the neighbouring pixels.
+The copy now fetches exact pixels with `texelFetch`.
+
+With this change `DirectOutputTest` passes on both GPUs: no value of the four
+shaders differs by more than 0.002 on the synthetic input. The demo frame was
+not compared again. Copied pictures on Adreno also came closer to libplacebo:
+the bicubic and Lanczos scalers at 1.5x differ by at most 1 step of 255
+instead of 3.
 
 See [run instructions](../tools/sustained-playback/README.md#compare-direct-output)
 and the [roadmap](../ROADMAP.md) for follow-up work.
