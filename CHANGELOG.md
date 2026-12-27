@@ -4,9 +4,6 @@
 
 - Store only the channels that a shader uses in the targets of its fragment passes: `R16F` or `RG16F` instead of `RGBA16F`, where the source proves that nothing reads the rest. From 1080p to 4K, FSRCNNX x2 8-0-4-1 plans 117 MiB instead of 162 and `ravu-lite-r4` 38 instead of 99. Light shaders take 5 to 25 % less time, heavy ones about the same. The picture stays the same. It is on by default, and `diagnostics.narrowTargetsEnabled = false` turns it off. `diagnostics.narrowTargetCount` tells how many textures are narrow. [Measurements](docs/narrow-targets.md).
 - Add `allowedPrecisions` to `ShaderCandidate`. `AdaptiveShaderEffect` measures the shader in each `ComputePrecision` you allow, in your order, before it moves on to the next shader. Precisions that change nothing for a shader are not measured. `ShaderSelection.computePrecision` and `CandidateReport.computePrecision` tell which one an entry is about. [How it chooses](README.md#several-precisions-of-one-shader).
-
-## 0.4.1
-
 - `AdaptiveShaderEffect` plans the graph of each candidate again when the video size changes. A shader whose `//!WHEN` turned it off at the new size stayed selected and showed the original frames, although a later candidate would run. Its report is now `INACTIVE`, memory is planned instead of scaled with the pixels, and an earlier time counts only if the same passes run at both sizes.
 
 ## 0.4.0
