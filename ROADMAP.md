@@ -162,6 +162,10 @@ and a regression test for each confirmed resource leak.
   down under sustained pressure: [`AdaptiveShaderEffect`](README.md#automatic-shader-choice-040).
 - [x] Switch back to the heavier shader after a recovery window, without going back and forth, opt-in with
   [`qualityRecoveryEnabled`](README.md#returning-to-the-heavier-shader).
+- [x] Collect sustained GPU times during playback next to the cold measurement:
+  [`AdaptiveShaderEffect.profiles`](README.md#what-playback-adds-to-a-profile).
+- [ ] Use the sustained times in the choice. They cannot simply replace the cold ones: without any heat the median was
+  up to 3.4 times as long on Adreno 730, probably because the GPU lowers its clock when there is time left.
 - [ ] Tune the recovery window and the required headroom on devices that are really hot, before it can become the default.
 - [ ] Check `AdaptiveShaderEffect` in long runs that really heat the device. So far the load was simulated.
 - [x] Store one or two channels in `R16F` and `RG16F` targets where the source proves that a fragment pass needs

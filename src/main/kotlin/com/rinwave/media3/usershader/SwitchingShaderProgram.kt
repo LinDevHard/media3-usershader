@@ -15,13 +15,15 @@ import java.util.concurrent.Executor
  *
  * [next] runs before each frame with its size and gives a new program, or null to go on with the
  * current one. Every program must have [capacity] output textures. A replaced program lives until
- * Media3 has returned its last output, and no longer.
+ * Media3 has returned its last output, and no longer. [onRelease] runs once, at the end.
  */
 internal class SwitchingShaderProgram(
     private val capacity: Int,
+    private val onRelease: () -> Unit = {},
     private val next: (width: Int, height: Int) -> GlShaderProgram?,
 ) : GlShaderProgram {
     private var current: GlShaderProgram? = null
+    private var released = false
     /** Outputs that Media3 holds, and the programs they belong to. */
     private val owners = mutableMapOf<GlTextureInfo, GlShaderProgram>()
     private var inputListener: GlShaderProgram.InputListener = object : GlShaderProgram.InputListener {}
@@ -113,8 +115,14 @@ internal class SwitchingShaderProgram(
             releaseReplaced()
         } finally {
             owners.clear()
-            current?.release()
+            val last = current
             current = null
+            try {
+                last?.release()
+            } finally {
+                if (!released) onRelease()
+                released = true
+            }
         }
     }
 }

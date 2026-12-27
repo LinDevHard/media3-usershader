@@ -194,6 +194,64 @@ class PlayerLifecycleTest {
         assertEquals(listOf(CandidateStatus.SELECTED, CandidateStatus.NOT_NEEDED), selection.candidates.map { it.status })
     }
 
+    @Test fun playbackAddsToTheProfile() {
+        val context = instrumentation.targetContext
+        AdaptiveShaderEffect.clearProfiles(context)
+        val effect = AdaptiveShaderEffect(listOf(loaded("first", Color.GREEN), loaded("second", Color.BLUE)), targetFps = 100)
+        effect.warmUpNs = 1_000_000_000
+        val before = System.currentTimeMillis()
+        onMain { player.repeatMode = Player.REPEAT_MODE_ONE }
+        Screen().use { screen ->
+            play(screen, Color.GREEN, seconds = 15, effect)
+            assumeTrue("this device cannot time a graph", effect.diagnostics.gpuTimingMethod != null)
+            Thread.sleep(4000)
+            assertEquals(0, effect.profiles(context, 640, 360).first().measuredFrames, "saved too early")
+            onMain { player.release() }
+        }
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (effect.profiles(context, 640, 360).first().successfulSessions == 0 && System.nanoTime() < deadline) Thread.sleep(20)
+        val (first, second) = effect.profiles(context, 640, 360)
+        assertEquals(1, first.successfulSessions, "$first")
+        assertTrue(first.measuredFrames > 10, "$first")
+        assertTrue(first.coldGpuTimeNs!! > 0 && first.sustainedP50Ns!! in 1..first.sustainedP95Ns!!, "$first")
+        assertTrue(first.lastMeasuredMs!! in before..System.currentTimeMillis(), "$first")
+        assertEquals(android.os.Build.VERSION.SDK_INT >= 29, first.thermalStatus != null)
+        assertEquals(0, second.measuredFrames)
+        assertNull(second.sustainedP50Ns)
+        AdaptiveShaderEffect.clearProfiles(context)
+        assertEquals(0, effect.profiles(context, 640, 360).first().measuredFrames)
+    }
+
+    /** Opt-in: pass -e profileSeconds 90 to compare the cold time of real upscalers with playback to 1440p. */
+    @Test fun comparesColdTimesWithPlayback() {
+        val seconds = InstrumentationRegistry.getArguments().getString("profileSeconds")?.toLong()
+        assumeTrue("pass -e profileSeconds", seconds != null)
+        val context = instrumentation.targetContext
+        for (name in listOf("CuNNy-2x12-DS.glsl", "ravu-lite-r3.hook")) {
+            AdaptiveShaderEffect.clearProfiles(context)
+            val text = instrumentation.context.assets.open("usershader/$name").bufferedReader().use { it.readText() }
+            val effect = AdaptiveShaderEffect(
+                listOf(ShaderCandidate(name, UserShaderParser.parse(text))), targetFps = 15, targetSize = androidx.media3.common.util.Size(1280, 720),
+            )
+            onMain { player.release() }
+            start()
+            Screen().use { screen ->
+                onMain {
+                    player.repeatMode = Player.REPEAT_MODE_ONE
+                    player.setVideoEffects(listOf(effect))
+                    player.setVideoSurfaceHolder(screen)
+                    player.prepare()
+                    player.play()
+                }
+                Thread.sleep(seconds!! * 1000)
+                assertNull(error)
+                onMain { player.release() }
+            }
+            Thread.sleep(1000)
+            instrumentation.sendStatus(0, android.os.Bundle().apply { putString("profile", effect.profiles(context, 640, 360).single().toString()) })
+        }
+    }
+
     /** Paints [color] and wastes GPU time in proportion to [load]. */
     private fun loaded(name: String, color: Int, load: Float = 1f): ShaderCandidate {
         val rgb = "${Color.red(color) / 255}.0, ${Color.green(color) / 255}.0, ${Color.blue(color) / 255}.0"

@@ -66,18 +66,8 @@ internal class ShaderProfileStore(private val file: File) {
     private fun change(edit: (LinkedHashMap<String, Entry>) -> Unit): Unit = synchronized(lock) {
         val entries = read()
         edit(entries)
-        try {
-            val folder = file.absoluteFile.parentFile ?: return
-            if (!folder.isDirectory && !folder.mkdirs()) return
-            val partial = File.createTempFile("new", null, folder)
-            val lines = entries.entries.toList().takeLast(MAX_ENTRIES)
-            val written = partial.runCatching {
-                writeText(lines.joinToString("") { (key, entry) -> "$key ${entry.timeNs} ${entry.bytes}\n" })
-            }
-            if (written.isFailure || !partial.renameTo(file)) partial.delete()
-        } catch (_: IOException) {
-            // See above.
-        }
+        val lines = entries.entries.toList().takeLast(MAX_ENTRIES)
+        file.replaceText(lines.joinToString("") { (key, entry) -> "$key ${entry.timeNs} ${entry.bytes}\n" })
     }
 
     internal companion object {

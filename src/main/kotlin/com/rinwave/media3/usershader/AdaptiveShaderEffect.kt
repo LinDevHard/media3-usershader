@@ -71,6 +71,7 @@ public class AdaptiveShaderEffect(
 
     /** Shorter in tests. */
     internal var recoveryWaitNs = QualityRecovery.WAIT_NS
+    internal var warmUpNs = PlaybackRecorder.WARM_UP_NS
 
     /**
      * Describes the running shader. Its options apply to all candidates, also while they are
@@ -103,9 +104,27 @@ public class AdaptiveShaderEffect(
         return selection(SelectionReason.START, size, selectCandidate(variants, limitNs, diagnostics.maxGraphBytes, known = results::get))
     }
 
+    /**
+     * What is known about every candidate at this size: the measurement before the start, and what
+     * playback has added after its first 30 seconds. Measures nothing. Playback saves about once a minute
+     * and shortly after the player is released. Reads a file, so call it on a worker thread.
+     *
+     * Only playback with the current [targetSize] and [diagnostics] options counts, and [clearProfiles]
+     * forgets it. Nothing leaves the device.
+     */
+    public fun profiles(context: Context, inputWidth: Int, inputHeight: Int, useHdr: Boolean = false): List<ShaderProfile> {
+        val size = Size(inputWidth, inputHeight)
+        val profiles = Profiles(context, useHdr)
+        return variants.map {
+            val cold = profiles.known(it, size) as? Measurement.Timed
+            ShaderProfile(it.candidate, it.precision, cold?.gpuTimeNs, profiles.playback.find(profiles.key(it, size)))
+        }
+    }
+
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         val outputs = outputBufferCount
-        return SwitchingShaderProgram(outputs, Session(context, useHdr, outputs)::next)
+        val session = Session(context, useHdr, outputs)
+        return SwitchingShaderProgram(outputs, session::end, session::next)
     }
 
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = candidates.all { it.document.isEmpty }
@@ -136,8 +155,9 @@ public class AdaptiveShaderEffect(
     /** Saved and new measurements. */
     private inner class Profiles(context: Context, private val useHdr: Boolean) {
         private val store = store(context)
+        val playback = playbackStore(context)
 
-        private fun key(variant: ShaderVariant, size: Size) = ShaderProfileStore.key(
+        fun key(variant: ShaderVariant, size: Size) = ShaderProfileStore.key(
             listOf(
                 measuredDriver.orEmpty(), "${size.width}x${size.height}", "$targetSize", "hdr=$useHdr",
                 diagnostics.run { "$passMergingEnabled $lumaPackingEnabled $directRenderingEnabled $narrowTargetsEnabled" },
@@ -167,6 +187,7 @@ public class AdaptiveShaderEffect(
         private val profiles = Profiles(context, useHdr)
         private val power = context.getSystemService(PowerManager::class.java)
         private val monitor = LoadMonitor(frameNs)
+        private val recorder = PlaybackRecorder(warmUpNs)
         private val recovery = QualityRecovery<ShaderVariant>(recoveryWaitNs)
         private val rejected = mutableMapOf<ShaderVariant, Measurement>()
         /** The latest measured time of each variant and the size it belongs to. */
@@ -201,6 +222,7 @@ public class AdaptiveShaderEffect(
             replanning = previous != null
             plans.clear()
             memory.clear()
+            if (reason == SelectionReason.SUSTAINED_LOAD || reason == SelectionReason.REJECTED) recorder.overloaded()
             if (active != null) {
                 failure?.let { rejected[active] = Measurement.Unsupported(it) }
                 if (reason == SelectionReason.SUSTAINED_LOAD) leaveOut(active, size)
@@ -226,6 +248,7 @@ public class AdaptiveShaderEffect(
             }
             selection = selected
             this.active = chosen
+            recorder.switchTo(chosen?.let { profiles.key(it, size) })
             Log.i(TAG, "$reason: ${chosen ?: "original frames"}")
             onSelected(selected)
             // The running program adapts to a new size by itself.
@@ -234,7 +257,11 @@ public class AdaptiveShaderEffect(
         }
 
         private fun create(variant: ShaderVariant?): GlShaderProgram {
-            diagnostics.onGraphSample = { monitor.sample(it, System.nanoTime()) }
+            diagnostics.onGraphSample = {
+                val now = System.nanoTime()
+                monitor.sample(it, now)
+                recorder.sample(it, now)
+            }
             return program(variant, useHdr, diagnostics, outputs) { failure = it.degradedReason }
         }
 
@@ -293,10 +320,23 @@ public class AdaptiveShaderEffect(
 
         private fun watch(now: Long) {
             monitor.frame(now)
+            recorder.frame(now)
+            save(recorder.due(now))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && now - thermalCheck >= 1_000_000_000) {
                 thermalCheck = now
-                monitor.thermal(power != null && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE, now)
+                val status = power?.currentThermalStatus
+                recorder.thermal(status)
+                monitor.thermal(status != null && status >= PowerManager.THERMAL_STATUS_SEVERE, now)
             }
+        }
+
+        fun end() = save(recorder.finish())
+
+        /** Not on the GL thread, where a slow file would delay a frame. */
+        private fun save(deltas: Map<String, PlaybackDelta>) {
+            if (deltas.isEmpty()) return
+            val nowMs = System.currentTimeMillis()
+            Thread({ profiles.playback.add(deltas, nowMs) }, "UserShaderProfile").start()
         }
     }
 
@@ -308,7 +348,12 @@ public class AdaptiveShaderEffect(
 
         private fun store(context: Context) = ShaderProfileStore(File(context.codeCacheDir, "usershader-profiles/times"))
 
-        /** Forgets all measurements of this app, also of shaders that failed. */
-        public fun clearProfiles(context: Context): Unit = store(context).clear()
+        private fun playbackStore(context: Context) = PlaybackProfileStore(File(context.codeCacheDir, "usershader-profiles/playback"))
+
+        /** Forgets all measurements of this app, also of shaders that failed, and what playback has added. */
+        public fun clearProfiles(context: Context) {
+            store(context).clear()
+            playbackStore(context).clear()
+        }
     }
 }

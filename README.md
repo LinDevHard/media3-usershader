@@ -580,6 +580,42 @@ A pause of more than five seconds starts the wait over. Without a GPU timing met
 `selection.reason` is `RECOVERED` after a return. The heavier shader is built between two frames, which can freeze the picture
 for as long as its [start](docs/startup.md) takes, so set `programCache`.
 
+##### What playback adds to a profile
+
+**Next version.** The measurement before the start is short and finds a cool device. While a video plays, the effect also
+collects the GPU times of the running shader and adds them up over sessions:
+
+```kotlin
+// On a worker thread. Measures nothing.
+for (profile in effect.profiles(context, inputWidth = 1280, inputHeight = 720)) {
+    Log.i("Shaders", "$profile")
+}
+```
+
+| Property | Meaning |
+| --- | --- |
+| `coldGpuTimeNs` | The measurement before the first start |
+| `sustainedP50Ns`, `sustainedP95Ns` | Playback after its first 30 seconds, within 2.5%. Newer samples weigh more |
+| `measuredFrames` | How many frames these times come from |
+| `thermalStatus` | The highest Android thermal status in the latest session, from Android 10 |
+| `successfulSessions` | Players released after measuring the shader, without an overload |
+| `lastMeasuredMs` | When playback last added something |
+
+**The choice does not use these times yet**, only the cold one. Playback saves them once a minute and when the player is
+released, in the code cache of your app. An app update or `clearProfiles` removes them, and nothing is sent anywhere.
+
+One minute of the demo clip from 640x360 to 1280x720, one run on each device, thermal status 0 throughout:
+
+| Shader | GPU | Cold, ms | p50, ms | p95, ms |
+| --- | --- | ---: | ---: | ---: |
+| CuNNy 2x12 DS | Mali-G715 | 11.4 | 18.8 | 26.4 |
+| RAVU-Lite r3 | Mali-G715 | 5.0 | 4.6 | 6.1 |
+| CuNNy 2x12 DS | Adreno 730 | 4.5 | 15.5 | 18.8 |
+| RAVU-Lite r3 | Adreno 730 | 1.3 | 3.8 | 5.3 |
+
+A longer time in playback does not mean that the shader is too slow. The device was not hot, and all these frames fit the
+time between two frames. Most likely the GPU lowers its clock when there is time left, while the measurement keeps it busy.
+
 `withComparison`, frame pacing and `UserShaderImageProcessor` are not supported.
 
 #### Merging passes (0.4.0)

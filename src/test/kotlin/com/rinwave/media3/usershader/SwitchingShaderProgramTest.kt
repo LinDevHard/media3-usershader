@@ -50,9 +50,10 @@ class SwitchingShaderProgramTest {
     private var upcoming: Program? = null
     private var credits = 0
     private var ended = 0
+    private var finished = 0
     private val shown = ArrayDeque<GlTextureInfo>()
 
-    private fun switching(capacity: Int) = SwitchingShaderProgram(capacity) { _, _ -> upcoming.also { upcoming = null } }.apply {
+    private fun switching(capacity: Int) = SwitchingShaderProgram(capacity, { finished++ }) { _, _ -> upcoming.also { upcoming = null } }.apply {
         setInputListener(object : GlShaderProgram.InputListener {
             override fun onReadyToAcceptInputFrame() { credits++ }
             override fun onFlush() { credits = 0 }
@@ -126,5 +127,12 @@ class SwitchingShaderProgramTest {
         switching.flush()
         assertEquals(2, credits)
         switching.release()
+    }
+
+    @Test fun tellsOnceThatItWasReleased() {
+        val program = switching(1)
+        program.release()
+        program.release()
+        assertEquals(1, finished)
     }
 }
