@@ -387,7 +387,7 @@ the shader after 0.2.0 and names what was missing.
 | agyild | `CAS.glsl` | matches | matches | |
 | garamond13 | `gaussianBlur.glsl` | matches | matches | |
 | garamond13 | `unsharpMask.glsl` | matches | matches | |
-| garamond13 | `unsharp_masking.glsl` | matches with a `scaler` | not rerun | |
+| garamond13 | `unsharp_masking.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | haasn | `antiring.hook` | matches | matches | |
 | hooke007 | `AMD_BCAS_RT.glsl` | matches | matches | |
 | hooke007 | `AMD_CAS_luma_RT.glsl` | matches | matches | |
@@ -398,7 +398,7 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `aWarpSharp3_RT.glsl` | matches | matches | |
 | hooke007 | `kwarpline_RT.glsl` | matches | matches | |
 | hooke007 | `unsharp_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, matches |
-| igv | `SSimSuperRes.glsl` | matches with a `scaler` | not rerun | |
+| igv | `SSimSuperRes.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | igv | `adaptive-sharpen.glsl` | matches | matches | |
 | voltmtr | `LumaSharpenHook.glsl` | matches | matches | |
 
@@ -463,12 +463,12 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `DPID_RT.glsl` | matches | matches | [`9079023`](https://github.com/LinDevHard/media3-usershader/commit/9079023): local `const` |
 | hooke007 | `kDPID_luma_RT.glsl` | matches | matches | |
 | hooke007 | `kSSIM_dscale_luma.glsl` | matches | matches | |
-| hooke007 | `kSSIM_dscale_md.glsl` | matches with a `scaler` | not rerun | |
+| hooke007 | `kSSIM_dscale_md.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | hooke007 | `kSSIM_dscale_rgb.glsl` | matches | matches | |
 | hooke007 | `kSSIM_upscale_luma_RT.glsl` | matches | matches | |
-| hooke007 | `kSSIM_upscale_ms_RT.glsl` | matches with a `scaler` | not rerun | |
+| hooke007 | `kSSIM_upscale_ms_RT.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | hooke007 | `kSSIM_upscale_rgb_RT.glsl` | matches | matches | |
-| igv | `SSimDownscaler.glsl` | matches with a `scaler` | not rerun | |
+| igv | `SSimDownscaler.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 
 ### Grain, noise, misc
 
@@ -486,7 +486,7 @@ the shader after 0.2.0 and names what was missing.
 | hooke007 | `kBFDN_RT.glsl` | matches | matches | |
 | hooke007 | `kCCD_RT.glsl` | runs, no visible change in this test | runs, no visible change in this test | |
 | hooke007 | `kGrainFactory_RT.glsl` | runs, not verified | runs, not verified | |
-| hooke007 | `kantiring_ms_RT.glsl` | matches with a `scaler` | not rerun | |
+| hooke007 | `kantiring_ms_RT.glsl` | matches with a `scaler` | not rerun | [`b2fdd4d`](https://github.com/LinDevHard/media3-usershader/commit/b2fdd4d) |
 | hooke007 | `kgrain_ada_RT.glsl` | fails: desktop GLSL | fails: desktop GLSL | [`69a862a`](https://github.com/LinDevHard/media3-usershader/commit/69a862a): with the translator, runs, not confirmed |
 | iwalton3 | `Anime4K_Denoise_Bilateral_Mean.glsl` | matches | matches | |
 | iwalton3 | `Anime4K_Denoise_Bilateral_Median.glsl` | matches | matches | |
