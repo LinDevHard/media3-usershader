@@ -96,6 +96,47 @@ class ShaderProgramCacheTest {
         assertEquals(emptyList(), files())
     }
 
+    @Test fun instancesForOneFolderShareTheLimit() {
+        val binary = ShaderProgramCache.Binary(1, ByteArray(284)) // 300 bytes on disk
+        // The second path leads to the same folder.
+        val caches = listOf(cache(maxBytes = 1000), ShaderProgramCache(File(folder, "../${folder.name}"), 1000))
+        for (i in 0 until 5) {
+            caches[i % 2].store("$i", binary)
+            assertTrue(files().sumOf { it.length() } <= 1000, "after $i: ${files().map { it.name }}")
+        }
+        caches[0].clear()
+        for (i in 0 until 3) caches[1].store("$i", binary)
+        assertEquals(3, files().size, "the other instance must know that the folder was cleared")
+    }
+
+    @Test fun filesDeletedByOthersMakeRoom() {
+        val cache = cache(maxBytes = 1000)
+        val binary = ShaderProgramCache.Binary(1, ByteArray(284))
+        for (key in listOf("a", "b", "c")) cache.store(key, binary)
+        for (key in listOf("a", "b")) File(folder, key).delete()
+        for (key in listOf("d", "e")) cache.store(key, binary)
+        assertEquals(setOf("c", "d", "e"), files().map { it.name }.toSet())
+    }
+
+    @Test fun instancesOnSeveralThreadsKeepTheLimit() {
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        // No thread stores enough to reach the limit on its own.
+        val threads = List(8) { thread ->
+            kotlin.concurrent.thread {
+                runCatching {
+                    val cache = cache(maxBytes = 1000)
+                    for (i in 0 until 3) {
+                        cache.store("$thread-$i", ShaderProgramCache.Binary(1, ByteArray(284)))
+                        cache.load("${(thread + 1) % 8}-$i")
+                    }
+                }.onFailure(failures::add)
+            }
+        }
+        threads.forEach { it.join() }
+        assertEquals(emptyList(), failures.toList())
+        assertTrue(files().sumOf { it.length() } in 1..1000, "${files().size} files")
+    }
+
     @Test fun aFolderThatCannotBeWrittenOnlyCostsTime() {
         val blocked = File(folder, "file").apply { writeText("") }
         val driver = Driver()

@@ -40,6 +40,7 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var localName: TextView
     private lateinit var intensity: View
     @Volatile private var graph: ShaderGraphRuntimeStats? = null
+    private val programCache by lazy { ShaderProgramCache(this) }
     /** Kept over rotation, but not over a restart: a shader that broke the app must not run again by itself. */
     private var local: LocalShader? = null
     private var enabled = true
@@ -261,7 +262,7 @@ class MainActivity : Activity(), Player.Listener {
             if (created === effect) graph = stats
         }
         effect = created
-        effect.programCache = ShaderProgramCache(this)
+        effect.programCache = programCache
         effect.diagnostics.passProfilingEnabled = true
         effect.diagnostics.pipelineProfilingEnabled = true
         effect.diagnostics.tracingEnabled = true

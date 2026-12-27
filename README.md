@@ -420,10 +420,15 @@ Keep compiled programs on disk, so that a shader which ran before starts without
 the driver's compiler:
 
 ```kotlin
-effect.programCache = ShaderProgramCache(context)
+// Once per app, for example in the Application class or as a singleton.
+val programCache = ShaderProgramCache(context)
+
+effect.programCache = programCache
 ```
 
 Set it before preparing the player. `UserShaderImageProcessor` has the same property.
+Use one instance for all effects and players. Several instances in one process share the
+folder and count its size together, so give them the same `maxBytes`.
 The first start of a shader does not get faster. After an app restart, FSRCNNX is
 ready in 20 ms instead of about 160 on Adreno 730, and in about 70 ms instead of 135
 on Mali-G715. [Measurements](docs/startup.md).

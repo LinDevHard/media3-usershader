@@ -7,6 +7,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.CRC32
 
 /**
@@ -22,7 +23,9 @@ import java.util.zip.CRC32
  * the driver refuses is deleted, and the shader is compiled as usual.
  *
  * Set it as `programCache` of [UserShaderGlEffect] or [UserShaderImageProcessor]. One instance
- * can serve several of them, on any thread.
+ * can serve several of them, on any thread, and an app needs only one. Instances for the same
+ * folder count its files together. Give them the same limit, because each one applies its own when
+ * it stores a program. Other processes of the app are not counted until the limit is reached.
  */
 public class ShaderProgramCache internal constructor(private val directory: File, private val maxBytes: Long) {
 
@@ -35,18 +38,31 @@ public class ShaderProgramCache internal constructor(private val directory: File
         require(maxBytes > 0) { "maxBytes must be positive, was $maxBytes" }
     }
 
-    /** Bytes on disk, or -1 before the first look. */
-    private var size = -1L
+    /** What this process knows about a folder. Also the lock for the files in it. */
+    private class Folder {
+        /** Bytes on disk, or -1 before the first look. */
+        var size = -1L
+    }
+
+    /** On demand, because finding the real path reads the disk. */
+    private val folder: Folder by lazy {
+        val path = try {
+            directory.canonicalPath
+        } catch (_: IOException) {
+            directory.absolutePath
+        }
+        folders.computeIfAbsent(path) { Folder() }
+    }
 
     /** Deletes every stored program. Running graphs are not affected. */
-    @Synchronized public fun clear() {
+    public fun clear(): Unit = synchronized(folder) {
         directory.listFiles()?.forEach { it.delete() }
-        size = 0
+        folder.size = 0
     }
 
     internal class Binary(val format: Int, val bytes: ByteArray)
 
-    @Synchronized internal fun load(key: String): Binary? {
+    internal fun load(key: String): Binary? = synchronized(folder) {
         val file = File(directory, key)
         if (!file.isFile) return null
         val binary = try {
@@ -56,7 +72,7 @@ public class ShaderProgramCache internal constructor(private val directory: File
         }
         // The time of the last use decides what goes first.
         if (binary == null) remove(key) else file.setLastModified(System.currentTimeMillis())
-        return binary
+        binary
     }
 
     private fun read(input: DataInputStream, length: Long): Binary? {
@@ -68,12 +84,12 @@ public class ShaderProgramCache internal constructor(private val directory: File
     }
 
     /** Never throws: a full disk only means that the next start compiles again. */
-    @Synchronized internal fun store(key: String, binary: Binary) {
+    internal fun store(key: String, binary: Binary): Unit = synchronized(folder) {
         val length = HEADER_BYTES + binary.bytes.size
         if (length > maxBytes) return
         try {
             if (!directory.isDirectory && !directory.mkdirs()) return
-            if (size < 0) size = files().sumOf { it.length() }
+            if (folder.size < 0) folder.size = files().sumOf { it.length() }
             val content = ByteArrayOutputStream(length)
             DataOutputStream(content).run {
                 writeInt(MAGIC)
@@ -89,27 +105,29 @@ public class ShaderProgramCache internal constructor(private val directory: File
                 partial.delete()
                 return
             }
-            size += length - replaced
-            if (size > maxBytes) trim(keep = file)
+            folder.size += length - replaced
+            if (folder.size > maxBytes) trim(keep = file)
         } catch (_: IOException) {
             // See above.
         }
     }
 
-    @Synchronized internal fun remove(key: String) {
+    internal fun remove(key: String): Unit = synchronized(folder) {
         val file = File(directory, key)
         val length = file.length()
-        if (file.delete() && size >= 0) size -= length
+        if (file.delete() && folder.size >= 0) folder.size -= length
     }
 
     /** Leaves some room, so that the next programs do not trim again. */
     private fun trim(keep: File) {
         val files = files().filter { it != keep }.sortedBy { it.lastModified() }
-        size = files.sumOf { it.length() } + keep.length()
+        folder.size = files.sumOf { it.length() } + keep.length()
+        // Someone else may have deleted files since the last count.
+        if (folder.size <= maxBytes) return
         for (file in files) {
-            if (size <= maxBytes - maxBytes / 4) return
+            if (folder.size <= maxBytes - maxBytes / 4) return
             val length = file.length()
-            if (file.delete()) size -= length
+            if (file.delete()) folder.size -= length
         }
     }
 
@@ -117,6 +135,7 @@ public class ShaderProgramCache internal constructor(private val directory: File
 
     internal companion object {
         const val DEFAULT_BYTES: Long = 16L * 1024 * 1024
+        private val folders = ConcurrentHashMap<String, Folder>()
         private const val FOLDER = "usershader-programs"
         private const val MAGIC = 0x55535031 // "USP1"
         private const val HEADER_BYTES = 16
