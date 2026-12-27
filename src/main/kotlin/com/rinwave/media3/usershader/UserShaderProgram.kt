@@ -807,12 +807,15 @@ internal class UserShaderProgram(
          * Undoes `//!OFFSET`, given in pixels, with a bicubic filter. A bilinear read half a pixel
          * away averages neighbours and blurs the picture. The two middle weights of each axis are
          * positive, so one bilinear read covers both and nine reads cover the 4x4 texels.
+         *
+         * Without a shift the frame has the size of the output, so its pixels are fetched. A filtered
+         * read at their centres mixes in the neighbours on Adreno 730.
          */
         const val PRESENT_SAMPLE = """
 uniform sampler2D uTex;
 uniform vec2 uOffset;
 vec3 presented(vec2 uv) {
-  if (uOffset == vec2(0.0)) return texture(uTex, uv).rgb;
+  if (uOffset == vec2(0.0)) return texelFetch(uTex, ivec2(gl_FragCoord.xy), 0).rgb;
   vec2 size = vec2(textureSize(uTex, 0));
   vec2 texel = floor(uv * size) + floor(uOffset) + 0.5;
   vec2 t = fract(uOffset);
