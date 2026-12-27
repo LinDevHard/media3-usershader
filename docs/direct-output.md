@@ -45,8 +45,21 @@ It also removes a full write and read per frame. These estimates exclude
 Media3 input and output. Hardware traffic depends on caches and compression.
 Other graphs may reuse a target that earlier passes still need.
 
-The copy in these runs still used a filtered read. The timing was not measured
-again with the exact copy.
+The copy in these runs still used a filtered read. The runs below use the exact copy.
+
+### Ten minutes on Adreno
+
+The same shader and clip on the Xiaomi on 27 December 2026, ten minutes per mode, direct
+output first, while charging:
+
+| Mode | GPU p50 (ms) | GPU p95 (ms) | Shown fps | Unexpected drops | Process graphics (MiB) | Battery (°C) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 21.73 | 23.92 | 24.0 | 1 | 234 | 37.1 → 37.7 |
+| Copy | 25.05 | 27.57 | 24.0 | 1 | 235 | 37.8 → 38.1 |
+
+GPU columns give the median of ten one-minute slices. Direct output took 13% less time
+at both percentiles. Neither mode slowed down or gained memory over the ten minutes, and
+the thermal status stayed at 0. Each mode ran once. Mali has not been measured this way.
 
 ## Image comparison
 

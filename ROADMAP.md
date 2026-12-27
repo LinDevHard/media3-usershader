@@ -102,8 +102,10 @@ critical fixes to 0.1.x only when a consumer still needs the old API.
   1080p to 4K on both GPUs in [short playback runs](docs/direct-output.md).
 - [x] **Adreno image differences.** The copy was wrong, not direct output: its filtered read mixed in
   neighbouring pixels on Adreno 730. It now fetches exact pixels, and both paths agree within 0.002.
-- [ ] **Direct output over time.** Repeat the paired runs for ten minutes per mode
-  on both GPUs. Check Mali p95, frame losses, graphics memory and temperature.
+- [x] **Direct output over time on Adreno.** Ten minutes per mode at a steady 24 fps, with 13 % less GPU
+  time than the copy. See [the results](docs/direct-output.md#ten-minutes-on-adreno).
+- [ ] **Direct output over time on Mali.** Repeat the paired runs for ten minutes per mode.
+  Check p95, frame losses, graphics memory and temperature.
 - [x] **Slow convolutions on Adreno.** Smaller workgroups make ArtCNN C4F16 about 5 times faster on
   Adreno 730: 83 ms a frame at 720p instead of about 410. Mali keeps the size in the shader.
 - [ ] **ArtCNN C4F32 on Adreno.** Smaller workgroups make it slower. In C4F16, a pass that writes one
