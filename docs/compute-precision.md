@@ -71,7 +71,26 @@ The order of the three modes matches the phone. The size does not: `HIGH` to `MI
 about 2.4 times on the device for these ArtCNN passes. For the rejected variant even the direction is wrong. Use the report to find
 spilling and regressions, and a device to decide.
 
-ArtCNN still spills in every mode, so its register pressure is the next thing to reduce.
+ArtCNN still spills in every mode. The next section shows an attempt to reduce that.
+
+## Splitting ArtCNN by result (rejected)
+
+An invocation of Conv2D-1 to 5 computes four results at once from features in `shared` memory. The experiment
+gave each result to its own invocation: a workgroup of 16x8 with one `switch` branch per result, which reads
+its 36 inputs from the texture and uses no `shared` memory. In `MIXED`, the compiler reported 32 bytes of spill
+instead of 176 and predicted a speedup of up to 3.4 times. Both GPUs became slower.
+
+Sum of all passes from 720p to 1440p in `MIXED`, average of two short runs in opposite order:
+
+| GPU | Original | Split | Change |
+| --- | ---: | ---: | ---: |
+| Mali-G715 | 37.21 ms | 47.75 ms | +28.3 % |
+| Adreno 730 | 74.38 ms | 124.80 ms | +67.8 % |
+
+The picture was the same: a maximum RGB difference of 0 in `HIGH` and `MIXED` on both GPUs, for two synthetic
+images of 161x91 and 640x360. Likely causes are the additional texture reads, the branch and the loss of
+features shared between invocations. We did not measure them separately. ArtCNN therefore stays as it is, and
+less spilling alone is no reason to expect a faster pass.
 
 ## Repeat
 

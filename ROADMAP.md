@@ -138,7 +138,8 @@ and a regression test for each confirmed resource leak.
 - [ ] Repeat adaptive pacing with long thermal runs, seeks and playback speed changes.
 - [x] Limit [reduced precision](docs/compute-precision.md) to the convolutions of compute passes and check coordinates and conditions in SPIR-V.
 - [x] Compare registers, spilling and cycles of each precision with [Arm's Mali Offline Compiler](tools/shader-precision/README.md).
-- [ ] Reduce the register pressure of ArtCNN on Mali. Its large passes spill in [every precision](docs/compute-precision.md).
+- [x] Try to reduce the register pressure of ArtCNN. Splitting its large passes by result cut the spilling, but took 28 % longer on
+  Mali-G715 and 68 % longer on Adreno 730. [Rejected](docs/compute-precision.md#splitting-artcnn-by-result-rejected).
 - [ ] Compare mixed precision on full-resolution video frames with fine lines, gradients and motion before recommending it per shader.
 - [x] Measure cold and repeated starts, prepare shaders faster and add an opt-in
   `ShaderProgramCache` on disk, bounded in size and separate for every driver.
