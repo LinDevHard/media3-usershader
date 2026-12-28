@@ -15,7 +15,11 @@ public data class ShaderMemoryEstimate(
     public val totalBytes: Long = targetBytes + textureBytes + bufferBytes
 }
 
-/** Where [ShaderDiagnostics.gpuTimeNs] comes from. */
+/**
+ * Where [ShaderDiagnostics.gpuTimeNs] comes from.
+ *
+ * New values may come in a minor version, so give a `when` an `else`.
+ */
 public enum class GpuTimingMethod {
     /**
      * Kernel timestamps of two fences around the graph (Android 13+). Elapsed time of all
@@ -178,6 +182,9 @@ public class ShaderDiagnostics internal constructor() {
      * Takes effect at the next configuration.
      */
     @Volatile public var narrowTargetsEnabled: Boolean = true
+
+    /** Off only in tests, which compare the picture with one where every pass has a texture of its own. */
+    @Volatile internal var targetReuseEnabled: Boolean = true
 
     /** How many textures of the running graph hold one or two channels, see [narrowTargetsEnabled]. */
     @Volatile public var narrowTargetCount: Int = 0

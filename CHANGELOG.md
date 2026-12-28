@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
+**Before you update, read the [migration guide](docs/migration.md#from-041-to-050).** Public enums have new values, so a `when` without `else` over `SelectionReason` or `ShaderOptimization` no longer compiles, and `ShaderSelection.candidates` can have several entries for one candidate.
+
+- Add the optional artifact `media3-usershader-exoplayer`. `ExoPlayerFeedback` tells `AdaptiveShaderEffect` about dropped frames, the playback speed and the frame rate of the video. A lighter shader now also takes over when the player keeps losing frames although the GPU time fits or cannot be measured. [What it does](docs/adaptive.md#feedback-from-exoplayer).
+- `AdaptiveShaderEffect.targetFps` can change during playback, and `reportDroppedFrames` takes lost frames from any player. `SelectionReason` has the new values `RECOVERED`, `FRAMES_DROPPED` and `RATE_CHANGED`, and `ShaderOptimization` has `NARROW_TARGETS`.
+- `AdaptiveShaderEffect` measures each shader on four pictures instead of one flat colour, and the slowest counts. Shaders that skip flat areas looked much faster than they are. Saved times are measured again. GPU and wall times are never mixed, also when the slowest picture is measured a second time. [Comparison with real frames](docs/adaptive.md#why-one-colour-is-not-enough).
 - Add `diagnostics.snapshot()`, which returns all results of the running graph as one immutable object and never mixes two graphs. [Example](docs/performance.md#what-was-really-optimized-040).
-- Add `ShaderConfig`, one immutable object with the settings of `UserShaderGlEffect`, `UserShaderImageProcessor` and `AdaptiveShaderEffect`. The existing constructors and properties still work. `UserShaderImageProcessor` can now lower the compute precision. [Example](docs/configuration.md#shaderconfig-unreleased).
+- Add `ShaderConfig`, one immutable object with the settings of `UserShaderGlEffect`, `UserShaderImageProcessor` and `AdaptiveShaderEffect`. The existing constructors and properties still work. `UserShaderImageProcessor` can now lower the compute precision. [Example](docs/configuration.md#shaderconfig-050).
 - Add `ShaderDocument.withParameters`, which sets the parameters of one file of a chain and rejects unknown names, and `ShaderDocument.merge(first, second, …)`. The list of maps for `merge` still works. [Example](docs/shader-chains.md).
 - Add `ShaderParam.optionNames`, the option names of an `ENUM` parameter.
 - `AdaptiveShaderEffect` also takes a fractional `targetFps`, such as 23.976.
@@ -11,6 +16,7 @@
 - Add experimental `AdaptiveShaderEffect.qualityRecoveryEnabled`, off by default. After a step down it returns to the heavier shader once there has been room to spare for 90 seconds, waits longer after each return that fails, and gives up after three. [Conditions](docs/adaptive.md#returning-to-the-heavier-shader).
 - Store only the channels that a shader uses in the targets of its fragment passes: `R16F` or `RG16F` instead of `RGBA16F`, where the source proves that nothing reads the rest. From 1080p to 4K, FSRCNNX x2 8-0-4-1 plans 117 MiB instead of 162 and `ravu-lite-r4` 38 instead of 99. Light shaders take 5 to 25 % less time, heavy ones about the same. The picture stays the same. It is on by default, and `diagnostics.narrowTargetsEnabled = false` turns it off. `diagnostics.narrowTargetCount` tells how many textures are narrow. [Measurements](docs/narrow-targets.md).
 - Add `allowedPrecisions` to `ShaderCandidate`. `AdaptiveShaderEffect` measures the shader in each `ComputePrecision` you allow, in your order, before it moves on to the next shader. Precisions that change nothing for a shader are not measured. `ShaderSelection.computePrecision` and `CandidateReport.computePrecision` tell which one an entry is about. [How it chooses](docs/adaptive.md#several-precisions-of-one-shader).
+- `ShaderCandidate`, `UserShaderGlEffect` and `UserShaderImageProcessor` copy `paramValues`. A map changed after the call could give a shader the saved times of other parameters, or change a graph when it was built again.
 
 ## 0.4.1
 

@@ -72,7 +72,7 @@ internal class GraphCompiler(
         val compiled = mutableMapOf<Pair<PlannedPass, Boolean>, PassProgram>()
         while (true) {
             val direct = rendersDirectly(plan)
-            val layout = plan.targetLayout(document, narrowing, direct)
+            val layout = plan.targetLayout(document, narrowing, direct, diagnostics.targetReuseEnabled)
             diagnostics.checkBudget(plan.estimateMemory(layout.slots, document, prepared.bound, direct, layout.channels))
             try {
                 val programs = plan.passes.mapIndexed { index, planned ->

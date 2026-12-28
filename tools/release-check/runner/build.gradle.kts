@@ -11,6 +11,7 @@ android {
 
 dependencies {
     implementation(project(":old-client"))
+    implementation(project(":old-client-0.4.1"))
     implementation("io.github.lindevhard:media3-usershader:${providers.gradleProperty("candidate").get()}")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

@@ -1,6 +1,6 @@
 # Configuration
 
-## ShaderConfig (unreleased)
+## ShaderConfig (0.5.0)
 
 `ShaderConfig` holds the settings in one immutable object that you can store and share:
 
@@ -38,7 +38,7 @@ val lighter = config.buildUpon().apply { scaler = ShaderScaler.Bilinear }.build(
 | `maxGraphBytes`, `profilingEnabled` | [GPU profiling and memory budget](performance.md#gpu-profiling-and-memory-budget-020-fence-timing-since-030) |
 | `passMergingEnabled` | [Merging passes](performance.md#merging-passes-040) |
 | `lumaPackingEnabled` | [Luma packing](performance.md#luma-packing-040) |
-| `narrowTargetsEnabled` | [Narrow targets](performance.md#narrow-targets-unreleased) |
+| `narrowTargetsEnabled` | [Narrow targets](performance.md#narrow-targets-050) |
 | `passProfilingEnabled` | [Time per pass](performance.md#time-per-pass-040) |
 | `pipelineProfilingEnabled` | [Frame pipeline](performance.md#frame-pipeline) |
 | `hostProfilingEnabled` | [Host timing](performance.md#host-timing-and-gpu-trend) |

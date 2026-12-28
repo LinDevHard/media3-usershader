@@ -12,7 +12,7 @@ contains no native libraries or bundled shader packs. An optional
 **Requirements** · Android 8.0 (API 26) or newer · OpenGL ES 3.0 with renderable
 RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
 
-[Getting started](docs/getting-started.md) · [Video](docs/video.md) · [Images](docs/images.md) · [Shader chains](docs/shader-chains.md) · [Automatic choice](docs/adaptive.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [API reference](https://lindevhard.github.io/media3-usershader/) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+[Getting started](docs/getting-started.md) · [Video](docs/video.md) · [Images](docs/images.md) · [Shader chains](docs/shader-chains.md) · [Automatic choice](docs/adaptive.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [API reference](https://lindevhard.github.io/media3-usershader/) · [Changelog](CHANGELOG.md) · [Migration](docs/migration.md) · [Roadmap](ROADMAP.md)
 
 <img src="docs/demo.png" width="280" alt="Shader Lab showing the original sunset on the left and Moonlight on the right">
 
@@ -37,11 +37,14 @@ Enable `google()` and `mavenCentral()` in your settings. In the app module:
 
 ```kotlin
 dependencies {
-    implementation("io.github.lindevhard:media3-usershader:0.4.1")
+    implementation("io.github.lindevhard:media3-usershader:0.5.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2") // video only
 
     // Optional: runs shaders written in desktop GLSL
-    implementation("io.github.lindevhard:media3-usershader-translator:0.4.1")
+    implementation("io.github.lindevhard:media3-usershader-translator:0.5.0")
+
+    // Optional: tells the automatic choice about lost frames, speed and frame rate
+    implementation("io.github.lindevhard:media3-usershader-exoplayer:0.5.0")
 }
 ```
 
@@ -125,7 +128,8 @@ player.setVideoEffects(listOf(effect))
 ```
 
 If none fits, the original frames are shown. [Automatic choice](docs/adaptive.md) describes the limits,
-the first start and what happens under lasting load.
+the first start, what happens under lasting load and the optional
+[feedback from ExoPlayer](docs/adaptive.md#feedback-from-exoplayer).
 
 ## Compatibility
 

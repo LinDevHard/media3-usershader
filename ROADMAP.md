@@ -31,6 +31,9 @@ Priorities draw on two sets of measurements from December 2026:
   edge errors, with separate tolerances for each shader.
 - [x] Test on a device that compute positions follow the output size, not the input size.
 - [x] Check which passes ran, and save a difference image when a comparison fails.
+- [x] Compare the picture before and after [each optimization](docs/development.md#pictures-before-and-after-optimizations)
+  on every reference case. Passes on Mali-G715.
+- [ ] Run that comparison on Adreno 730.
 - [x] Add the survey runner to [tools/shader-survey](tools/shader-survey/README.md).
 - [x] Rerun the surveyed chroma and `//!OFFSET` files with the 4:2:0 and unshifted references.
 
@@ -72,7 +75,7 @@ Priorities draw on two sets of measurements from December 2026:
 
 [tools/release-check](tools/release-check/README.md) does all three. CI runs it without a device.
 
-- [x] Compare public Kotlin and JVM signatures with the previous release.
+- [x] Compare public Kotlin and JVM signatures of every published artifact with the previous release.
 - [x] Compile a consumer against the staged AAR and run an old client unchanged.
 - [x] Check that the published POM and AAR resolve together.
 
@@ -164,6 +167,11 @@ and a regression test for each confirmed resource leak.
   [`qualityRecoveryEnabled`](docs/adaptive.md#returning-to-the-heavier-shader).
 - [x] Collect sustained GPU times during playback next to the cold measurement:
   [`AdaptiveShaderEffect.profiles`](docs/adaptive.md#what-playback-adds-to-a-profile).
+- [x] Measure on four pictures instead of a flat colour, so that shaders with branches are not
+  [underestimated](docs/adaptive.md#why-one-colour-is-not-enough).
+- [x] React to frames that the player loses, to the playback speed and to the frame rate, in an optional
+  [ExoPlayer artifact](docs/adaptive.md#feedback-from-exoplayer).
+- [ ] Repeat the comparison of measured pictures and the ExoPlayer feedback on Adreno 730.
 - [ ] Use the sustained times in the choice. They cannot simply replace the cold ones: without any heat the median was
   up to 3.4 times as long on Adreno 730, probably because the GPU lowers its clock when there is time left.
 - [ ] Tune the recovery window and the required headroom on devices that are really hot, before it can become the default.

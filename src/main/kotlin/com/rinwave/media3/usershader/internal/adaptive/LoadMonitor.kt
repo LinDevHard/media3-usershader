@@ -7,7 +7,7 @@ package com.rinwave.media3.usershader.internal.adaptive
  * The limit is the whole time between two frames. A GPU lowers its clock until a graph nearly
  * fills that time, so a shorter limit would reject shaders that lose no frames. GL thread only.
  */
-internal class LoadMonitor(private val frameNs: Long) {
+internal class LoadMonitor(var frameNs: Long) {
     private val samples = LongArray(20)
     private var used = 0
     private var windowStart = 0L
@@ -17,6 +17,10 @@ internal class LoadMonitor(private val frameNs: Long) {
     private var calmSince: Long? = null
     /** Whether a measured time has shown room to spare since [calmSince]. */
     private var measuredCalm = false
+    private var latestMedian: Long? = null
+    private var lossSince: Long? = null
+    private var lossEnd = 0L
+    private var lossReports = 0
 
     /** Call before every frame. A pause or a seek starts over. */
     fun frame(now: Long) {
@@ -33,6 +37,7 @@ internal class LoadMonitor(private val frameNs: Long) {
         used = 0
         samples.sort()
         val median = samples[samples.size / 2]
+        latestMedian = median
         slowSince = if (median > frameNs) slowSince ?: windowStart else null
         if (median <= frameNs * CALM_SHARE) measuredCalm = true else disturb()
     }
@@ -44,6 +49,31 @@ internal class LoadMonitor(private val frameNs: Long) {
 
     fun overloaded(now: Long): Boolean =
         slowSince.let { it != null && now - it >= SLOW_NS } || hotSince.let { it != null && now - it >= HOT_NS }
+
+    /** The player lost [dropped] frames between [start] and [end]. Reports should follow one another. */
+    fun dropped(dropped: Int, start: Long, end: Long) {
+        if (end <= start || dropped.toDouble() * frameNs / (end - start) < LOSS_SHARE) {
+            lossSince = null
+            return
+        }
+        disturb()
+        if (lossSince == null || start - lossEnd > LOSS_GAP_NS) {
+            lossSince = start
+            lossReports = 0
+        }
+        lossEnd = end
+        lossReports++
+    }
+
+    /**
+     * Whether the player has kept losing frames, probably because of the shader. A single report may be about one
+     * long stutter. A GPU with half of its time left is not the cause: then the decoder or something else is slow.
+     */
+    fun losesFrames(now: Long): Boolean {
+        val since = lossSince ?: return false
+        return lossReports >= 2 && lossEnd - since >= SLOW_NS && now - lossEnd < LOSS_EXPIRES_NS &&
+            latestMedian.let { it == null || it >= frameNs / 2 }
+    }
 
     /**
      * Whether there was room to spare and no severe heat for [ns]. Without [timed] nobody
@@ -64,6 +94,8 @@ internal class LoadMonitor(private val frameNs: Long) {
         slowSince = null
         hotSince = null
         lastFrame = null
+        latestMedian = null
+        lossSince = null
     }
 
     internal companion object {
@@ -75,5 +107,10 @@ internal class LoadMonitor(private val frameNs: Long) {
         /** A heavier shader is worth a try while the median leaves 35 % of the frame time free. */
         const val CALM_SHARE = 0.65
         const val GAP_NS = 5_000_000_000
+
+        /** Losing every tenth frame is visible. */
+        const val LOSS_SHARE = 0.1
+        const val LOSS_GAP_NS = 1_000_000_000
+        const val LOSS_EXPIRES_NS = 30_000_000_000
     }
 }

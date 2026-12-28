@@ -15,7 +15,11 @@ public data class ShaderTrafficEstimate(
     }
 }
 
-/** Observed budget overruns. Multiple stages can overlap and these flags do not establish causality. */
+/**
+ * Observed budget overruns. Multiple stages can overlap and these flags do not establish causality.
+ *
+ * New values may come in a minor version, so give a `when` an `else`.
+ */
 public enum class ShaderPressure {
     GPU_GRAPH, GPU_PRESENT, GPU_QUEUE, GL_DRAW, OUTPUT_HOLD, INPUT_GAP, INPUT_INTERVAL,
 }

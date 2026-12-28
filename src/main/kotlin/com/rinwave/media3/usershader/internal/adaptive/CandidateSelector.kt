@@ -12,7 +12,8 @@ internal data class ShaderVariant(val candidate: ShaderCandidate, val precision:
 
 /** What one look at a candidate gave. */
 internal sealed interface Measurement {
-    data class Timed(val gpuTimeNs: Long, val memoryBytes: Long) : Measurement
+    /** [byInput] holds the time for each picture right after a measurement. It is not saved. */
+    data class Timed(val gpuTimeNs: Long, val memoryBytes: Long, val byInput: Map<String, Long> = emptyMap()) : Measurement
     data class OverMemory(val memoryBytes: Long) : Measurement
     data class Unsupported(val reason: String, val final: Boolean = false) : Measurement
     data object Inactive : Measurement
