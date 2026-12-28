@@ -298,6 +298,31 @@ For conditional upscaling, supply the actual display size using
 `OUTPUT` dimensions. The shader's `//!WIDTH` and `//!HEIGHT` determine the
 result size. Without a target, the planner assumes 4× input for these gates.
 
+## Configuration (unreleased)
+
+`ShaderConfig` holds the settings in one immutable object that you can store and share:
+
+```kotlin
+val config = shaderConfig {
+    targetSize = Size(2560, 1440)
+    scaler = ShaderScaler.Lanczos
+    programCache = cache
+    maxGraphBytes = 128L * 1024 * 1024
+}
+val effect = UserShaderGlEffect(document, config)
+val processor = UserShaderImageProcessor(document, config)
+val lighter = config.buildUpon().apply { scaler = ShaderScaler.Bilinear }.build()
+```
+
+- The names are those of the properties on the effect and its `diagnostics`, which the sections below
+  describe. Those properties still work and start with the values of the config.
+- Changing a property during playback may take effect at once, at the next video size or not at all. To
+  change settings reliably, create an effect with another config. Shader values
+  have [their own API](#live-parameters-020).
+- Images ignore `framePacing`, `outputBufferCount` and `directRenderingEnabled`.
+- `AdaptiveShaderEffect(candidates, targetFps = 23.976, config)` rejects a `scaler`, `framePacing` and
+  `computePrecision`. Set the precision in each `ShaderCandidate`. Its GPU timing is always on.
+
 ## Output scaling (0.4.0)
 
 By default the shaders decide the output size, and hooks from `POSTKERNEL` on run at the size of

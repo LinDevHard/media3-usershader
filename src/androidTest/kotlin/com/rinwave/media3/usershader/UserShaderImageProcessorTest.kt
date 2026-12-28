@@ -79,6 +79,25 @@ class UserShaderImageProcessorTest {
     }
 
     @Test
+    fun appliesTheConfig() {
+        val config = shaderConfig {
+            targetSize = Size(96, 72)
+            scaler = ShaderScaler.Bilinear
+            profilingEnabled = true
+        }
+        UserShaderImageProcessor(copyShader, config).use { processor ->
+            val result = processor.process(quadrants())
+            assertNull(result.stats.degradedReason)
+            assertEquals(96 to 72, result.bitmap.width to result.bitmap.height)
+            assertQuadrants(result.bitmap)
+            assertTrue(processor.diagnostics.profilingEnabled)
+        }
+        UserShaderImageProcessor(copyShader, shaderConfig { maxGraphBytes = 0 }).use {
+            assertTrue(it.process(quadrants()).stats.degradedReason != null)
+        }
+    }
+
+    @Test
     fun copyKeepsSizeOrientationAndColours() {
         UserShaderImageProcessor(copyShader).use { processor ->
             val result = processor.process(quadrants())

@@ -16,6 +16,8 @@ import androidx.media3.effect.GlShaderProgram
  *
  * [paramValues] — `//!PARAM` initial overrides by name. Use [parameters] for live updates.
  *
+ * [ShaderConfig] — everything else that can be set. The properties below start with its values.
+ *
  * [targetSize] — the size the video is finally shown at (mpv's target/display
  * rect). It is the `OUTPUT` pseudo-texture for `//!WHEN`/`//!WIDTH` expressions
  * and the `target_size` uniform, so upscalers gated on "output larger than
@@ -29,48 +31,51 @@ import androidx.media3.effect.GlShaderProgram
 @UnstableApi
 public class UserShaderGlEffect(
     private val document: ShaderDocument,
+    config: ShaderConfig,
     private val paramValues: Map<String, Float> = emptyMap(),
-    private val targetSize: Size? = null,
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : GlEffect {
+    /** With the default [ShaderConfig], except for the target size. */
+    public constructor(
+        document: ShaderDocument,
+        paramValues: Map<String, Float> = emptyMap(),
+        targetSize: Size? = null,
+        onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
+    ) : this(document, shaderConfig { this.targetSize = targetSize }, paramValues, onConfigured)
+
+    private val targetSize: Size? = config.targetSize
 
     /** Shared by all programs and comparison views created from this effect. */
     public val parameters: DynamicShaderParameters = DynamicShaderParameters(document)
 
     /** Media3 output textures per GL program. Set before preparation. Each adds 8 bytes per output pixel. */
-    @Volatile public var outputBufferCount: Int = 1
+    @Volatile public var outputBufferCount: Int = config.outputBufferCount
         set(value) {
             require(value in 1..3) { "outputBufferCount must be 1, 2 or 3" }
             field = value
         }
 
     /** Defaults to processing all frames. Configure before preparing playback. */
-    @Volatile public var framePacing: FramePacing = FramePacing.Original
+    @Volatile public var framePacing: FramePacing = config.framePacing
 
     /** Precision of the convolutions in compute passes. Set before preparation. Validate each shader on the device. */
-    @Volatile public var computePrecision: ComputePrecision = ComputePrecision.HIGH
+    @Volatile public var computePrecision: ComputePrecision = config.computePrecision
 
     /** Stores compiled programs for the next start. Set before preparation. */
-    @Volatile public var programCache: ShaderProgramCache? = null
+    @Volatile public var programCache: ShaderProgramCache? = config.programCache
 
     /**
      * Resizes the frame to the target size between the `PREKERNEL` and `POSTKERNEL` hooks. The output then has
      * exactly the target size, so pass the size of the video on the screen, not of the whole screen.
      * Null, the default, leaves the size to the shaders. Needs a target size. Set before preparation.
      */
-    @Volatile public var scaler: ShaderScaler? = null
+    @Volatile public var scaler: ShaderScaler? = config.scaler
         set(value) {
             require(value == null || targetSize != null) { "a scaler needs a targetSize" }
             field = value
         }
 
-    public val diagnostics: ShaderDiagnostics = ShaderDiagnostics()
-
-    init {
-        require(targetSize == null || (targetSize.width > 0 && targetSize.height > 0)) {
-            "targetSize must be positive, was $targetSize"
-        }
-    }
+    public val diagnostics: ShaderDiagnostics = shaderDiagnostics(config)
 
     public override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         UserShaderProgram(

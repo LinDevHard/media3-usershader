@@ -34,24 +34,32 @@ public data class UserShaderImageResult(
 @UnstableApi
 public class UserShaderImageProcessor(
     document: ShaderDocument,
+    config: ShaderConfig,
     paramValues: Map<String, Float> = emptyMap(),
-    /** The `OUTPUT` size for `//!WHEN` gates; null keeps every upscale gate open (4× fallback). */
-    private val targetSize: Size? = null,
 ) : Closeable {
+    /** With the default [ShaderConfig], except for the target size. */
+    public constructor(
+        document: ShaderDocument,
+        paramValues: Map<String, Float> = emptyMap(),
+        targetSize: Size? = null,
+    ) : this(document, shaderConfig { this.targetSize = targetSize }, paramValues)
+
+    /** The `OUTPUT` size for `//!WHEN` gates; null keeps every upscale gate open (4× fallback). */
+    private val targetSize: Size? = config.targetSize
 
     /** Live changes apply on the next call to [process]. */
     public val parameters: DynamicShaderParameters = DynamicShaderParameters(document)
 
-    public val diagnostics: ShaderDiagnostics = ShaderDiagnostics()
+    public val diagnostics: ShaderDiagnostics = shaderDiagnostics(config)
 
     /** Stores compiled programs for the next start. Set before the first image. */
-    @Volatile public var programCache: ShaderProgramCache? = null
+    @Volatile public var programCache: ShaderProgramCache? = config.programCache
 
     /**
      * Resizes the image to the target size between the `PREKERNEL` and `POSTKERNEL` hooks. Null, the default,
      * leaves the size to the shaders. Needs a target size. Set before the first image.
      */
-    @Volatile public var scaler: ShaderScaler? = null
+    @Volatile public var scaler: ShaderScaler? = config.scaler
         set(value) {
             require(value == null || targetSize != null) { "a scaler needs a targetSize" }
             field = value
@@ -68,12 +76,9 @@ public class UserShaderImageProcessor(
     private var lost: GpuContextLostException? = null
 
     init {
-        require(targetSize == null || (targetSize.width > 0 && targetSize.height > 0)) {
-            "targetSize must be positive, was $targetSize"
-        }
         egl = OffscreenEgl.create()
             ?: throw UserShaderException("no OpenGL ES 3 context is available on this device")
-        program = UserShaderProgram(document, targetSize, paramValues, parameters = parameters, diagnostics = diagnostics, programCache = { programCache }, scaler = { scaler }) { stats = it }
+        program = UserShaderProgram(document, targetSize, paramValues, parameters = parameters, diagnostics = diagnostics, precision = config.computePrecision, programCache = { programCache }, scaler = { scaler }) { stats = it }
     }
 
     /**

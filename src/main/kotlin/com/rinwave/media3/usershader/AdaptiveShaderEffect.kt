@@ -27,19 +27,34 @@ import java.io.File
  * [ShaderDiagnostics.gpuTimingMethod], only the heat counts.
  *
  * @param targetFps frames to draw per second: the frame rate of the video times the playback speed, such as 23.976
- * @param maxMemoryMb limit for each graph in MiB, counted as in [ShaderDiagnostics.maxGraphBytes]
- * @param targetSize as in [UserShaderGlEffect]
+ * @param config applies to all candidates. GPU timing is always on, whatever [ShaderConfig.profilingEnabled]
+ *   says. A scaler, frame pacing or compute precision is rejected: the first two are not supported
+ *   here, and the precision belongs to each [ShaderCandidate]
  * @param onSelected runs on the GL thread after every choice
  */
 @UnstableApi
 public class AdaptiveShaderEffect(
     candidates: List<ShaderCandidate>,
     targetFps: Double,
+    config: ShaderConfig,
     private val quality: ShaderQuality = ShaderQuality.BALANCED,
-    maxMemoryMb: Int? = null,
-    private val targetSize: Size? = null,
     private val onSelected: (ShaderSelection) -> Unit = {},
 ) : GlEffect {
+    /**
+     * With the default [ShaderConfig], except for the target size and a memory limit.
+     *
+     * @param maxMemoryMb limit for each graph in MiB, counted as in [ShaderDiagnostics.maxGraphBytes]
+     * @param targetSize as in [UserShaderGlEffect]
+     */
+    public constructor(
+        candidates: List<ShaderCandidate>,
+        targetFps: Double,
+        quality: ShaderQuality = ShaderQuality.BALANCED,
+        maxMemoryMb: Int? = null,
+        targetSize: Size? = null,
+        onSelected: (ShaderSelection) -> Unit = {},
+    ) : this(candidates, targetFps, adaptiveConfig(maxMemoryMb, targetSize), quality, onSelected)
+
     /** For a whole number of frames per second. */
     public constructor(
         candidates: List<ShaderCandidate>,
@@ -50,6 +65,7 @@ public class AdaptiveShaderEffect(
         onSelected: (ShaderSelection) -> Unit = {},
     ) : this(candidates, targetFps.toDouble(), quality, maxMemoryMb, targetSize, onSelected)
 
+    private val targetSize: Size? = config.targetSize
     private val candidates = candidates.toList()
     /** On first use, because telling the precisions apart takes a look at the source. */
     private val variants by lazy { this.candidates.flatMap { it.variants } }
@@ -59,7 +75,7 @@ public class AdaptiveShaderEffect(
     private val limitNs = (frameNs * quality.frameShare).toLong()
 
     /** As in [UserShaderGlEffect.outputBufferCount]. */
-    @Volatile public var outputBufferCount: Int = 1
+    @Volatile public var outputBufferCount: Int = config.outputBufferCount
         set(value) {
             require(value in 1..3) { "outputBufferCount must be 1, 2 or 3" }
             field = value
@@ -69,7 +85,7 @@ public class AdaptiveShaderEffect(
      * Recommended here. Measuring fills it, so the chosen shader starts without a second
      * compilation, and so does a lighter one during playback if [prepare] has measured it.
      */
-    @Volatile public var programCache: ShaderProgramCache? = null
+    @Volatile public var programCache: ShaderProgramCache? = config.programCache
 
     /**
      * Experimental and off by default. Tries the previous shader again after the lighter one has run for 90
@@ -90,18 +106,18 @@ public class AdaptiveShaderEffect(
      * measured. Turning [ShaderDiagnostics.profilingEnabled] off saves the timing fences, but then
      * only heat leads to a lighter shader.
      */
-    public val diagnostics: ShaderDiagnostics = ShaderDiagnostics().apply { profilingEnabled = true }
+    public val diagnostics: ShaderDiagnostics = shaderDiagnostics(config).apply { profilingEnabled = true }
 
     /** The latest choice of a player, or null before the first frame. */
     @Volatile public var selection: ShaderSelection? = null
         private set
 
     init {
-        require(targetSize == null || (targetSize.width > 0 && targetSize.height > 0)) {
-            "targetSize must be positive, was $targetSize"
+        require(config.scaler == null) { "AdaptiveShaderEffect does not support a scaler" }
+        require(config.framePacing == FramePacing.Original) { "AdaptiveShaderEffect does not support frame pacing" }
+        require(config.computePrecision == ComputePrecision.HIGH) {
+            "set the compute precision in each ShaderCandidate"
         }
-        require(maxMemoryMb == null || maxMemoryMb > 0) { "maxMemoryMb must be positive, was $maxMemoryMb" }
-        if (maxMemoryMb != null) diagnostics.maxGraphBytes = maxMemoryMb * 1024L * 1024
     }
 
     /**
@@ -361,6 +377,14 @@ public class AdaptiveShaderEffect(
         private fun store(context: Context) = ShaderProfileStore(File(context.codeCacheDir, "usershader-profiles/times"))
 
         private fun playbackStore(context: Context) = PlaybackProfileStore(File(context.codeCacheDir, "usershader-profiles/playback"))
+
+        private fun adaptiveConfig(maxMemoryMb: Int?, targetSize: Size?): ShaderConfig {
+            require(maxMemoryMb == null || maxMemoryMb > 0) { "maxMemoryMb must be positive, was $maxMemoryMb" }
+            return shaderConfig {
+                this.targetSize = targetSize
+                if (maxMemoryMb != null) maxGraphBytes = maxMemoryMb * 1024L * 1024
+            }
+        }
 
         /** Forgets all measurements of this app, also of shaders that failed, and what playback has added. */
         public fun clearProfiles(context: Context) {
