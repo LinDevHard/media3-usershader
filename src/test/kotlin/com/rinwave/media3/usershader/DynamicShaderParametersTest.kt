@@ -44,4 +44,8 @@ class DynamicShaderParametersTest {
         assertContains(ShaderPreamble.fragmentShader(doc.passes[0], document = doc), "const float gain = 0.25")
         assertContains(ShaderPreamble.fragmentShader(doc.passes[1], document = doc), "uniform highp float gain")
     }
+
+    @Test fun withParametersPinsLiveParameters() {
+        assertTrue(shader().withParameters("gain" to .25f).dynamicNames.isEmpty())
+    }
 }

@@ -26,7 +26,7 @@ import java.io.File
  * player is prepared again, or with [qualityRecoveryEnabled]. Without GPU timing, see
  * [ShaderDiagnostics.gpuTimingMethod], only the heat counts.
  *
- * @param targetFps frames to draw per second: the frame rate of the video times the playback speed
+ * @param targetFps frames to draw per second: the frame rate of the video times the playback speed, such as 23.976
  * @param maxMemoryMb limit for each graph in MiB, counted as in [ShaderDiagnostics.maxGraphBytes]
  * @param targetSize as in [UserShaderGlEffect]
  * @param onSelected runs on the GL thread after every choice
@@ -34,16 +34,28 @@ import java.io.File
 @UnstableApi
 public class AdaptiveShaderEffect(
     candidates: List<ShaderCandidate>,
-    targetFps: Int,
+    targetFps: Double,
     private val quality: ShaderQuality = ShaderQuality.BALANCED,
     maxMemoryMb: Int? = null,
     private val targetSize: Size? = null,
     private val onSelected: (ShaderSelection) -> Unit = {},
 ) : GlEffect {
+    /** For a whole number of frames per second. */
+    public constructor(
+        candidates: List<ShaderCandidate>,
+        targetFps: Int,
+        quality: ShaderQuality = ShaderQuality.BALANCED,
+        maxMemoryMb: Int? = null,
+        targetSize: Size? = null,
+        onSelected: (ShaderSelection) -> Unit = {},
+    ) : this(candidates, targetFps.toDouble(), quality, maxMemoryMb, targetSize, onSelected)
+
     private val candidates = candidates.toList()
     /** On first use, because telling the precisions apart takes a look at the source. */
     private val variants by lazy { this.candidates.flatMap { it.variants } }
-    private val frameNs = 1_000_000_000L / targetFps.also { require(it > 0) { "targetFps must be positive, was $it" } }
+    private val frameNs = (1e9 / targetFps.also {
+        require(it.isFinite() && it > 0) { "targetFps must be positive, was $it" }
+    }).toLong()
     private val limitNs = (frameNs * quality.frameShare).toLong()
 
     /** As in [UserShaderGlEffect.outputBufferCount]. */

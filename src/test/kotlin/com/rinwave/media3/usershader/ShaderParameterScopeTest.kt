@@ -2,6 +2,7 @@ package com.rinwave.media3.usershader
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class ShaderParameterScopeTest {
@@ -51,6 +52,37 @@ class ShaderParameterScopeTest {
         val sources = nested.passes.map { ShaderPreamble.fragmentShader(it, document = nested) }
         assertTrue(sources[0].contains("const float scale = 1.0;"))
         assertTrue(sources[1].contains("const float scale = 2.0;"))
+    }
+
+    @Test
+    fun `withParameters sets the values of one file only`() {
+        val merged = ShaderDocument.merge(document(2f), document(3f).withParameters("scale" to 1.5f))
+        val sources = merged.passes.map { ShaderPreamble.fragmentShader(it, document = merged) }
+        assertTrue(sources[0].contains("const float scale = 2.0;"))
+        assertTrue(sources[1].contains("const float scale = 1.5;"))
+        assertEquals(listOf(200, 300), ShaderGraphPlanner.plan(merged, 100, 50, 600, 300).passes.map { it.outWidth })
+    }
+
+    @Test
+    fun `the last withParameters wins and the original stays unchanged`() {
+        val original = document(2f)
+        val changed = original.withParameters("scale" to 3f).withParameters(mapOf("scale" to 1.5f))
+        assertEquals(mapOf("scale" to 1.5f), changed.passes.single().parameterValues)
+        assertEquals(emptyMap(), original.passes.single().parameterValues)
+    }
+
+    @Test
+    fun `withParameters rejects unknown names and non-finite values`() {
+        val error = assertFailsWith<IllegalArgumentException> { document(2f).withParameters("scael" to 1f) }
+        assertEquals("Unknown shader parameter: scael, declared: [scale]", error.message)
+        assertFailsWith<IllegalArgumentException> { document(2f).withParameters("scale" to Float.NaN) }
+    }
+
+    @Test
+    fun `withParameters on a merged chain leaves files without the parameter alone`() {
+        val plain = UserShaderParser.parse("//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() { return HOOKED_tex(HOOKED_pos); }")
+        val chain = ShaderDocument.merge(document(2f), plain).withParameters("scale" to 3f)
+        assertEquals(listOf(mapOf("scale" to 3f), emptyMap()), chain.passes.map { it.parameterValues })
     }
 
     @Test
