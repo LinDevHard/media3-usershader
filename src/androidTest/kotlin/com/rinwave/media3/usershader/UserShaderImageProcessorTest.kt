@@ -91,9 +91,14 @@ class UserShaderImageProcessorTest {
             assertEquals(96 to 72, result.bitmap.width to result.bitmap.height)
             assertQuadrants(result.bitmap)
             assertTrue(processor.diagnostics.profilingEnabled)
+            val snapshot = processor.diagnostics.snapshot()!!
+            assertEquals(result.stats, snapshot.graph)
+            assertEquals(processor.diagnostics.plannedMemory, snapshot.memory)
         }
         UserShaderImageProcessor(copyShader, shaderConfig { maxGraphBytes = 0 }).use {
+            assertNull(it.diagnostics.snapshot())
             assertTrue(it.process(quadrants()).stats.degradedReason != null)
+            assertTrue(it.diagnostics.snapshot()!!.graph.degradedReason != null)
         }
     }
 

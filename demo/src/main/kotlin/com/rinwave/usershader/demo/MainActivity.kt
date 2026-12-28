@@ -17,10 +17,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.rinwave.media3.usershader.ShaderDocument
-import com.rinwave.media3.usershader.ShaderGraphRuntimeStats
 import com.rinwave.media3.usershader.UserShaderParser
 import com.rinwave.media3.usershader.ShaderProgramCache
+import com.rinwave.media3.usershader.ShaderTimingSamples
 import com.rinwave.media3.usershader.UserShaderGlEffect
+import com.rinwave.media3.usershader.shaderConfig
 import kotlin.concurrent.thread
 
 @UnstableApi
@@ -39,8 +40,16 @@ class MainActivity : Activity(), Player.Listener {
     private lateinit var report: TextView
     private lateinit var localName: TextView
     private lateinit var intensity: View
-    @Volatile private var graph: ShaderGraphRuntimeStats? = null
-    private val programCache by lazy { ShaderProgramCache(this) }
+    private val config by lazy {
+        shaderConfig {
+            programCache = ShaderProgramCache(this@MainActivity)
+            maxGraphBytes = MAX_GRAPH_BYTES
+            passProfilingEnabled = true
+            pipelineProfilingEnabled = true
+            hostProfilingEnabled = true
+            tracingEnabled = true
+        }
+    }
     /** Kept over rotation, but not over a restart: a shader that broke the app must not run again by itself. */
     private var local: LocalShader? = null
     private var enabled = true
@@ -249,25 +258,13 @@ class MainActivity : Activity(), Player.Listener {
         localName.text = shader?.let { "From file: ${it.name}" }
         localName.visibility = if (shader == null) View.GONE else View.VISIBLE
         intensity.visibility = if (shader == null) View.VISIBLE else View.GONE
-        graph = null
         val document = when {
             // An empty document is a no-op: Media3 leaves the effect out.
             !enabled -> ShaderDocument.EMPTY
             shader != null -> shader.document
             else -> UserShaderParser.parse(look.source)
         }
-        lateinit var created: UserShaderGlEffect
-        created = UserShaderGlEffect(document) { stats ->
-            // The previous effect may still report while it is being replaced.
-            if (created === effect) graph = stats
-        }
-        effect = created
-        effect.programCache = programCache
-        effect.diagnostics.passProfilingEnabled = true
-        effect.diagnostics.pipelineProfilingEnabled = true
-        effect.diagnostics.tracingEnabled = true
-        effect.diagnostics.hostProfilingEnabled = true
-        effect.diagnostics.maxGraphBytes = MAX_GRAPH_BYTES
+        effect = UserShaderGlEffect(document, config)
         if (enabled && shader == null) effect.parameters["strength"] = strength / 1000f
         showReport()
         val videoEffect = if (preview.comparing) effect.withComparison { preview.fraction } else effect
@@ -275,13 +272,16 @@ class MainActivity : Activity(), Player.Listener {
     }
 
     private fun showReport() {
-        val text = if (!enabled) "Shader off" else effect.diagnostics.run {
+        val text = if (!enabled) "Shader off" else {
+            val state = effect.diagnostics.snapshot()
             val targetFps = player?.let { p ->
                 p.videoFormat?.frameRate?.toDouble()?.times(p.playbackParameters.speed)
             }?.takeIf { it.isFinite() && it > 0 }
             graphReport(
-                graph, plannedMemory, gpuTimingMethod, gpuTimeNs, timingSamples,
-                passTimings, framePipeline, hostTimings, traffic, targetFps, directRenderingActive,
+                state?.graph, state?.memory, state?.timing?.method, state?.timing?.gpuTimeNs,
+                state?.timing?.samples ?: ShaderTimingSamples(), state?.timing?.passes.orEmpty(),
+                state?.framePipeline, state?.hostTimings.orEmpty(), state?.traffic, targetFps,
+                state?.optimizations?.directRenderingActive == true,
             )
         }
         // Setting the same text would drop the user's selection.

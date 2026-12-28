@@ -114,6 +114,7 @@ internal class UserShaderProgram(
     private var unproven = true
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size = trace.section("UserShader.configure") {
+        diagnostics.graph = null
         trace?.release()
         resetPacing()
         this.inputWidth = inputWidth
@@ -291,18 +292,14 @@ internal class UserShaderProgram(
     private fun reportConfiguration(inputWidth: Int, inputHeight: Int): Size {
         val outputWidth = if (degraded) inputWidth else plan.outputWidth
         val outputHeight = if (degraded) inputHeight else plan.outputHeight
-        onConfigured(
-            ShaderGraphRuntimeStats(
-                outputWidth = outputWidth,
-                outputHeight = outputHeight,
-                passes = if (degraded) {
-                    emptyList()
-                } else {
-                    runtimePasses()
-                },
-                degradedReason = degradedReason,
-            ),
+        val stats = ShaderGraphRuntimeStats(
+            outputWidth = outputWidth,
+            outputHeight = outputHeight,
+            passes = if (degraded) emptyList() else runtimePasses(),
+            degradedReason = degradedReason,
         )
+        diagnostics.graph = stats
+        onConfigured(stats)
         // On degradation we return the source size (no upscale is applied).
         return Size(outputWidth, outputHeight)
     }

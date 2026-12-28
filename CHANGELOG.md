@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `diagnostics.snapshot()`, which returns all results of the running graph as one immutable object and never mixes two graphs. [Example](README.md#what-was-really-optimized-040).
 - Add `ShaderConfig`, one immutable object with the settings of `UserShaderGlEffect`, `UserShaderImageProcessor` and `AdaptiveShaderEffect`. The existing constructors and properties still work. `UserShaderImageProcessor` can now lower the compute precision. [Example](README.md#configuration-unreleased).
 - Add `ShaderDocument.withParameters`, which sets the parameters of one file of a chain and rejects unknown names, and `ShaderDocument.merge(first, second, …)`. The list of maps for `merge` still works. [Example](README.md#shader-chains).
 - Add `ShaderParam.optionNames`, the option names of an `ENUM` parameter.

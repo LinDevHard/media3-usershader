@@ -709,7 +709,19 @@ wording may change.
 effect.diagnostics.optimizationRefusals.forEach { Log.i(TAG, "${it.optimization} ${it.pass}: ${it.reason}") }
 ```
 
-Read these after the graph is configured. If the whole shader fell back to the original
+`effect.diagnostics.snapshot()` (unreleased) returns these and all other results as one immutable object,
+which suits a screen that updates once per second. It is null while no graph is ready, and never
+mixes two graphs:
+
+```kotlin
+effect.diagnostics.snapshot()?.let { report ->
+    val gpuMs = report.timing.gpuTimeNs?.div(1e6)
+    val bytes = report.memory?.totalBytes
+    val packed = report.optimizations.lumaPackingActive
+}
+```
+
+Read single properties after the graph is configured. If the whole shader fell back to the original
 video, all of them are off and `ShaderGraphRuntimeStats.degradedReason` has the cause.
 
 #### Perfetto system tracing

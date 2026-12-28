@@ -74,6 +74,42 @@ public class ShaderDiagnostics internal constructor() {
             field = value
         }
 
+    /**
+     * The graph that the other results describe. The GL thread clears it before it changes them for a
+     * new configuration, and sets a new instance after that.
+     */
+    @Volatile internal var graph: ShaderGraphRuntimeStats? = null
+
+    /**
+     * All results of the running graph at once. Null before the first configuration and while the graph
+     * is being built. Never waits for the GL thread, but call it once per screen update rather than per
+     * frame. Like [effectiveComputePrecision], the first call after a start from a [ShaderProgramCache]
+     * analyses the source.
+     */
+    public fun snapshot(): ShaderDiagnosticsSnapshot? {
+        while (true) {
+            val graph = graph ?: return null
+            val snapshot = ShaderDiagnosticsSnapshot(
+                graph = graph,
+                memory = plannedMemory,
+                traffic = traffic,
+                timing = ShaderTimingSnapshot(gpuTimingMethod, gpuTimeNs, passTimings, timingSamples),
+                optimizations = ShaderOptimizationSnapshot(
+                    directRenderingActive, lumaPackingActive, mergedPassCount, narrowTargetCount,
+                    effectiveComputePrecision, optimizationRefusals,
+                ),
+                programCacheHits = programCacheHits,
+                programCacheMisses = programCacheMisses,
+                frames = frameCounts,
+                frameStride = frameStride,
+                framePipeline = framePipeline,
+                hostTimings = hostTimings,
+            )
+            // Otherwise the values may come from two graphs.
+            if (this.graph === graph) return snapshot
+        }
+    }
+
     /** Request asynchronous GPU timings at the next configuration. */
     @Volatile public var profilingEnabled: Boolean = false
 
