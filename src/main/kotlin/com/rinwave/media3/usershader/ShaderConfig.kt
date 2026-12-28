@@ -145,7 +145,11 @@ public class ShaderConfig private constructor(builder: Builder) {
 /** `shaderConfig { targetSize = Size(2560, 1440) }` */
 @UnstableApi
 @JvmSynthetic
-public fun shaderConfig(configure: ShaderConfig.Builder.() -> Unit): ShaderConfig =
+public fun shaderConfig(
+    // Lint overlooks the annotation of the function for this receiver, and @SuppressLint too.
+    //noinspection UnsafeOptInUsageError
+    configure: ShaderConfig.Builder.() -> Unit,
+): ShaderConfig =
     ShaderConfig.Builder().apply(configure).build()
 
 /** Diagnostics whose options start with the values of [config]. */
