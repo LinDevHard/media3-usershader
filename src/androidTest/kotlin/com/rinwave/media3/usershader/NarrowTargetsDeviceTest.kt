@@ -4,6 +4,9 @@ import android.opengl.GLES30.*
 import android.os.Bundle
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
+import com.rinwave.media3.usershader.internal.graph.RuntimeCapabilities
+import com.rinwave.media3.usershader.internal.graph.ShaderGraphPlanner
+import com.rinwave.media3.usershader.internal.optimization.merged
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.assertEquals

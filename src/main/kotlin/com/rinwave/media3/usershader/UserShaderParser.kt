@@ -1,5 +1,14 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.parser.BufferVar
+import com.rinwave.media3.usershader.internal.parser.ComputeLayout
+import com.rinwave.media3.usershader.internal.parser.PassOffset
+import com.rinwave.media3.usershader.internal.parser.RpnExpression
+import com.rinwave.media3.usershader.internal.parser.ShaderBuffer
+import com.rinwave.media3.usershader.internal.parser.ShaderTexture
+import com.rinwave.media3.usershader.internal.parser.UserShaderPass
+import com.rinwave.media3.usershader.internal.parser.enumOptions
+
 /**
  * Parser of the mpv user-shader format (libplacebo hook-language) into a
  * [ShaderDocument]. A file is a sequence of blocks; each block is a run of

@@ -1,5 +1,6 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.graph.RuntimeCapabilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

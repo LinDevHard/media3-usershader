@@ -8,6 +8,28 @@ import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
+import com.rinwave.media3.usershader.internal.adaptive.LoadMonitor
+import com.rinwave.media3.usershader.internal.adaptive.Measurement
+import com.rinwave.media3.usershader.internal.adaptive.PlaybackDelta
+import com.rinwave.media3.usershader.internal.adaptive.PlaybackProfileStore
+import com.rinwave.media3.usershader.internal.adaptive.PlaybackRecorder
+import com.rinwave.media3.usershader.internal.adaptive.QualityRecovery
+import com.rinwave.media3.usershader.internal.adaptive.ShaderProfileStore
+import com.rinwave.media3.usershader.internal.adaptive.ShaderVariant
+import com.rinwave.media3.usershader.internal.adaptive.measureShader
+import com.rinwave.media3.usershader.internal.adaptive.measuredDriver
+import com.rinwave.media3.usershader.internal.adaptive.selectCandidate
+import com.rinwave.media3.usershader.internal.graph.GraphPlan
+import com.rinwave.media3.usershader.internal.graph.RuntimeCapabilities
+import com.rinwave.media3.usershader.internal.graph.ShaderGraphPlanner
+import com.rinwave.media3.usershader.internal.graph.TextureLimits
+import com.rinwave.media3.usershader.internal.graph.canRenderDirectly
+import com.rinwave.media3.usershader.internal.graph.forecast
+import com.rinwave.media3.usershader.internal.graph.prepareGraph
+import com.rinwave.media3.usershader.internal.graph.targetMemory
+import com.rinwave.media3.usershader.internal.runtime.SwitchingShaderProgram
+import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
+import com.rinwave.media3.usershader.internal.runtime.resolveTargetSize
 import java.io.File
 
 /**

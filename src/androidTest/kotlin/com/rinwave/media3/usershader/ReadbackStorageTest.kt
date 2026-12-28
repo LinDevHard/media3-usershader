@@ -2,10 +2,11 @@ package com.rinwave.media3.usershader
 
 import android.opengl.GLES30
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Test
-import org.junit.runner.RunWith
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
 import java.nio.ByteBuffer
 import kotlin.test.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
 
 /**
  * Guards the readback target of [UserShaderImageProcessor] against the

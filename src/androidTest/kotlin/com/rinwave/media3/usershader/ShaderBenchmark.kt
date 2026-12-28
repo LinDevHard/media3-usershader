@@ -7,6 +7,8 @@ import android.util.Log
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
+import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
 import java.io.File
 import org.junit.Assume.assumeTrue
 import org.junit.Test

@@ -6,6 +6,12 @@ import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
+import com.rinwave.media3.usershader.internal.gl.proveContextAlive
+import com.rinwave.media3.usershader.internal.runtime.ImageResources
+import com.rinwave.media3.usershader.internal.runtime.PendingImage
+import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
+import com.rinwave.media3.usershader.internal.runtime.result
 import java.io.Closeable
 
 /** A processed image plus what the shader graph actually did to it. */

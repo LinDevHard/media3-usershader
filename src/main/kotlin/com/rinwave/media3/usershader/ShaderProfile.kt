@@ -1,5 +1,7 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.adaptive.PlaybackProfile
+
 /**
  * What this device has shown about one shader in one precision, see [AdaptiveShaderEffect.profiles].
  * The times during playback only inform: [AdaptiveShaderEffect] chooses by [coldGpuTimeNs].

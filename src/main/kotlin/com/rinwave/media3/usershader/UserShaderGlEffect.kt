@@ -5,6 +5,7 @@ import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
+import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
 
 /**
  * A single [GlEffect] for Media3 that hides a whole multi-pass mpv user-shader

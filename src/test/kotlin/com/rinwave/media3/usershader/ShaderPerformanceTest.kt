@@ -1,5 +1,10 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.graph.GraphPlan
+import com.rinwave.media3.usershader.internal.graph.PlannedPass
+import com.rinwave.media3.usershader.internal.graph.ShaderStages
+import com.rinwave.media3.usershader.internal.graph.estimateTraffic
+import com.rinwave.media3.usershader.internal.profiling.FramePipeline
 import kotlin.test.*
 
 class ShaderPerformanceTest {

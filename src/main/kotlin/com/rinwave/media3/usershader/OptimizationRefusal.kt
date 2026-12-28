@@ -26,6 +26,3 @@ public data class OptimizationRefusal(
     /** For logs and bug reports. The wording may change between versions. */
     public val reason: String,
 )
-
-/** Gets the pass that prevents an optimization, if it is a single one, and the reason. */
-internal typealias OnRefused = (pass: PlannedPass?, reason: String) -> Unit

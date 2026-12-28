@@ -6,11 +6,11 @@ import android.graphics.Color
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Test
 import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /** What `oracle-cases.txt` cannot compare with libplacebo: SGSR, custom filters and the shift from `//!OFFSET`. */
 @UnstableApi

@@ -1,6 +1,7 @@
 package com.rinwave.media3.usershader
 
 import android.content.Context
+import com.rinwave.media3.usershader.internal.gl.StageSource
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream

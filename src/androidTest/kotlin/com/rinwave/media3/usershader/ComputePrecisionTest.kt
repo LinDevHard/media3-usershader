@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.DefaultGlObjectsProvider
 import androidx.media3.effect.GlShaderProgram
 import androidx.test.platform.app.InstrumentationRegistry
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs

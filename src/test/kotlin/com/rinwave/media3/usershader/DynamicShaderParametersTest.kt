@@ -1,5 +1,6 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.glsl.ShaderPreamble
 import kotlin.test.*
 
 class DynamicShaderParametersTest {

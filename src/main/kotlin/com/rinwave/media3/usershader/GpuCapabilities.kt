@@ -2,6 +2,10 @@ package com.rinwave.media3.usershader
 
 import android.opengl.GLES30
 import android.util.Log
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
+import com.rinwave.media3.usershader.internal.graph.RuntimeCapabilities
+import com.rinwave.media3.usershader.internal.optimization.SharedMemory
+import com.rinwave.media3.usershader.internal.optimization.WorkgroupSize
 
 /**
  * What this device's GPU offers the user-shader runtime, probed once in a

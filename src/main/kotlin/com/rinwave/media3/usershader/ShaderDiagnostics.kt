@@ -1,6 +1,10 @@
 package com.rinwave.media3.usershader
 
 import android.opengl.GLES30.*
+import com.rinwave.media3.usershader.internal.gl.CacheLookup
+import com.rinwave.media3.usershader.internal.optimization.LoweredPass
+import com.rinwave.media3.usershader.internal.profiling.FramePipeline
+import com.rinwave.media3.usershader.internal.profiling.HostPassProfiler
 
 /** Planned graph storage, excluding external input/output, driver overhead and CPU copies. */
 public data class ShaderMemoryEstimate(
@@ -309,121 +313,5 @@ public class ShaderDiagnostics internal constructor() {
 
     private companion object {
         const val PASS_SAMPLES = 9
-    }
-}
-
-internal fun GraphPlan.estimateMemory(
-    slots: IntArray,
-    document: ShaderDocument,
-    bound: Set<String>,
-    direct: Boolean = false,
-    channels: IntArray = wideChannels(),
-): ShaderMemoryEstimate {
-    val seen = mutableSetOf<Int>()
-    var targets = 0L
-    for ((index, step) in passes.withIndex()) {
-        if (direct && index == passes.lastIndex) break
-        for (write in listOfNotNull(index, step.second?.let { passes.size + index })) {
-            if (seen.add(slots[write])) targets += 2L * channels[write] * step.outWidth * step.outHeight
-        }
-    }
-    var textures = 0L
-    for (texture in document.textures) {
-        if (texture.name !in bound) continue
-        val format = ShaderTextureFormats.validate(texture)
-        // Classic 16f LUTs are uploaded as floats but occupy half-floats on the GPU.
-        val bytes = when (format.internalFormat) {
-            GL_R16F -> 2
-            GL_RG16F -> 4
-            GL_RGBA16F -> 8
-            else -> format.bytesPerTexel
-        }
-        textures += checkNotNull(texture.texelCount) * bytes
-    }
-    val buffers = document.buffers.filter { it.name in bound }.sumOf { BufferLayout.sizeOf(it).toLong() }
-    return ShaderMemoryEstimate(targets, textures, buffers)
-}
-
-/** Poll old samples only. Never wait for a busy GPU or nest another client's query. */
-internal class GpuTimer(private val diagnostics: ShaderDiagnostics) : GraphTimer {
-    override val method: GpuTimingMethod get() = GpuTimingMethod.TIMER_QUERY
-    private val ids = IntArray(4)
-    private val passes = IntArray(4)
-    private val delayed = BooleanArray(4)
-    private val result = IntArray(1)
-    private var head = 0
-    private var pending = 0
-    private var active = false
-
-    init {
-        glGenQueries(ids.size, ids, 0)
-    }
-
-    override fun poll(): Long? {
-        var latest: Long? = null
-        glGetIntegerv(DISJOINT, result, 0)
-        if (result[0] != 0) {
-            diagnostics.gpuTimeNs = null
-            diagnostics.countDisjoint(pending)
-            glDeleteQueries(ids.size, ids, 0)
-            glGenQueries(ids.size, ids, 0)
-            pending = 0
-        }
-        while (pending > 0) {
-            glGetQueryObjectuiv(ids[head], GL_QUERY_RESULT_AVAILABLE, result, 0)
-            if (result[0] == 0) break
-            glGetQueryObjectuiv(ids[head], GL_QUERY_RESULT, result, 0)
-            val ns = result[0].toLong() and 0xffffffffL
-            if (ns in 1 until 0xffffffffL) {
-                diagnostics.pipeline?.gpu(passes[head], ns)
-                if (passes[head] == GraphTimer.GRAPH) {
-                    latest = ns
-                    diagnostics.onGraphSample?.invoke(ns)
-                } else {
-                    diagnostics.addPassSample(passes[head], ns)
-                }
-                diagnostics.countCompleted(delayed[head])
-            } else {
-                diagnostics.countDisjoint()
-            }
-            head = (head + 1) % ids.size
-            pending--
-        }
-        if (latest != null) diagnostics.gpuTimeNs = latest
-        return latest
-    }
-
-    override fun begin(pass: Int): Boolean {
-        poll()
-        for (i in 0 until pending) delayed[(head + i) % ids.size] = true
-        // Another client's query may be active, and queries must not nest.
-        glGetQueryiv(ELAPSED, GL_CURRENT_QUERY, result, 0)
-        if (pending == ids.size || result[0] != 0) {
-            diagnostics.countDropped()
-            return false
-        }
-        val next = (head + pending) % ids.size
-        passes[next] = pass
-        delayed[next] = false
-        glBeginQuery(ELAPSED, ids[next])
-        active = true
-        return true
-    }
-
-    override fun end() {
-        if (!active) return
-        glEndQuery(ELAPSED)
-        active = false
-        pending++
-    }
-
-    override fun release() = glDeleteQueries(ids.size, ids, 0)
-
-    companion object {
-        private const val ELAPSED = 0x88BF
-        private const val DISJOINT = 0x8FBB
-
-        fun supported(): Boolean =
-            glGetString(GL_EXTENSIONS)?.split(' ')?.contains("GL_EXT_disjoint_timer_query") == true
     }
 }
