@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `ShaderDocument.withParameters`, which sets the parameters of one file of a chain and rejects unknown names, and `ShaderDocument.merge(first, second, …)`. The list of maps for `merge` still works. [Example](README.md#shader-chains).
+- Add `ShaderParam.optionNames`, the option names of an `ENUM` parameter.
+- `AdaptiveShaderEffect` also takes a fractional `targetFps`, such as 23.976.
 - Add `AdaptiveShaderEffect.profiles`. Playback now collects the GPU times of the running shader after the first 30 seconds: p50 and p95, the number of frames, the thermal status, successful sessions and the time of the last update. The choice of a shader does not use them yet. [What is kept](README.md#what-playback-adds-to-a-profile).
 - Add experimental `AdaptiveShaderEffect.qualityRecoveryEnabled`, off by default. After a step down it returns to the heavier shader once there has been room to spare for 90 seconds, waits longer after each return that fails, and gives up after three. [Conditions](README.md#returning-to-the-heavier-shader).
 - Store only the channels that a shader uses in the targets of its fragment passes: `R16F` or `RG16F` instead of `RGBA16F`, where the source proves that nothing reads the rest. From 1080p to 4K, FSRCNNX x2 8-0-4-1 plans 117 MiB instead of 162 and `ravu-lite-r4` 38 instead of 99. Light shaders take 5 to 25 % less time, heavy ones about the same. The picture stays the same. It is on by default, and `diagnostics.narrowTargetsEnabled = false` turns it off. `diagnostics.narrowTargetCount` tells how many textures are narrow. [Measurements](docs/narrow-targets.md).

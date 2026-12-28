@@ -115,7 +115,10 @@ in its `build.gradle.kts` and add this to the consuming project's
 
 ```kotlin
 mavenLocal {
-    content { includeModule("io.github.lindevhard", "media3-usershader") }
+    content {
+        includeModule("io.github.lindevhard", "media3-usershader")
+        includeModule("io.github.lindevhard", "media3-usershader-translator")
+    }
 }
 ```
 
@@ -225,9 +228,8 @@ The same on Mali-G715, where single runs differed by up to two times. `processAl
 
 ## Shader chains
 
-Parse each file separately. Merge in the intended order and supply one
-parameter map per file. This example assumes the second shader declares
-`//!PARAM SHARPENING`.
+Parse each file separately, set its parameters and merge in the intended order.
+This example assumes the second shader declares `//!PARAM SHARPENING`.
 
 ```kotlin
 import com.rinwave.media3.usershader.UserShaderParser
@@ -235,17 +237,20 @@ import com.rinwave.media3.usershader.ShaderDocument
 
 fun buildChain(denoise: String, sharpen: String): ShaderDocument =
     ShaderDocument.merge(
-        documents = listOf(
-            UserShaderParser.parse(denoise),
-            UserShaderParser.parse(sharpen),
-        ),
-        parameterValues = listOf(emptyMap(), mapOf("SHARPENING" to 0.6f)),
+        UserShaderParser.parse(denoise),
+        UserShaderParser.parse(sharpen).withParameters("SHARPENING" to 0.6f),
     )
 ```
 
+`withParameters` and `merge` without a list are unreleased. An unknown name or a non-finite value
+throws `IllegalArgumentException`. The values stay fixed, so leave out what
+[live parameters](#live-parameters-020) should change. Up to 0.4.1, pass
+`merge(documents = listOf(…), parameterValues = listOf(…))` with one map per file in the same
+order. That form still works and ignores unknown names.
+
 Pass the merged document to either processor. Passes fire in pipeline
 hook order, preserving file order within each hook. Inspect `document.params`
-for parameter names, defaults and bounds. Recreate the effect or processor
+for parameter names, defaults, bounds and, for `ENUM`, `optionNames` (unreleased). Recreate the effect or processor
 to change fixed parameters or `targetSize`.
 
 ## Live parameters (0.2.0)
@@ -485,7 +490,7 @@ val effect = AdaptiveShaderEffect(
         ShaderCandidate("RAVU-Lite", ravuLite),
         ShaderCandidate("Anime4K", anime4k),
     ),
-    targetFps = 24, // times the playback speed
+    targetFps = 24, // times the playback speed; fractions such as 23.976 are unreleased
     quality = ShaderQuality.BALANCED,
     maxMemoryMb = 256,
     targetSize = Size(2560, 1440),

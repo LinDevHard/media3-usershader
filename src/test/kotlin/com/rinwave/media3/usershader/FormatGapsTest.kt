@@ -80,6 +80,7 @@ class FormatGapsTest {
 
     @Test fun enumValuesAreLimitedToTheOptions() {
         val param = enumDocument("ENUM int").params.single()
+        assertEquals(listOf("black", "border", "mirror"), param.optionNames)
         assertEquals(0f, param.minimum)
         assertEquals(2f, param.maximum)
         assertEquals(0f, param.defaultValue)
