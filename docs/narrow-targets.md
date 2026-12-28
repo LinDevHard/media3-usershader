@@ -17,10 +17,13 @@ The target of a fragment pass gets `R16F` or `RG16F` if one of these is certain 
 - Every pass that reads it uses only the first one or two channels, as in `LUMA_tex(p).x`,
   `float(LUMA_texOff(0))`, `A_tex(p).xy` or `A_gather(p, 0)`. Reads inside macros count too.
 - The pass returns `vec4(x, 0.0, 0.0, 1.0)` or `vec4(x, y, 0.0, 1.0)`. OpenGL ES gives the
-  same constants for channels that a texture does not have.
+  same constants for channels that a texture does not have. Every `hook()` in the source counts, whichever
+  preprocessor branch it is in.
 
 Everything unclear keeps four channels: a sampler passed to a function, a macro that could
-replace a swizzle, pasted names, or a preprocessor directive in the middle of a read. These stay wide too:
+replace a swizzle, pasted names, or a preprocessor directive in the middle of a read. The same goes for a
+`hook()` that a macro declares, such as `COLOR hook()`, and for branches that do not close the brackets they
+open. These stay wide too:
 
 - results of compute passes, because ES 3.1 has no `r16f` or `rg16f` images;
 - the frame that is shown;

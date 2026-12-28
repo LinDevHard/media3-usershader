@@ -1,5 +1,7 @@
 package com.rinwave.media3.usershader
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.opengl.GLES30.*
 import android.os.Bundle
 import androidx.media3.common.util.UnstableApi
@@ -47,6 +49,42 @@ class NarrowTargetsDeviceTest {
         assertNull(result.reason)
         assertEquals(1 to 1, result.merged to result.narrow)
         assertEquals(0f, result.max)
+    }
+
+    /** The branch that the driver compiles decides, not the one that is easy to read. */
+    @Test fun keepsTheColoursOfTheActiveBranch() {
+        fun source(type: String) = """
+            //!HOOK MAIN
+            //!BIND HOOKED
+            //!SAVE AUX
+            #define COLOR vec4
+            #ifdef GL_ES
+            $type hook() { return vec4(0.0, 1.0, 0.0, 1.0); }
+            #else
+            vec4 hook() { return vec4(1.0, 0.0, 0.0, 1.0); }
+            #endif
+
+            //!HOOK MAIN
+            //!BIND AUX
+            vec4 hook() { return AUX_tex(AUX_pos); }
+        """.trimIndent()
+        // The macro is unclear and stays wide. Without it both branches are known, and two channels are enough.
+        for ((type, narrowTargets) in listOf("COLOR" to 0, "vec4" to 1)) {
+            val document = UserShaderParser.parse(source(type))
+            for (merging in listOf(false, true)) onGl {
+                val result = compare(document, 161, 91, merging)
+                assertNull(result.reason, type)
+                assertEquals(0f, result.max, "$type, merging $merging")
+                if (!merging) assertEquals(narrowTargets, result.narrow, type)
+            }
+            val input = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+            for (narrow in listOf(false, true)) {
+                val config = shaderConfig { narrowTargetsEnabled = narrow }
+                UserShaderImageProcessor(document, config).use { processor ->
+                    assertEquals(Color.GREEN, processor.process(input).bitmap.getPixel(8, 8), "$type, narrow $narrow")
+                }
+            }
+        }
     }
 
     /** Compares every shader in `-e corpus <folder on the device>`, or part `i/n` of them with `-e part i/n`. */

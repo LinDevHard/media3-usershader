@@ -95,12 +95,15 @@ internal object TargetChannels {
     private val zero = Regex("""0(\.0*)?|\.0+""")
     private val one = Regex("""1(\.0*)?""")
     private val brackets = mapOf(")" to "(", "]" to "[", "}" to "{")
+    private val condition = Regex("""#\s*(if|elif|else|endif)""")
 
     /** A body and its macros, or null for source that the token rules below could misread. */
     fun reader(pass: UserShaderPass, document: ShaderDocument): Source? {
         if ("##" in pass.body) return null
         val macros = mutableMapOf<String, MutableList<GlslTokens.Macro>>()
         val tokens = GlslTokens.tokenize(pass.body, macros)
+        // The next line continues this one, maybe in the middle of a name.
+        if (tokens.any { it.text == "\\" }) return null
         val parameters = pass.parameters ?: document.params
         // A bracket inside a macro would hide where a call ends.
         if (macros.values.flatten().any { !balanced(it.body) }) return null
@@ -217,15 +220,49 @@ internal object TargetChannels {
         private fun plain(from: Int, to: Int) = '#' !in text.substring(tokens[from].start, tokens[to].start)
     }
 
-    /** The channels that [pass] fills with something else than what a texture without them returns. */
+    /**
+     * Whether every branch of the preprocessor closes the brackets that it opens, and no others. Only then a
+     * bracket has the same partner whatever is compiled. Conditions in comments can only make this false.
+     */
+    private fun balancedBranches(source: Source): Boolean {
+        val conditions = ArrayDeque<Int>()
+        var depth = 0
+        var next = 0
+        fun readUntil(offset: Int): Boolean {
+            while (next < source.tokens.size && source.tokens[next].start < offset) {
+                val text = source.tokens[next++].text
+                if (text in brackets.values) depth++
+                if (text in brackets && --depth < (conditions.lastOrNull() ?: 0)) return false
+            }
+            return true
+        }
+        for (directive in condition.findAll(source.text)) {
+            if (!readUntil(directive.range.first)) return false
+            val kind = directive.groupValues[1]
+            if (kind == "if") {
+                conditions.addLast(depth)
+            } else {
+                if (conditions.lastOrNull() != depth) return false
+                if (kind == "endif") conditions.removeLast()
+            }
+        }
+        return readUntil(source.text.length) && conditions.isEmpty() && depth == 0
+    }
+
+    /**
+     * The channels that [pass] fills with something else than what a texture without them returns. The preprocessor
+     * does not run here, so every `hook` in the source has to be a definition that is understood, in all branches.
+     */
     fun written(pass: UserShaderPass, document: ShaderDocument): Int {
         val source = reader(pass, document) ?: return 4
         val tokens = source.tokens
         if (listOf("vec4", "hook", "return").any { it in source.replaced }) return 4
-        if (source.macros.any { "return" in it.body }) return 4
+        if (source.macros.any { "return" in it.body || "hook" in it.body } || !balancedBranches(source)) return 4
         fun at(i: Int) = tokens.getOrNull(i)?.text
-        val hooks = tokens.indices.filter { at(it) == "hook" && at(it - 1) == "vec4" && at(it + 1) == "(" }
-            .mapNotNull { i -> (GlslTokens.closing(tokens, i + 1) + 1).takeIf { at(it) == "{" } }
+        val hooks = tokens.indices.filter { at(it) == "hook" }.map { i ->
+            if (at(i - 1) != "vec4" || at(i + 1) != "(") return 4
+            (GlslTokens.closing(tokens, i + 1) + 1).also { if (at(it) != "{") return 4 }
+        }
         var most = 0
         for (open in hooks) {
             for (i in open..GlslTokens.closing(tokens, open)) if (at(i) == "return") {

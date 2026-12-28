@@ -103,6 +103,30 @@ class TargetChannelsTest {
         assertEquals(4, written("vec4 hook() { return vec4(0.5, 0.0, 0.0,\n#ifdef Q\n 0.0\n#else\n 1.0\n#endif\n); }"))
     }
 
+    /** Whatever branch or macro the driver takes, no channel that it writes may be missing. */
+    @Test fun everyDeclarationOfTheHookCounts() {
+        fun written(body: String) = channels(pass(body, "A") + pass(hook("A_texOff(0)"), binds = "A"))[0]
+        val red = "return vec4(1.0, 0.0, 0.0, 1.0);"
+        val green = "return vec4(0.0, 1.0, 0.0, 1.0);"
+        val blue = "return vec4(0.0, 0.0, 1.0, 1.0);"
+        fun branches(first: String, second: String) = "#ifdef GL_ES\n$first\n#else\n$second\n#endif\n"
+        for ((body, why) in mapOf(
+            "#define COLOR vec4\n" + branches("COLOR hook() { $green }", "vec4 hook() { $red }") to "a macro as the type",
+            "#define NAME hook\n" + branches("vec4 NAME() { $blue }", "vec4 hook() { $red }") to "a macro as the name",
+            "#define HEAD vec4 hook()\n" + branches("HEAD { $blue }", "vec4 hook() { $red }") to "a macro as the head",
+            "#define BODY(x) { x }\n" + branches("vec4 hook() BODY($blue)", "vec4 hook() { $red }") to "a macro as the body",
+            branches("vec4 hook()", "vec4 hook(void)") + "{ $blue }\n" + "vec4 other() { $red }" to "two heads of one body",
+            branches("vec4 hook() { $blue }", "vec4 hook() { $red }") to "a wide branch",
+            "vec4 hook() {\n" + branches("if (HOOKED_pos.x > 2.0) {", "} {") + "$red }\n$blue }" to "branches with different brackets",
+            "vec4 hook() {\n" + branches("{", "{ }") + "$red\n" + branches("}", "") + "$blue }" to "a bracket that only one branch opens",
+            "vec4 hook() { if (HOOKED_pos.x > 2.0) $red retu\\\nrn vec4(0.0, 0.0, 1.0, 1.0); }" to "a name on two lines",
+        )) assertEquals(4, written(body), why)
+        // Branches that are clear still save memory.
+        assertEquals(1, written(branches("vec4 hook() { $red }", "vec4 hook() { return vec4(0.5, 0.0, 0.0, 1.0); }")))
+        assertEquals(2, written(branches("vec4 hook() { $green }", "vec4 hook() { $red }")))
+        assertEquals(2, written("vec4 hook() {\n" + branches(green, "if (HOOKED_pos.x > 0.5) { $red }") + "$red }"))
+    }
+
     @Test fun computeTargetsStayWide() {
         val compute = "void hook() { imageStore(out_image, ivec2(gl_GlobalInvocationID.xy), vec4(1.0, 0.0, 0.0, 1.0)); }"
         assertEquals(4, channels(pass(compute, "A", extra = "//!COMPUTE 8 8\n") + pass(hook("A_texOff(0).x"), binds = "A"))[0])
