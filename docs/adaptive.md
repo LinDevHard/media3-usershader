@@ -12,7 +12,7 @@ val effect = AdaptiveShaderEffect(
         ShaderCandidate("RAVU-Lite", ravuLite),
         ShaderCandidate("Anime4K", anime4k),
     ),
-    targetFps = 24, // times the playback speed; fractions such as 23.976 and later changes are unreleased
+    targetFps = 24, // times the playback speed; fractions such as 23.976 and later changes since 0.5.0
     quality = ShaderQuality.BALANCED,
     maxMemoryMb = 256,
     targetSize = Size(2560, 1440),
@@ -43,7 +43,7 @@ From 720p to 1440p, with a short measurement of a cool device:
 
 At 24 fps both devices choose RAVU-Lite with `BALANCED` and CuNNy with `QUALITY`.
 
-- **Four pictures.** Next version: each shader is measured on a flat colour, a drawing with outlines, a detailed film
+- **Four pictures.** Since 0.5.0 each shader is measured on a flat colour, a drawing with outlines, a detailed film
   frame, and noise next to gradients. The slowest one counts. See [why](#why-one-colour-is-not-enough). The tables on this page are older and
   were measured on a flat colour.
 - **First start.** Without `prepare`, the first video of each size measures candidates until one fits,
@@ -68,11 +68,11 @@ At 24 fps both devices choose RAVU-Lite with `BALANCED` and CuNNy with `QUALITY`
 
 ## Feedback from ExoPlayer
 
-**Next version.** The effect sees how long the GPU takes, but not what happens to a frame afterwards. In a run of ArtCNN on
+**Since 0.5.0.** The effect sees how long the GPU takes, but not what happens to a frame afterwards. In a run of ArtCNN on
 Adreno 730 the clip had 24 frames a second, the shader drew 12.4 and the screen showed 5.2. An optional artifact passes on what the player knows:
 
 ```kotlin
-implementation("io.github.lindevhard:media3-usershader-exoplayer:<version>")
+implementation("io.github.lindevhard:media3-usershader-exoplayer:0.5.0")
 ```
 
 ```kotlin
@@ -121,7 +121,7 @@ Adreno has not been measured yet.
 
 ## Several precisions of one shader
 
-**Next version.** A candidate may name the [compute precisions](compute-precision.md) that you accept for it, the best
+**Since 0.5.0.** A candidate may name the [compute precisions](compute-precision.md) that you accept for it, the best
 picture first:
 
 ```kotlin
@@ -134,7 +134,7 @@ ShaderCandidate(
 
 Each one is measured and saved separately, and the first that fits runs. The next shader in the list is considered only
 when none does, also under lasting load. `selection.computePrecision` tells the choice, and `selection.candidates` has
-an entry for each. Precisions that change nothing are left out: RAVU-Lite and fragment shaders such as
+an entry for each, so do not match it by index with your list. Precisions that change nothing are left out: RAVU-Lite and fragment shaders such as
 Anime4K have no convolutions to lower. More variants take longer to measure, so call `prepare` before the first playback.
 
 Measured by `prepare` from 720p to 1440p, one run on each device:
@@ -153,7 +153,7 @@ At 30 fps with `BALANCED`, Mali runs CuNNy in `MIXED` and Adreno runs it in `HIG
 
 ## Returning to the heavier shader
 
-**Next version, experimental.** `effect.qualityRecoveryEnabled = true` undoes a step down when the load is gone. It is off by default,
+**Since 0.5.0, experimental.** `effect.qualityRecoveryEnabled = true` undoes a step down when the load is gone. It is off by default,
 because the limits below are first guesses and have not been checked on a device that is really hot.
 
 | Condition | What happens |
@@ -169,7 +169,7 @@ for as long as its [start](startup.md) takes, so set `programCache`.
 
 ## What playback adds to a profile
 
-**Next version.** The measurement before the start is short and finds a cool device. While a video plays, the effect also
+**Since 0.5.0.** The measurement before the start is short and finds a cool device. While a video plays, the effect also
 collects the GPU times of the running shader and adds them up over sessions:
 
 ```kotlin

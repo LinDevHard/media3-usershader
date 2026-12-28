@@ -15,7 +15,7 @@ public class ShaderCandidate(
     public val name: String,
     internal val document: ShaderDocument,
     allowedPrecisions: List<ComputePrecision>,
-    internal val paramValues: Map<String, Float> = emptyMap(),
+    paramValues: Map<String, Float> = emptyMap(),
 ) {
     /** With a single precision. */
     public constructor(
@@ -26,6 +26,9 @@ public class ShaderCandidate(
     ) : this(name, document, listOf(computePrecision), paramValues)
 
     public val allowedPrecisions: List<ComputePrecision> = allowedPrecisions.distinct()
+
+    /** A copy, because [fingerprint] is computed once and must keep describing what runs. */
+    internal val paramValues: Map<String, Float> = paramValues.toMap()
 
     init {
         require(allowedPrecisions.isNotEmpty()) { "allowedPrecisions must not be empty" }
@@ -45,7 +48,8 @@ public class ShaderCandidate(
             document.textures.joinToString { "${it.copy(data = null)} ${it.data?.contentHashCode()}" },
             document.buffers.joinToString { "${it.copy(data = null)} ${it.data?.contentHashCode()}" },
             document.params.toString(),
-            paramValues.toSortedMap().toString(),
+            // Without "this" it would be the map of the caller.
+            this.paramValues.toSortedMap().toString(),
         )
     }
 
@@ -72,7 +76,11 @@ public class ShaderCandidate(
     override fun toString(): String = name
 }
 
-/** How much of the time between two frames a shader may take when it is measured cold. */
+/**
+ * How much of the time between two frames a shader may take when it is measured cold.
+ *
+ * New values may come in a minor version, so give a `when` an `else`.
+ */
 public enum class ShaderQuality(internal val frameShare: Double) {
     /** 40 %. Leaves the most room for other GPU work and heat. */
     PERFORMANCE(0.4),
@@ -84,6 +92,11 @@ public enum class ShaderQuality(internal val frameShare: Double) {
     QUALITY(0.8),
 }
 
+/**
+ * What became of a candidate.
+ *
+ * New values may come in a minor version, so give a `when` an `else`.
+ */
 public enum class CandidateStatus {
     /** Runs now. */
     SELECTED,
@@ -160,6 +173,11 @@ public class CandidateReport internal constructor(
             "detail=$detail, computePrecision=$computePrecision)"
 }
 
+/**
+ * Why [AdaptiveShaderEffect] chose again.
+ *
+ * New values may come in a minor version, so give a `when` an `else`. 0.5.0 added [RECOVERED], [FRAMES_DROPPED] and [RATE_CHANGED].
+ */
 public enum class SelectionReason {
     START,
     SIZE_CHANGED,
@@ -188,7 +206,8 @@ public data class ShaderSelection(
     public val inputHeight: Int,
     /**
      * The candidates in the given order. One with several [ShaderCandidate.allowedPrecisions] has an entry for
-     * each, except for those that would run the same programs as an earlier one.
+     * each, except for those that would run the same programs as an earlier one. So an index here is not an index
+     * in the list that you passed: use [CandidateReport.candidate] and [CandidateReport.computePrecision].
      */
     public val candidates: List<CandidateReport>,
 ) {

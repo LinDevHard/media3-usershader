@@ -16,7 +16,7 @@ fun buildChain(denoise: String, sharpen: String): ShaderDocument =
     )
 ```
 
-`withParameters` and `merge` without a list are unreleased. An unknown name or a non-finite value
+`withParameters` and `merge` without a list are available since 0.5.0. An unknown name or a non-finite value
 throws `IllegalArgumentException`. The values stay fixed, so leave out what
 [live parameters](#live-parameters-020) should change. Up to 0.4.1, pass
 `merge(documents = listOf(…), parameterValues = listOf(…))` with one map per file in the same
@@ -24,7 +24,7 @@ order. That form still works and ignores unknown names.
 
 Pass the merged document to either processor. Passes fire in pipeline
 hook order, preserving file order within each hook. Inspect `document.params`
-for parameter names, defaults, bounds and, for `ENUM`, `optionNames` (unreleased). Recreate the effect or processor
+for parameter names, defaults, bounds and, for `ENUM`, `optionNames` (0.5.0). Recreate the effect or processor
 to change fixed parameters or `targetSize`.
 
 ## Live parameters (0.2.0)

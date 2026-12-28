@@ -84,7 +84,7 @@ public class UserShaderImageProcessor(
     init {
         egl = OffscreenEgl.create()
             ?: throw UserShaderException("no OpenGL ES 3 context is available on this device")
-        program = UserShaderProgram(document, targetSize, paramValues, parameters = parameters, diagnostics = diagnostics, precision = config.computePrecision, programCache = { programCache }, scaler = { scaler }) { stats = it }
+        program = UserShaderProgram(document, targetSize, paramValues.toMap(), parameters = parameters, diagnostics = diagnostics, precision = config.computePrecision, programCache = { programCache }, scaler = { scaler }) { stats = it }
     }
 
     /**

@@ -36,20 +36,26 @@ We follow [Semantic Versioning 2.0.0](https://semver.org/) for the public Kotlin
 API and documented shader behavior. The library and Sakuro version independently.
 The Maven version is `MAJOR.MINOR.PATCH`. Annotated Git tags add a leading `v`.
 
-| Change | Next version from 0.4.1 |
+| Change | Next version from 0.5.0 |
 | --- | --- |
-| Compatible fix or internal optimization | 0.4.2 |
-| Compatible API addition or deprecation | 0.5.0 |
-| Breaking change during initial development | 0.5.0 with migration notes |
+| Compatible fix or internal optimization | 0.5.1 |
+| Compatible API addition or deprecation | 0.6.0 |
+| New value in a public enum | 0.6.0 with migration notes |
+| Breaking change during initial development | 0.6.0 with migration notes |
 
 Version 1.0.0 marks a stable public API. From then on, breaking changes require
 a major increment. Reset lower components to zero when increasing a major or
 minor component. Never move a published tag or replace an artifact.
 
+Public enums may grow in a minor version, because the binary signatures stay the same. It still breaks a `when` without
+`else`, so the KDoc of each public enum says it, and the [migration guide](migration.md) names each new value.
+The [release check](../tools/release-check/README.md) refuses a new value that is not there or comes in a patch version. It
+compares signatures and also compiles the source of two old clients, one of them written for 0.4.1, against the new version.
+
 Collect pending changes under `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md).
 For a release, set the Gradle version, update it in [README.md](../README.md), [getting-started.md](getting-started.md)
 and on this page, rename that section to the exact version
-and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.4.1` with the intended tag.
+and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.5.0` with the intended tag.
 The Central workflow accepts stable numeric versions only. Verify the tagged
 commit and publish the GitHub release after Central accepts the upload.
 
@@ -63,7 +69,7 @@ For automated publishing, configure the `maven-central` GitHub environment with
 `SIGNING_KEY` (ASCII-armored private key), `SIGNING_PASSWORD`, `CENTRAL_USERNAME`
 and `CENTRAL_PASSWORD` (the two fields of a Central Portal user token).
 Restrict the environment to trusted release tags. Trigger the workflow manually
-on the matching tag, e.g. `gh workflow run android.yml --ref v0.4.1 -f release=true`.
+on the matching tag, e.g. `gh workflow run android.yml --ref v0.5.0 -f release=true`.
 This requests **automatic, permanent publication** after validation.
 A successful upload records a deployment ID in the job summary. Check the
 Central Portal for the final publication status before retrying.

@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "io.github.lindevhard"
-version = "0.4.1"
+version = "0.5.0"
 
 abstract class PrepareLicenseFiles : DefaultTask() {
     @get:InputFiles abstract val notices: ConfigurableFileCollection

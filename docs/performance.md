@@ -133,7 +133,7 @@ width and height.
 Set `effect.diagnostics.lumaPackingEnabled = false` before preparing the player to
 turn it off. [Measurements](luma-packing.md).
 
-## Narrow targets (unreleased)
+## Narrow targets (0.5.0)
 
 A fragment pass gets an `R16F` or `RG16F` texture instead of `RGBA16F` when the source
 proves that only one or two channels matter, for example for luma and chroma planes. From
@@ -166,7 +166,7 @@ and the picture stays right. `effect.diagnostics` tells what the running graph u
 
 - `lumaPackingActive`
 - `mergedPassCount`: the draws that merging saves
-- `narrowTargetCount`: the textures with one or two channels (unreleased)
+- `narrowTargetCount`: the textures with one or two channels (0.5.0)
 - `effectiveComputePrecision`: the lowest precision that any compute pass got
 - `programCacheHits` and `programCacheMisses`
 
@@ -178,7 +178,7 @@ wording may change.
 effect.diagnostics.optimizationRefusals.forEach { Log.i(TAG, "${it.optimization} ${it.pass}: ${it.reason}") }
 ```
 
-`effect.diagnostics.snapshot()` (unreleased) returns these and all other results as one immutable object,
+`effect.diagnostics.snapshot()` (0.5.0) returns these and all other results as one immutable object,
 which suits a screen that updates once per second. It is null while no graph is ready, and never
 mixes two graphs:
 

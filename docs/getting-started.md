@@ -6,10 +6,11 @@ video and for images.
 ## Installation
 
 Apache-2.0 applies from 0.1.2 onward. If Central is still syncing, build
-the matching tag locally with `git checkout v0.4.1` and `./gradlew publishToMavenLocal`.
+the matching tag locally with `git checkout v0.5.0` and `./gradlew publishToMavenLocal`.
 
 | Version | Source | License | Media3 baseline |
 | --- | --- | --- | --- |
+| [0.5.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.5.0) | Maven Central | [Apache-2.0](../LICENSE) | 1.11.2 |
 | [0.4.1](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.4.1) | Maven Central | [Apache-2.0](../LICENSE) | 1.11.2 |
 | [0.4.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.4.0) | Maven Central | [Apache-2.0](../LICENSE) | 1.11.2 |
 | [0.3.0](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.3.0) | Maven Central | [Apache-2.0](../LICENSE) | 1.11.2 |
@@ -18,13 +19,15 @@ the matching tag locally with `git checkout v0.4.1` and `./gradlew publishToMave
 | [0.1.2](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.2) | Maven Central | [Apache-2.0](../LICENSE) | 1.11.2 |
 | [0.1.1](https://github.com/LinDevHard/media3-usershader/releases/tag/v0.1.1) | Maven Central | [GPL v3](https://github.com/LinDevHard/media3-usershader/blob/v0.1.1/LICENSE) | 1.11.1 |
 
+The [migration guide](migration.md) tells what an app may have to change for a new version.
+
 ### Maven Central
 
 Enable `google()` and `mavenCentral()` in your settings. In the app module:
 
 ```kotlin
 dependencies {
-    implementation("io.github.lindevhard:media3-usershader:0.4.1")
+    implementation("io.github.lindevhard:media3-usershader:0.5.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2") // video only
 }
 ```
@@ -57,7 +60,7 @@ translator, available since 0.4.0, converts them to GLSL ES with glslang and
 SPIRV-Cross. Use the same version as the library:
 
 ```kotlin
-implementation("io.github.lindevhard:media3-usershader-translator:0.4.1")
+implementation("io.github.lindevhard:media3-usershader-translator:0.5.0")
 ```
 
 No code is needed. The library finds the translator itself and uses it only
@@ -77,11 +80,11 @@ desktop GLSL or `float16_t` ran with it
 
 <img src="demo.png" width="280" alt="Shader Lab showing the original sunset on the left and Moonlight on the right">
 
-**0.4.1** · Build [Shader Lab](../demo) from `v0.4.1` with JDK 21,
+**0.5.0** · Build [Shader Lab](../demo) from `v0.5.0` with JDK 21,
 Android SDK 37 and a connected device or emulator.
 
 ```bash
-git clone --branch v0.4.1 https://github.com/LinDevHard/media3-usershader.git
+git clone --branch v0.5.0 https://github.com/LinDevHard/media3-usershader.git
 cd media3-usershader
 ./gradlew :demo:installDebug
 adb shell am start -n com.rinwave.usershader.demo/.MainActivity

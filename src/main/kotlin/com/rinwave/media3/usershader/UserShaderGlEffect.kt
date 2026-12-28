@@ -33,7 +33,7 @@ import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
 public class UserShaderGlEffect(
     private val document: ShaderDocument,
     config: ShaderConfig,
-    private val paramValues: Map<String, Float> = emptyMap(),
+    paramValues: Map<String, Float> = emptyMap(),
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : GlEffect {
     /** With the default [ShaderConfig], except for the target size. */
@@ -45,6 +45,7 @@ public class UserShaderGlEffect(
     ) : this(document, shaderConfig { this.targetSize = targetSize }, paramValues, onConfigured)
 
     private val targetSize: Size? = config.targetSize
+    private val paramValues: Map<String, Float> = paramValues.toMap()
 
     /** Shared by all programs and comparison views created from this effect. */
     public val parameters: DynamicShaderParameters = DynamicShaderParameters(document)

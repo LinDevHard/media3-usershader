@@ -118,13 +118,11 @@ private fun draw(
         if (isHopeless(System.nanoTime() - start)) break
         times[picture.name] = measure(picture)
     }
-    var typical = typicalTimes(times.ifEmpty { mapOf(pictures.first().name to warmUp.takeLast(1)) })
+    if (times.isEmpty()) times[pictures.first().name] = warmUp.takeLast(1)
     // The slowest picture decides, so a disturbance during its few frames must not.
-    val slowest = pictures.first { it.name == typical.maxBy { (_, time) -> time }.key }
-    if (!isHopeless(System.nanoTime() - start)) {
-        val again = typicalTimes(mapOf(slowest.name to measure(slowest))).getValue(slowest.name)
-        typical = typical + (slowest.name to minOf(again, typical.getValue(slowest.name)))
-    }
+    val slowest = typicalTimes(times).maxBy { (_, time) -> time }.key
+    val again = if (isHopeless(System.nanoTime() - start)) emptyMap() else mapOf(slowest to measure(pictures.first { it.name == slowest }))
+    val typical = typicalTimes(times, again)
     GlUtil.checkGlError()
     program.release()
     return Measurement.Timed(typical.values.max(), memory, typical)
@@ -161,12 +159,19 @@ internal fun isMeasured(frames: Int, elapsedNs: Long): Boolean =
 internal fun isHopeless(elapsedNs: Long): Boolean = elapsedNs >= 1_500_000_000
 
 /**
- * The median for each picture, of two frames the shorter time. GPU and wall times are never compared with
- * each other: the wall times count for all pictures when half of the GPU samples of one are missing.
+ * The median for each picture, of two frames the shorter time. A picture that is also in [again] was measured
+ * twice, and its shorter median counts. GPU and wall times are never compared with each other: the wall times
+ * count for all pictures and both runs when half of the GPU samples of one run are missing.
  */
-internal fun typicalTimes(times: Map<String, List<FrameTime>>): Map<String, Long> {
-    val gpu = times.mapValues { (_, frames) -> frames.mapNotNull { it.gpu } }
-    val complete = gpu.all { (name, samples) -> samples.isNotEmpty() && samples.size * 2 >= times.getValue(name).size }
-    val chosen = if (complete) gpu else times.mapValues { (_, frames) -> frames.map { it.wall } }
-    return chosen.mapValues { (_, samples) -> samples.sorted().let { it[(it.size - 1) / 2] } }
+internal fun typicalTimes(
+    times: Map<String, List<FrameTime>>,
+    again: Map<String, List<FrameTime>> = emptyMap(),
+): Map<String, Long> {
+    val complete = (times.values + again.values).all { frames ->
+        val samples = frames.count { it.gpu != null }
+        samples > 0 && samples * 2 >= frames.size
+    }
+    fun median(frames: List<FrameTime>): Long =
+        frames.mapNotNull { if (complete) it.gpu else it.wall }.sorted().let { it[(it.size - 1) / 2] }
+    return times.mapValues { (name, frames) -> listOfNotNull(frames, again[name]).minOf(::median) }
 }

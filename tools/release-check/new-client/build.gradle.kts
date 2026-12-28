@@ -1,11 +1,11 @@
 plugins { id("com.android.library") }
 
-// The same source against the staged AAR. Its Media3 classes come only from the published POM.
+// The same sources against the staged AAR. Its Media3 classes come only from the published POM.
 android {
     namespace = "com.rinwave.releasecheck.newclient"
     compileSdk = 37
     defaultConfig { minSdk = 26 }
-    sourceSets["main"].kotlin.directories.add("../client")
+    sourceSets["main"].kotlin.directories.addAll(listOf("../client", "../client-0.4.1"))
 }
 
 dependencies {

@@ -15,7 +15,11 @@ public data class ShaderMemoryEstimate(
     public val totalBytes: Long = targetBytes + textureBytes + bufferBytes
 }
 
-/** Where [ShaderDiagnostics.gpuTimeNs] comes from. */
+/**
+ * Where [ShaderDiagnostics.gpuTimeNs] comes from.
+ *
+ * New values may come in a minor version, so give a `when` an `else`.
+ */
 public enum class GpuTimingMethod {
     /**
      * Kernel timestamps of two fences around the graph (Android 13+). Elapsed time of all
