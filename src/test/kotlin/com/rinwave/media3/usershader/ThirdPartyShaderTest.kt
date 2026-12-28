@@ -1,5 +1,9 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.glsl.ShaderPreamble
+import com.rinwave.media3.usershader.internal.graph.RuntimeCapabilities
+import com.rinwave.media3.usershader.internal.graph.ShaderGraphPlanner
+import com.rinwave.media3.usershader.internal.parser.ComputeLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

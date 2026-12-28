@@ -2,13 +2,15 @@
 
 ## Unreleased
 
-- Add `ShaderDocument.withParameters`, which sets the parameters of one file of a chain and rejects unknown names, and `ShaderDocument.merge(first, second, …)`. The list of maps for `merge` still works. [Example](README.md#shader-chains).
+- Add `diagnostics.snapshot()`, which returns all results of the running graph as one immutable object and never mixes two graphs. [Example](docs/performance.md#what-was-really-optimized-040).
+- Add `ShaderConfig`, one immutable object with the settings of `UserShaderGlEffect`, `UserShaderImageProcessor` and `AdaptiveShaderEffect`. The existing constructors and properties still work. `UserShaderImageProcessor` can now lower the compute precision. [Example](docs/configuration.md#shaderconfig-unreleased).
+- Add `ShaderDocument.withParameters`, which sets the parameters of one file of a chain and rejects unknown names, and `ShaderDocument.merge(first, second, …)`. The list of maps for `merge` still works. [Example](docs/shader-chains.md).
 - Add `ShaderParam.optionNames`, the option names of an `ENUM` parameter.
 - `AdaptiveShaderEffect` also takes a fractional `targetFps`, such as 23.976.
-- Add `AdaptiveShaderEffect.profiles`. Playback now collects the GPU times of the running shader after the first 30 seconds: p50 and p95, the number of frames, the thermal status, successful sessions and the time of the last update. The choice of a shader does not use them yet. [What is kept](README.md#what-playback-adds-to-a-profile).
-- Add experimental `AdaptiveShaderEffect.qualityRecoveryEnabled`, off by default. After a step down it returns to the heavier shader once there has been room to spare for 90 seconds, waits longer after each return that fails, and gives up after three. [Conditions](README.md#returning-to-the-heavier-shader).
+- Add `AdaptiveShaderEffect.profiles`. Playback now collects the GPU times of the running shader after the first 30 seconds: p50 and p95, the number of frames, the thermal status, successful sessions and the time of the last update. The choice of a shader does not use them yet. [What is kept](docs/adaptive.md#what-playback-adds-to-a-profile).
+- Add experimental `AdaptiveShaderEffect.qualityRecoveryEnabled`, off by default. After a step down it returns to the heavier shader once there has been room to spare for 90 seconds, waits longer after each return that fails, and gives up after three. [Conditions](docs/adaptive.md#returning-to-the-heavier-shader).
 - Store only the channels that a shader uses in the targets of its fragment passes: `R16F` or `RG16F` instead of `RGBA16F`, where the source proves that nothing reads the rest. From 1080p to 4K, FSRCNNX x2 8-0-4-1 plans 117 MiB instead of 162 and `ravu-lite-r4` 38 instead of 99. Light shaders take 5 to 25 % less time, heavy ones about the same. The picture stays the same. It is on by default, and `diagnostics.narrowTargetsEnabled = false` turns it off. `diagnostics.narrowTargetCount` tells how many textures are narrow. [Measurements](docs/narrow-targets.md).
-- Add `allowedPrecisions` to `ShaderCandidate`. `AdaptiveShaderEffect` measures the shader in each `ComputePrecision` you allow, in your order, before it moves on to the next shader. Precisions that change nothing for a shader are not measured. `ShaderSelection.computePrecision` and `CandidateReport.computePrecision` tell which one an entry is about. [How it chooses](README.md#several-precisions-of-one-shader).
+- Add `allowedPrecisions` to `ShaderCandidate`. `AdaptiveShaderEffect` measures the shader in each `ComputePrecision` you allow, in your order, before it moves on to the next shader. Precisions that change nothing for a shader are not measured. `ShaderSelection.computePrecision` and `CandidateReport.computePrecision` tell which one an entry is about. [How it chooses](docs/adaptive.md#several-precisions-of-one-shader).
 
 ## 0.4.1
 
@@ -18,7 +20,7 @@
 
 - Add `scaler` to `UserShaderGlEffect` and `UserShaderImageProcessor`, off by default. It resizes the frame to `targetSize` between the `PREKERNEL` and `POSTKERNEL` hooks, as mpv does, so SSimDownscaler, `kSSIM_dscale_md`, `kSSIM_upscale_ms` and `kantiring_ms` run, and SSimSuperRes works at the target size. Choose `ShaderScaler.Bilinear`, `Bicubic`, `Lanczos`, `Sgsr` or `Custom` with your own GLSL.
 - `UserShaderValidator.checkOnDevice` also compiles the passes that run only after a scaler.
-- Add `AdaptiveShaderEffect`, which measures a list of shaders on the device and runs the first that fits the frame time and a memory limit. It remembers the results and moves on to a lighter shader when the GPU stays too slow or the device too hot. [How it chooses](README.md#automatic-shader-choice-040).
+- Add `AdaptiveShaderEffect`, which measures a list of shaders on the device and runs the first that fits the frame time and a memory limit. It remembers the results and moves on to a lighter shader when the GPU stays too slow or the device too hot. [How it chooses](docs/adaptive.md).
 - Add `diagnostics.lumaPackingActive`, `mergedPassCount` and `effectiveComputePrecision`, which tell what the running graph uses, and `optimizationRefusals`, which tells why a requested optimization was left out.
 - Keep the four luma pixels that CuNNy and RAVU-Lite compute together in one texel. At 1080p this plans 47 MiB less, with the same picture. CuNNy takes 3 to 6 % less time on Mali-G715 and Adreno 730, RAVU-Lite r3 takes 38 % less on Mali and 20 % less on Adreno. It is on by default, and `diagnostics.lumaPackingEnabled = false` turns it off. [Measurements](docs/luma-packing.md).
 - Read luma without filtering when the planes are merged. Adreno 730 is now closer to libplacebo for shaders that change luma. The picture on Mali-G715 stays the same.

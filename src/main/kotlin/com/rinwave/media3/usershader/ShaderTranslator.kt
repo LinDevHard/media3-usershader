@@ -17,8 +17,3 @@ public fun interface ShaderTranslator {
      */
     public fun translate(source: String, compute: Boolean): String
 }
-
-/** The translator on the class path, or null. Looked up only after a driver has rejected a shader. */
-internal val installedTranslator: ShaderTranslator? by lazy {
-    ServiceLoader.load(ShaderTranslator::class.java, ShaderTranslator::class.java.classLoader).firstOrNull()
-}

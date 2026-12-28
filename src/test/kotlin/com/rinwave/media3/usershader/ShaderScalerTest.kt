@@ -1,6 +1,12 @@
 package com.rinwave.media3.usershader
 
 import androidx.media3.common.util.Size
+import com.rinwave.media3.usershader.internal.glsl.ShaderPreamble
+import com.rinwave.media3.usershader.internal.graph.GraphPlan
+import com.rinwave.media3.usershader.internal.graph.RuntimeCapabilities
+import com.rinwave.media3.usershader.internal.graph.ShaderGraphPlanner
+import com.rinwave.media3.usershader.internal.graph.ShaderStages
+import com.rinwave.media3.usershader.internal.graph.canRenderDirectly
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals

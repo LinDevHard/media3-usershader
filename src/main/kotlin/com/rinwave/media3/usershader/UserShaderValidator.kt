@@ -1,6 +1,13 @@
 package com.rinwave.media3.usershader
 
 import android.opengl.GLES20
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
+import com.rinwave.media3.usershader.internal.gl.compileShaderProgram
+import com.rinwave.media3.usershader.internal.gl.stages
+import com.rinwave.media3.usershader.internal.graph.GraphPlan
+import com.rinwave.media3.usershader.internal.graph.RuntimeCapabilities
+import com.rinwave.media3.usershader.internal.graph.ShaderGraphPlanner
+import com.rinwave.media3.usershader.internal.graph.checkComputeResources
 
 /** Outcome of checking a shader against the runtime and, optionally, a device. */
 public sealed interface ShaderCheck {

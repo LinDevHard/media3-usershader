@@ -3,6 +3,8 @@ package com.rinwave.media3.usershader
 import android.opengl.GLES30.*
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
+import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue

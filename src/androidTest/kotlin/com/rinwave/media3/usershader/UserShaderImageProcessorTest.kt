@@ -7,13 +7,14 @@ import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Test
-import org.junit.runner.RunWith
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
 import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
 
 /** Runs the real GL graph on the device's GPU: still image in, still image out. */
 @UnstableApi
@@ -76,6 +77,30 @@ class UserShaderImageProcessorTest {
         assertColor(Color.GREEN, bitmap, 0.75f, 0.25f, tolerance)
         assertColor(Color.BLUE, bitmap, 0.25f, 0.75f, tolerance)
         assertColor(Color.WHITE, bitmap, 0.75f, 0.75f, tolerance)
+    }
+
+    @Test
+    fun appliesTheConfig() {
+        val config = shaderConfig {
+            targetSize = Size(96, 72)
+            scaler = ShaderScaler.Bilinear
+            profilingEnabled = true
+        }
+        UserShaderImageProcessor(copyShader, config).use { processor ->
+            val result = processor.process(quadrants())
+            assertNull(result.stats.degradedReason)
+            assertEquals(96 to 72, result.bitmap.width to result.bitmap.height)
+            assertQuadrants(result.bitmap)
+            assertTrue(processor.diagnostics.profilingEnabled)
+            val snapshot = processor.diagnostics.snapshot()!!
+            assertEquals(result.stats, snapshot.graph)
+            assertEquals(processor.diagnostics.plannedMemory, snapshot.memory)
+        }
+        UserShaderImageProcessor(copyShader, shaderConfig { maxGraphBytes = 0 }).use {
+            assertNull(it.diagnostics.snapshot())
+            assertTrue(it.process(quadrants()).stats.degradedReason != null)
+            assertTrue(it.diagnostics.snapshot()!!.graph.degradedReason != null)
+        }
     }
 
     @Test

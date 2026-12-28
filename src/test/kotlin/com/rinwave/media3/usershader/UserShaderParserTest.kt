@@ -1,5 +1,8 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.parser.BufferVar
+import com.rinwave.media3.usershader.internal.parser.ComputeLayout
+import com.rinwave.media3.usershader.internal.parser.PassOffset
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

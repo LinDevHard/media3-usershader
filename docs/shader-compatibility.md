@@ -95,7 +95,7 @@ The counts are for Mali.
 
 Two more gaps produced no error:
 
-- **Post-scale hooks ran at the source size.** Set a [`scaler`](../README.md#output-scaling-040) to resize
+- **Post-scale hooks ran at the source size.** Set a [`scaler`](video.md#output-scaling-040) to resize
   the frame between `PREKERNEL` and `POSTKERNEL`. On both GPUs, SSimDownscaler, `kSSIM_dscale_md`,
   `kSSIM_upscale_ms` and `kantiring_ms` then activate and match. SSimSuperRes and `unsharp_masking` have
   the target size and match too. No other file changed its result. Without a scaler they still never
@@ -112,7 +112,7 @@ better.
 
 ### Translating desktop GLSL
 
-The optional [translator](../README.md#desktop-glsl-shaders) turns a rejected pass into SPIR-V with glslang
+The optional [translator](getting-started.md#desktop-glsl-shaders) turns a rejected pass into SPIR-V with glslang
 and back into GLSL ES with SPIRV-Cross. The tables on this page show the library without it.
 
 | Check | Mali-G715 | Adreno 730 |

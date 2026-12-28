@@ -7,6 +7,10 @@ import androidx.media3.effect.DefaultGlObjectsProvider
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import androidx.test.platform.app.InstrumentationRegistry
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
+import com.rinwave.media3.usershader.internal.profiling.ShaderTrace
+import com.rinwave.media3.usershader.internal.profiling.TraceSink
+import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs

@@ -4,7 +4,7 @@ Ten minutes per case, played by ExoPlayer on the display of a Xiaomi Pad 6 Pro (
 on 26 December 2026, with the unreleased 0.4.0 in a debug build. The clip is the demo's drawn animation at
 24 frames a second in H.264. Every case ran the expected passes at the expected output size, and the graph was never
 rebuilt. Mali has no sustained results yet. The short offscreen measurements are in the
-[README](../README.md#pixel-9-pro-xl-benchmark) and cannot be compared with these.
+[benchmark](performance.md#pixel-9-pro-xl-benchmark) and cannot be compared with these.
 
 The test has since learned to count frames up to the screen and to tell intentional skips from drops.
 These runs used the older counts: `fps` is what is now `releasedFps`, and the GPU times of ArtCNN,

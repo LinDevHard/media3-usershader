@@ -1,5 +1,10 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.gl.CacheLookup
+import com.rinwave.media3.usershader.internal.gl.ShaderCompilerApi
+import com.rinwave.media3.usershader.internal.gl.StageSource
+import com.rinwave.media3.usershader.internal.gl.loadOrCompile
+import com.rinwave.media3.usershader.internal.gl.stages
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.*

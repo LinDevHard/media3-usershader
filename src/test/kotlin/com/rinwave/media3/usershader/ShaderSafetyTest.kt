@@ -1,5 +1,8 @@
 package com.rinwave.media3.usershader
 
+import com.rinwave.media3.usershader.internal.glsl.BufferLayout
+import com.rinwave.media3.usershader.internal.parser.BufferVar
+import com.rinwave.media3.usershader.internal.parser.ShaderBuffer
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs

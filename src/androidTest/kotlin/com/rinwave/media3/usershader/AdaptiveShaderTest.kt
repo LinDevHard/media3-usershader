@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.DefaultGlObjectsProvider
 import androidx.media3.effect.GlShaderProgram
 import androidx.test.platform.app.InstrumentationRegistry
+import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
 import kotlin.test.*
 
 /** Measures real upscalers from 720p to 1440p and reports what each quality would choose. */
