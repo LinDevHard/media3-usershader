@@ -8,6 +8,7 @@ import com.rinwave.media3.usershader.internal.graph.OnRefused
 import com.rinwave.media3.usershader.internal.graph.PlannedPass
 import com.rinwave.media3.usershader.internal.graph.ShaderGraphPlanner
 import com.rinwave.media3.usershader.internal.graph.ShaderStages
+import com.rinwave.media3.usershader.internal.graph.SyntheticPasses
 import com.rinwave.media3.usershader.internal.parser.UserShaderPass
 
 /**
@@ -26,7 +27,7 @@ import com.rinwave.media3.usershader.internal.parser.UserShaderPass
  */
 internal fun GraphPlan.packedLuma(onRefused: OnRefused = { _, _ -> }): GraphPlan? {
     fun refuse(pass: PlannedPass?, reason: String): Nothing? = null.also { onRefused(pass, reason) }
-    val merge = passes.indexOfLast { ShaderGraphPlanner.isPlaneMerge(it.pass) }
+    val merge = passes.indexOfLast { SyntheticPasses.isPlaneMerge(it.pass) }
     if (merge < 0) return refuse(null, "the graph does not process luma on its own")
     fun PlannedPass.slot(name: String) = ShaderGraphPlanner.canonicalStage(name, stage)
     val writer = (0 until merge).lastOrNull { passes[it].run { slot(pass.save) } == ShaderStages.LUMA }
@@ -44,7 +45,7 @@ internal fun GraphPlan.packedLuma(onRefused: OnRefused = { _, _ -> }): GraphPlan
     return copy(
         passes = passes.toMutableList().also {
             it[writer] = step.copy(pass = packed, outWidth = step.outWidth / 2, outHeight = step.outHeight / 2)
-            it[merge] = target.copy(pass = target.pass.copy(body = ShaderGraphPlanner.unpackingMerge(target.pass)))
+            it[merge] = target.copy(pass = target.pass.copy(body = SyntheticPasses.unpackingMerge(target.pass)))
         },
     )
 }
