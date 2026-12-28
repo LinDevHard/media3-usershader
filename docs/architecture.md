@@ -53,7 +53,8 @@ the original frames, with the cause in `degradedReason`. An error while drawing 
 | `internal/adaptive` | Measuring, saving and choosing shaders |
 | `internal/profiling` | GPU timers, frame pipeline and traces |
 
-Planning and the rewrites of passes run without GL, so unit tests cover them. The optional translator is a separate module, found through `ServiceLoader`.
+Planning and the rewrites of passes run without GL, so unit tests cover them. The optional translator is a separate module, found through `ServiceLoader`. Another one, `exoplayer`,
+passes events of the player to `AdaptiveShaderEffect` and keeps the library free of a dependency on ExoPlayer.
 
 ## Rules to keep
 

@@ -48,4 +48,15 @@ class QualityRecoveryTest {
         recovery.stepDown(setOf("light"))
         assertEquals(180, recovery.waitNs)
     }
+
+    @Test fun forgettingAllowsEverythingAgain() {
+        recovery.stepDown(setOf("best"))
+        goUp()
+        recovery.stepDown(setOf("best"))
+        recovery.forget()
+        assertEquals(emptySet(), recovery.leftOut)
+        assertNull(recovery.waitNs)
+        recovery.stepDown(setOf("best"))
+        assertEquals(90, recovery.waitNs)
+    }
 }

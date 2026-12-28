@@ -12,7 +12,7 @@ val effect = AdaptiveShaderEffect(
         ShaderCandidate("RAVU-Lite", ravuLite),
         ShaderCandidate("Anime4K", anime4k),
     ),
-    targetFps = 24, // times the playback speed; fractions such as 23.976 are unreleased
+    targetFps = 24, // times the playback speed; fractions such as 23.976 and later changes are unreleased
     quality = ShaderQuality.BALANCED,
     maxMemoryMb = 256,
     targetSize = Size(2560, 1440),
@@ -43,9 +43,12 @@ From 720p to 1440p, with a short measurement of a cool device:
 
 At 24 fps both devices choose RAVU-Lite with `BALANCED` and CuNNy with `QUALITY`.
 
+- **Four pictures.** Next version: each shader is measured on a flat colour, a drawing with outlines, a detailed film
+  frame, and noise next to gradients. The slowest one counts. See [why](#why-one-colour-is-not-enough). The tables on this page are older and
+  were measured on a flat colour.
 - **First start.** Without `prepare`, the first video of each size measures candidates until one fits,
   which delays its first frame. No measurement begins after three seconds. Measuring all four shaders
-  above took 3.7 s on Mali and 5.6 s on Adreno, compilation included. Later starts read the
+  above took 3.7 s on Mali and 5.6 s on Adreno in 0.4.0, compilation included. With four pictures it is 4.9 s on Mali. Later starts read the
   saved times.
 - **Saved results** belong to the GPU, driver and system build, video and target size, shader, parameters,
   precision and `diagnostics` options. An app update removes them, and so does
@@ -60,7 +63,61 @@ At 24 fps both devices choose RAVU-Lite with `BALANCED` and CuNNy with `QUALITY`
   the last one in the list is taken. A heavier shader returns only after the player is prepared again, unless you
   turn on [quality recovery](#returning-to-the-heavier-shader).
 - **Timing.** Playback keeps GPU timing on, which costs about a millisecond per frame. Devices without
-  a [timing method](performance.md#gpu-profiling-and-memory-budget-020-fence-timing-since-030) react to heat only.
+  a [timing method](performance.md#gpu-profiling-and-memory-budget-020-fence-timing-since-030) react to heat only,
+  and to lost frames with the [feedback from ExoPlayer](#feedback-from-exoplayer).
+
+## Feedback from ExoPlayer
+
+**Next version.** The effect sees how long the GPU takes, but not what happens to a frame afterwards. In a run of ArtCNN on
+Adreno 730 the clip had 24 frames a second, the shader drew 12.4 and the screen showed 5.2. An optional artifact passes on what the player knows:
+
+```kotlin
+implementation("io.github.lindevhard:media3-usershader-exoplayer:<version>")
+```
+
+```kotlin
+player.setVideoEffects(listOf(effect))
+val feedback = ExoPlayerFeedback(player, effect)
+// Before player.release()
+feedback.close()
+```
+
+| From the player | What the effect does |
+| --- | --- |
+| `onDroppedVideoFrames` | At least a tenth of the frames lost for 10 seconds, over two or more reports in a row: a lighter shader takes over, with the reason `FRAMES_DROPPED` |
+| Playback speed | Sets `effect.targetFps` and chooses again after a second, with the reason `RATE_CHANGED` |
+| Frame rate of the video | The same. Without one in the container it is estimated from the frame times, but only while no frame is lost |
+| `VideoFrameMetadataListener` | Only counted, in `feedback.stats`: released and late frames, and how long before its time a frame is released |
+
+- **A busy GPU only.** Lost frames do not change the shader while the measured GPU time is below half of the frame time. Then
+  something else is slow, such as the decoder.
+- **Delay.** ExoPlayer reports dropped frames 50 at a time, so a small loss takes longer than 10 seconds to notice.
+- **A new speed** measures nothing. Call `prepare` before playback, or lighter shaders may have no known time. When `targetFps` falls,
+  shaders that were left out under load may run again.
+- **Released is not shown.** `VideoFrameMetadataListener` runs before a frame goes to the screen, and Android can still leave it
+  out. An app cannot count shown frames. The [playback test](../tools/sustained-playback/README.md) does it with the rights of `adb shell`.
+- **`onVideoFrameProcessingOffset` is not used.** Media3 1.11.2 never calls it for a player with video effects.
+  `stats.averageLeadUs` measures the same from the release times.
+- **One listener.** ExoPlayer has room for a single `VideoFrameMetadataListener`. Pass yours to `ExoPlayerFeedback`.
+
+With another player, call `effect.reportDroppedFrames(count, elapsedMs)` and set `effect.targetFps` yourself.
+
+## Why one colour is not enough
+
+A shader may leave flat areas early, and the GPU also handles a single colour faster. The time on a flat colour is
+then too good. Pixel 9 Pro XL (Mali-G715), 720p to 1440p, two short measurements each, in ms:
+
+| Shader | Flat | Drawing | Film | Noise | Real animation | Real film |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Test shader that skips flat areas | 0.9 | 4.2 | 11.2 | 11.4 | - | - |
+| FSRCNNX x2 8-0-4-1 | 13.0 / 10.8 | 14.2 / 13.2 | 17.1 / 17.8 | 15.3 / 15.2 | 16.2 / 15.6 | 18.4 / 17.8 |
+| CuNNy 2x12 DS | 24.1 / 26.2 | 24.2 / 24.6 | 24.7 / 26.0 | 24.0 / 25.7 | 23.7 / 24.7 | 24.3 / 25.0 |
+| RAVU-Lite r3 | 10.2 / 9.4 | 9.5 / 9.0 | 10.0 / 9.5 | 10.3 / 9.6 | 10.0 / 9.5 | 10.0 / 9.6 |
+
+The first row has one measurement. The four pictures are drawn by a small shader, because real frames would have to ship with the library. The real ones are the
+test frames of this repository, repeated to fill 720p. FSRCNNX needs up to 1.6 times as long as on a flat colour, and the drawn film frame comes
+close to the real one. For the other two the picture makes no clear difference: they vary more between two measurements.
+Adreno has not been measured yet.
 
 ## Several precisions of one shader
 

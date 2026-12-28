@@ -31,6 +31,13 @@ internal class QualityRecovery<T>(private val firstWaitNs: Long = WAIT_NS) {
         returned = true
     }
 
+    /** Allows everything again, because the earlier overloads say nothing about a longer frame time. */
+    fun forget() {
+        steps.clear()
+        failures = 0
+        returned = false
+    }
+
     internal companion object {
         const val WAIT_NS = 90_000_000_000
         const val MAX_FAILURES = 3

@@ -164,6 +164,11 @@ and a regression test for each confirmed resource leak.
   [`qualityRecoveryEnabled`](docs/adaptive.md#returning-to-the-heavier-shader).
 - [x] Collect sustained GPU times during playback next to the cold measurement:
   [`AdaptiveShaderEffect.profiles`](docs/adaptive.md#what-playback-adds-to-a-profile).
+- [x] Measure on four pictures instead of a flat colour, so that shaders with branches are not
+  [underestimated](docs/adaptive.md#why-one-colour-is-not-enough).
+- [x] React to frames that the player loses, to the playback speed and to the frame rate, in an optional
+  [ExoPlayer artifact](docs/adaptive.md#feedback-from-exoplayer).
+- [ ] Repeat the comparison of measured pictures and the ExoPlayer feedback on Adreno 730.
 - [ ] Use the sustained times in the choice. They cannot simply replace the cold ones: without any heat the median was
   up to 3.4 times as long on Adreno 730, probably because the GPU lowers its clock when there is time left.
 - [ ] Tune the recovery window and the required headroom on devices that are really hot, before it can become the default.

@@ -31,6 +31,8 @@ import com.rinwave.media3.usershader.internal.runtime.SwitchingShaderProgram
 import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
 import com.rinwave.media3.usershader.internal.runtime.resolveTargetSize
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
 
 /**
  * Chooses the shader for this device by itself: the first of [candidates] that its GPU can run
@@ -45,10 +47,14 @@ import java.io.File
  *
  * During playback the effect moves on to a lighter candidate when the GPU stays too slow for ten
  * seconds, or when Android reports severe heat for thirty. It returns to a heavier one only when the
- * player is prepared again, or with [qualityRecoveryEnabled]. Without GPU timing, see
- * [ShaderDiagnostics.gpuTimingMethod], only the heat counts.
+ * player is prepared again, when [targetFps] falls, or with [qualityRecoveryEnabled]. Without GPU timing, see
+ * [ShaderDiagnostics.gpuTimingMethod], only the heat counts, and the frames that the player lost.
  *
- * @param targetFps frames to draw per second: the frame rate of the video times the playback speed, such as 23.976
+ * The effect cannot see what happens to a frame after the shader. The optional artifact
+ * `media3-usershader-exoplayer` tells it about lost frames, the playback speed and the frame rate. For another
+ * player, call [reportDroppedFrames] and set [targetFps] yourself.
+ *
+ * @param targetFps the first value of [AdaptiveShaderEffect.targetFps]
  * @param config applies to all candidates. GPU timing is always on, whatever [ShaderConfig.profilingEnabled]
  *   says. A scaler, frame pacing or compute precision is rejected: the first two are not supported
  *   here, and the precision belongs to each [ShaderCandidate]
@@ -91,10 +97,19 @@ public class AdaptiveShaderEffect(
     private val candidates = candidates.toList()
     /** On first use, because telling the precisions apart takes a look at the source. */
     private val variants by lazy { this.candidates.flatMap { it.variants } }
-    private val frameNs = (1e9 / targetFps.also {
-        require(it.isFinite() && it > 0) { "targetFps must be positive, was $it" }
-    }).toLong()
-    private val limitNs = (frameNs * quality.frameShare).toLong()
+    private val losses = ConcurrentLinkedQueue<FrameLoss>()
+
+    /**
+     * Frames to draw per second: the frame rate of the video times the playback speed, such as 23.976. May change during
+     * playback, from any thread. Once a new value has lasted a second, the choice is made again from the saved
+     * times. Nothing is measured then, so call [prepare] before playback.
+     */
+    @Volatile public var targetFps: Double = checkedRate(targetFps)
+        set(value) { field = checkedRate(value) }
+
+    private val frameNs: Long get() = (1e9 / targetFps).toLong()
+
+    private fun limitNs(frameNs: Long) = (frameNs * quality.frameShare).toLong()
 
     /** As in [UserShaderGlEffect.outputBufferCount]. */
     @Volatile public var outputBufferCount: Int = config.outputBufferCount
@@ -143,6 +158,20 @@ public class AdaptiveShaderEffect(
     }
 
     /**
+     * Tells that the player lost [count] frames in the latest [elapsedMs] of playback, as in `onDroppedVideoFrames` of
+     * ExoPlayer's `AnalyticsListener`. When at least a tenth of the frames is lost for ten seconds, over two or more
+     * reports in a row, a lighter candidate takes over. This does not happen while the GPU is measured to be idle for more
+     * than half of the time, because then a lighter shader would not help.
+     *
+     * Do not report frames that were left out on purpose. May be called from any thread.
+     */
+    public fun reportDroppedFrames(count: Int, elapsedMs: Long) {
+        require(count >= 0 && elapsedMs >= 0) { "count and elapsedMs must not be negative" }
+        val now = System.nanoTime()
+        losses += FrameLoss(count, now - elapsedMs * 1_000_000, now)
+    }
+
+    /**
      * Measures every candidate for SDR video of this size, unless its result is known, and tells
      * which one a player would start with. Blocks for up to some seconds per candidate, so call
      * it on a worker thread, preferably while nothing is playing.
@@ -151,7 +180,7 @@ public class AdaptiveShaderEffect(
         val size = Size(inputWidth, inputHeight)
         val profiles = Profiles(context, useHdr = false)
         val results = variants.associateWith { profiles.known(it, size) ?: profiles.measure(it, size) }
-        return selection(SelectionReason.START, size, selectCandidate(variants, limitNs, diagnostics.maxGraphBytes, known = results::get))
+        return selection(SelectionReason.START, size, selectCandidate(variants, limitNs(frameNs), diagnostics.maxGraphBytes, known = results::get))
     }
 
     /**
@@ -173,6 +202,7 @@ public class AdaptiveShaderEffect(
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         val outputs = outputBufferCount
+        losses.clear()
         val session = Session(context, useHdr, outputs)
         return SwitchingShaderProgram(outputs, session::end, session::next)
     }
@@ -209,7 +239,7 @@ public class AdaptiveShaderEffect(
 
         fun key(variant: ShaderVariant, size: Size) = ShaderProfileStore.key(
             listOf(
-                measuredDriver.orEmpty(), "${size.width}x${size.height}", "$targetSize", "hdr=$useHdr",
+                "four inputs", measuredDriver.orEmpty(), "${size.width}x${size.height}", "$targetSize", "hdr=$useHdr",
                 diagnostics.run { "$passMergingEnabled $lumaPackingEnabled $directRenderingEnabled $narrowTargetsEnabled" },
             ) + variant.candidate.fingerprint(variant.precision),
         )
@@ -236,7 +266,12 @@ public class AdaptiveShaderEffect(
     private inner class Session(context: Context, private val useHdr: Boolean, private val outputs: Int) {
         private val profiles = Profiles(context, useHdr)
         private val power = context.getSystemService(PowerManager::class.java)
-        private val monitor = LoadMonitor(frameNs)
+        /** What the current choice was made for. */
+        private var chosenFrameNs = frameNs
+        private var newFrameNs = chosenFrameNs
+        private var newFrameSince = 0L
+        private var changedAt = 0L
+        private val monitor = LoadMonitor(chosenFrameNs)
         private val recorder = PlaybackRecorder(warmUpNs)
         private val recovery = QualityRecovery<ShaderVariant>(recoveryWaitNs)
         private val rejected = mutableMapOf<ShaderVariant, Measurement>()
@@ -263,7 +298,9 @@ public class AdaptiveShaderEffect(
                 else -> {
                     watch(now)
                     when {
+                        rateChanged(now) -> SelectionReason.RATE_CHANGED
                         active != null && monitor.overloaded(now) -> SelectionReason.SUSTAINED_LOAD
+                        active != null && monitor.losesFrames(now) -> SelectionReason.FRAMES_DROPPED
                         mayReturn(now) -> SelectionReason.RECOVERED
                         else -> return null
                     }
@@ -272,21 +309,27 @@ public class AdaptiveShaderEffect(
             replanning = previous != null
             plans.clear()
             memory.clear()
-            if (reason == SelectionReason.SUSTAINED_LOAD || reason == SelectionReason.REJECTED) recorder.overloaded()
+            val overloaded = reason == SelectionReason.SUSTAINED_LOAD || reason == SelectionReason.FRAMES_DROPPED
+            if (overloaded || reason == SelectionReason.REJECTED) recorder.overloaded()
             if (active != null) {
                 failure?.let { rejected[active] = Measurement.Unsupported(it) }
-                if (reason == SelectionReason.SUSTAINED_LOAD) leaveOut(active, size)
+                if (overloaded) leaveOut(active, size)
             }
             if (reason == SelectionReason.RECOVERED) recovery.undoStep()
             // A graph that is too large here may fit at another size.
             if (reason == SelectionReason.SIZE_CHANGED) rejected.clear()
+            val frameNs = frameNs
+            if (frameNs > chosenFrameNs && reason == SelectionReason.RATE_CHANGED) recovery.forget()
+            chosenFrameNs = frameNs
             failure = null
             this.size = size
             monitor.reset()
+            monitor.frameNs = frameNs
+            changedAt = now
 
             // Later on, a measurement would freeze the picture.
             val deadline = if (previous == null) now + MEASURE_NS else now
-            val reports = selectCandidate(variants, limitNs, diagnostics.maxGraphBytes, recovery.leftOut, { known(it, size) }) {
+            val reports = selectCandidate(variants, limitNs(frameNs), diagnostics.maxGraphBytes, recovery.leftOut, { known(it, size) }) {
                 if (System.nanoTime() >= deadline) null else profiles.measure(it, size).also { result -> remember(it, result, size) }
             }
             val selected = selection(reason, size, reports)
@@ -368,7 +411,26 @@ public class AdaptiveShaderEffect(
             return wait != null && monitor.calm(now, wait, timed = active != null && diagnostics.gpuTimingMethod != null)
         }
 
+        /** Waits a second, because a finger on a speed slider passes many values. */
+        private fun rateChanged(now: Long): Boolean {
+            val frameNs = frameNs
+            if (abs(frameNs - chosenFrameNs) < chosenFrameNs / 100) {
+                newFrameNs = chosenFrameNs
+                return false
+            }
+            if (frameNs != newFrameNs) {
+                newFrameNs = frameNs
+                newFrameSince = now
+            }
+            return now - newFrameSince >= RATE_NS
+        }
+
         private fun watch(now: Long) {
+            while (true) {
+                val loss = losses.poll() ?: break
+                // Partly about the shader before.
+                if (loss.startNs >= changedAt) monitor.dropped(loss.count, loss.startNs, loss.endNs)
+            }
             monitor.frame(now)
             recorder.frame(now)
             save(recorder.due(now))
@@ -390,11 +452,20 @@ public class AdaptiveShaderEffect(
         }
     }
 
+    private class FrameLoss(val count: Int, val startNs: Long, val endNs: Long)
+
     public companion object {
         private const val TAG = "UserShader"
 
         /** No measurement of a first start begins later than this. */
         private const val MEASURE_NS = 3_000_000_000
+
+        private const val RATE_NS = 1_000_000_000
+
+        private fun checkedRate(fps: Double): Double {
+            require(fps.isFinite() && fps > 0) { "targetFps must be positive, was $fps" }
+            return fps
+        }
 
         private fun store(context: Context) = ShaderProfileStore(File(context.codeCacheDir, "usershader-profiles/times"))
 

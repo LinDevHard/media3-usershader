@@ -125,7 +125,8 @@ player.setVideoEffects(listOf(effect))
 ```
 
 If none fits, the original frames are shown. [Automatic choice](docs/adaptive.md) describes the limits,
-the first start and what happens under lasting load.
+the first start, what happens under lasting load and the optional
+[feedback from ExoPlayer](docs/adaptive.md#feedback-from-exoplayer).
 
 ## Compatibility
 

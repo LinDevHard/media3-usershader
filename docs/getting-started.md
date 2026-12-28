@@ -35,7 +35,7 @@ aligned throughout your app. Bitmap processing does not require ExoPlayer.
 ### Local Maven build
 
 Run `./gradlew :publishToMavenLocal` from the desired checkout. The translator is
-`:translator:publishToMavenLocal`; Gradle then also needs NDK 28.2.13676358 and CMake 3.22.1. Use the version
+`:translator:publishToMavenLocal`, and the ExoPlayer feedback `:exoplayer:publishToMavenLocal`; Gradle then also needs NDK 28.2.13676358 and CMake 3.22.1. Use the version
 in its `build.gradle.kts` and add this to the consuming project's
 `dependencyResolutionManagement.repositories` block in `settings.gradle.kts`.
 
@@ -44,6 +44,7 @@ mavenLocal {
     content {
         includeModule("io.github.lindevhard", "media3-usershader")
         includeModule("io.github.lindevhard", "media3-usershader-translator")
+        includeModule("io.github.lindevhard", "media3-usershader-exoplayer")
     }
 }
 ```

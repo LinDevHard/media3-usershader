@@ -33,17 +33,18 @@ internal fun driverIdentity(): String = listOf(GL_VENDOR, GL_RENDERER, GL_VERSIO
 /**
  * Draws a few frames in a GL context of its own, which may be called on Media3's GL thread: the
  * caller's context is current again afterwards. [program] creates the program to measure from
- * the diagnostics and the callback it gets.
+ * the diagnostics and the callback it gets. The result is the time of the slowest of [inputs].
  */
 internal fun measureShader(
     input: Size,
     program: (ShaderDiagnostics, (ShaderGraphRuntimeStats) -> Unit) -> UserShaderProgram,
+    inputs: () -> List<MeasuredInput> = ::sampleInputs,
     configure: ShaderDiagnostics.() -> Unit,
 ): Measurement {
     val egl = OffscreenEgl.create() ?: return Measurement.Unsupported("no OpenGL ES 3 context")
     try {
         if (!egl.makeCurrent()) return Measurement.Unsupported("the offscreen context cannot be used")
-        return draw(input, program, ShaderDiagnostics().apply(configure).apply { profilingEnabled = true })
+        return draw(input, program, inputs, ShaderDiagnostics().apply(configure).apply { profilingEnabled = true })
     } catch (e: GpuContextLostException) {
         return Measurement.Unsupported(e.message.orEmpty(), final = true)
     } catch (e: UserShaderException) {
@@ -61,11 +62,10 @@ internal fun measureShader(
 private fun draw(
     input: Size,
     create: (ShaderDiagnostics, (ShaderGraphRuntimeStats) -> Unit) -> UserShaderProgram,
+    inputs: () -> List<MeasuredInput>,
     diagnostics: ShaderDiagnostics,
 ): Measurement {
     lateinit var stats: ShaderGraphRuntimeStats
-    val gpu = mutableListOf<Long>()
-    diagnostics.onGraphSample = { gpu += it }
     val program = create(diagnostics) { stats = it }
     val output = program.configure(input.width, input.height)
     val memory = diagnostics.plannedMemory?.totalBytes ?: 0
@@ -81,24 +81,53 @@ private fun draw(
     for ((framebuffer, texture) in framebuffers.zip(listOf(source, target))) {
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0)
-        glClearColor(0.3f, 0.5f, 0.8f, 1f)
-        glClear(GL_COLOR_BUFFER_BIT)
     }
     GlUtil.checkGlError()
 
-    val wall = mutableListOf<Long>()
-    val start = System.nanoTime()
-    while (!isMeasured(wall.size, System.nanoTime() - start)) {
+    val pictures = inputs()
+    fun show(picture: MeasuredInput) {
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[0])
+        glViewport(0, 0, input.width, input.height)
+        picture.draw()
+        glFinish()
+        GlUtil.checkGlError()
+    }
+    var frames = 0
+    fun frame(): FrameTime {
         val begin = System.nanoTime()
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[1])
-        program.drawFrame(source, wall.size * 41_667L)
+        program.drawFrame(source, frames++ * 41_667L)
         glFinish()
-        wall += System.nanoTime() - begin
+        val wall = System.nanoTime() - begin
+        return FrameTime(program.pollGpuTimeNs(), wall)
     }
-    program.pollGpuTimeNs()
+
+    val start = System.nanoTime()
+    show(pictures.first())
+    val warmUp = mutableListOf<FrameTime>()
+    while (!isWarm(warmUp.size, System.nanoTime() - start)) warmUp += frame()
+    fun measure(picture: MeasuredInput): List<FrameTime> {
+        show(picture)
+        val begin = System.nanoTime()
+        val own = mutableListOf<FrameTime>()
+        while (!isMeasured(own.size, System.nanoTime() - begin)) own += frame()
+        return own
+    }
+    val times = LinkedHashMap<String, List<FrameTime>>()
+    for (picture in pictures) {
+        if (isHopeless(System.nanoTime() - start)) break
+        times[picture.name] = measure(picture)
+    }
+    var typical = typicalTimes(times.ifEmpty { mapOf(pictures.first().name to warmUp.takeLast(1)) })
+    // The slowest picture decides, so a disturbance during its few frames must not.
+    val slowest = pictures.first { it.name == typical.maxBy { (_, time) -> time }.key }
+    if (!isHopeless(System.nanoTime() - start)) {
+        val again = typicalTimes(mapOf(slowest.name to measure(slowest))).getValue(slowest.name)
+        typical = typical + (slowest.name to minOf(again, typical.getValue(slowest.name)))
+    }
     GlUtil.checkGlError()
     program.release()
-    return Measurement.Timed(typicalTime(if (gpu.size * 2 >= wall.size) gpu else wall), memory)
+    return Measurement.Timed(typical.values.max(), memory, typical)
 }
 
 private fun texture(format: Int, size: Size): Int {
@@ -113,13 +142,31 @@ private fun texture(format: Int, size: Size): Int {
     return id[0]
 }
 
-/** Up to 30 frames in half a second. A slow shader gets eight, and a hopeless one stops after a second. */
-internal fun isMeasured(frames: Int, elapsedNs: Long): Boolean = when {
+/** [gpu] is null when no sample arrived for the frame. */
+internal class FrameTime(val gpu: Long?, val wall: Long)
+
+/** While it warms up, the GPU raises its clock. */
+internal fun isWarm(frames: Int, elapsedNs: Long): Boolean = when {
     frames == 0 -> false
-    elapsedNs >= 1_000_000_000 -> true
-    elapsedNs >= 500_000_000 -> frames >= 8
-    else -> frames >= 30
+    isHopeless(elapsedNs) -> true
+    elapsedNs >= 250_000_000 -> frames >= 4
+    else -> frames >= 15
 }
 
-/** The median of the second half: during the first one the GPU raises its clock. */
-internal fun typicalTime(times: List<Long>): Long = times.drop(times.size / 2).sorted().let { it[it.size / 2] }
+/** Whether one picture has been drawn often enough: eight times, or twice with a slow shader. */
+internal fun isMeasured(frames: Int, elapsedNs: Long): Boolean =
+    frames >= 8 || frames >= 2 && elapsedNs >= 100_000_000
+
+/** No further picture is measured after this time. The shader is far too slow for video anyway. */
+internal fun isHopeless(elapsedNs: Long): Boolean = elapsedNs >= 1_500_000_000
+
+/**
+ * The median for each picture, of two frames the shorter time. GPU and wall times are never compared with
+ * each other: the wall times count for all pictures when half of the GPU samples of one are missing.
+ */
+internal fun typicalTimes(times: Map<String, List<FrameTime>>): Map<String, Long> {
+    val gpu = times.mapValues { (_, frames) -> frames.mapNotNull { it.gpu } }
+    val complete = gpu.all { (name, samples) -> samples.isNotEmpty() && samples.size * 2 >= times.getValue(name).size }
+    val chosen = if (complete) gpu else times.mapValues { (_, frames) -> frames.map { it.wall } }
+    return chosen.mapValues { (_, samples) -> samples.sorted().let { it[(it.size - 1) / 2] } }
+}

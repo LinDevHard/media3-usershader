@@ -24,7 +24,7 @@ freeze the screen for seconds. To include them, add
 ./gradlew :dokkaGenerate
 ```
 
-[Dokka](https://kotl.in/dokka) writes the reference of the library and the translator to `build/dokka/html`. The
+[Dokka](https://kotl.in/dokka) writes the reference of the library, the translator and the ExoPlayer feedback to `build/dokka/html`. The
 [docs workflow](../.github/workflows/docs.yml) builds it for every pull request and publishes `main` to
 [GitHub Pages](https://lindevhard.github.io/media3-usershader/), so the site may describe API that is not released yet.
 The first page comes from `src/main/dokka.md`. In public KDoc, link only to public names: a link to a private

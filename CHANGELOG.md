@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the optional artifact `media3-usershader-exoplayer`. `ExoPlayerFeedback` tells `AdaptiveShaderEffect` about dropped frames, the playback speed and the frame rate of the video. A lighter shader now also takes over when the player keeps losing frames although the GPU time fits or cannot be measured. [What it does](docs/adaptive.md#feedback-from-exoplayer).
+- `AdaptiveShaderEffect.targetFps` can change during playback, and `reportDroppedFrames` takes lost frames from any player. `SelectionReason` has the new values `FRAMES_DROPPED` and `RATE_CHANGED`.
+- `AdaptiveShaderEffect` measures each shader on four pictures instead of one flat colour, and the slowest counts. Shaders that skip flat areas looked much faster than they are. Saved times are measured again. [Comparison with real frames](docs/adaptive.md#why-one-colour-is-not-enough).
 - Add `diagnostics.snapshot()`, which returns all results of the running graph as one immutable object and never mixes two graphs. [Example](docs/performance.md#what-was-really-optimized-040).
 - Add `ShaderConfig`, one immutable object with the settings of `UserShaderGlEffect`, `UserShaderImageProcessor` and `AdaptiveShaderEffect`. The existing constructors and properties still work. `UserShaderImageProcessor` can now lower the compute precision. [Example](docs/configuration.md#shaderconfig-unreleased).
 - Add `ShaderDocument.withParameters`, which sets the parameters of one file of a chain and rejects unknown names, and `ShaderDocument.merge(first, second, …)`. The list of maps for `merge` still works. [Example](docs/shader-chains.md).

@@ -76,4 +76,50 @@ class LoadMonitorTest {
         monitor.reset()
         assertFalse(play(9, { 50 }))
     }
+
+    /** Plays while the player reports the share of lost frames every [every] seconds. */
+    private fun lose(seconds: Int, share: Double, every: Int = 4, gpuMs: Long = 30) {
+        repeat(seconds / every) {
+            val start = now
+            play(every, { gpuMs })
+            monitor.dropped((every * 25 * share).toInt(), start, now)
+        }
+    }
+
+    @Test fun lastingLossCountsAlthoughTheGpuTimeFits() {
+        lose(8, 0.5)
+        assertFalse(monitor.losesFrames(now))
+        lose(4, 0.5)
+        assertTrue(monitor.losesFrames(now))
+        assertFalse(monitor.overloaded(now))
+        monitor.reset()
+        assertFalse(monitor.losesFrames(now))
+    }
+
+    @Test fun fewLostFramesOrOneStutterDoNotCount() {
+        lose(60, 0.05)
+        assertFalse(monitor.losesFrames(now))
+        lose(20, 0.2, every = 20)
+        assertFalse(monitor.losesFrames(now))
+        lose(8, 0.0)
+        lose(8, 0.5)
+        assertFalse(monitor.losesFrames(now))
+    }
+
+    @Test fun anIdleGpuIsNotToBlame() {
+        lose(20, 0.5, gpuMs = 10)
+        assertFalse(monitor.losesFrames(now))
+        assertFalse(calm(10))
+    }
+
+    @Test fun lossCountsWithoutGpuTimes() {
+        repeat(3) { monitor.dropped(50, it * 4_000_000_000L, (it + 1) * 4_000_000_000L) }
+        assertTrue(monitor.losesFrames(12_000_000_000))
+        assertFalse(monitor.losesFrames(50_000_000_000))
+    }
+
+    @Test fun reportsMustFollowOneAnother() {
+        repeat(4) { monitor.dropped(50, it * 8_000_000_000L, it * 8_000_000_000L + 4_000_000_000L) }
+        assertFalse(monitor.losesFrames(28_000_000_000))
+    }
 }

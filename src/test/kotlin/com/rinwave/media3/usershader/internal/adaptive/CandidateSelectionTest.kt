@@ -161,12 +161,26 @@ class CandidateSelectionTest {
 
     @Test fun measuringEnds() {
         val ms = 1_000_000L
-        assertFalse(isMeasured(0, 9000 * ms))
-        assertTrue(isMeasured(1, 1000 * ms))
-        assertFalse(isMeasured(7, 600 * ms))
-        assertTrue(isMeasured(8, 600 * ms))
-        assertTrue(isMeasured(30, 60 * ms))
-        assertEquals(5, typicalTime(listOf(90, 80, 5, 6, 4)))
-        assertEquals(7, typicalTime(listOf(7)))
+        assertFalse(isWarm(0, 9000 * ms))
+        assertTrue(isWarm(15, 60 * ms))
+        assertFalse(isWarm(3, 300 * ms))
+        assertTrue(isWarm(4, 300 * ms))
+        assertTrue(isWarm(1, 1500 * ms))
+        assertFalse(isMeasured(1, 9000 * ms))
+        assertFalse(isMeasured(7, 60 * ms))
+        assertTrue(isMeasured(8, 60 * ms))
+        assertTrue(isMeasured(2, 160 * ms))
+    }
+
+    private fun frames(vararg times: Pair<Long?, Long>) = times.map { (gpu, wall) -> FrameTime(gpu, wall) }
+
+    @Test fun everyPictureHasItsOwnTime() {
+        val times = mapOf("flat" to frames(5L to 9L, 4L to 9L, 90L to 99L), "film" to frames(8L to 11L, 7L to 10L))
+        assertEquals(mapOf("flat" to 5L, "film" to 7L), typicalTimes(times))
+    }
+
+    @Test fun missingGpuTimesAreReplacedForAllPictures() {
+        val times = mapOf("flat" to frames(5L to 9L, 5L to 9L), "film" to frames(null to 11L, null to 12L, 1L to 13L))
+        assertEquals(mapOf("flat" to 9L, "film" to 12L), typicalTimes(times))
     }
 }

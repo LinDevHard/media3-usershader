@@ -172,6 +172,12 @@ public enum class SelectionReason {
 
     /** A heavier shader returns after an overload, see [AdaptiveShaderEffect.qualityRecoveryEnabled]. */
     RECOVERED,
+
+    /** The player kept losing frames, see [AdaptiveShaderEffect.reportDroppedFrames]. */
+    FRAMES_DROPPED,
+
+    /** [AdaptiveShaderEffect.targetFps] changed. */
+    RATE_CHANGED,
 }
 
 /** What [AdaptiveShaderEffect] decided. Without a [candidate] the original frames are shown. */

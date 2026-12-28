@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "media3-usershader"
-include(":demo", ":translator")
+include(":demo", ":translator", ":exoplayer")

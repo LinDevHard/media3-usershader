@@ -64,7 +64,7 @@ kotlin {
     explicitApi()
 }
 
-// `./gradlew :dokkaGenerate` writes one site for both artifacts to build/dokka/html.
+// `./gradlew :dokkaGenerate` writes one site for all artifacts to build/dokka/html.
 allprojects {
     plugins.withId("org.jetbrains.dokka") {
         configure<org.jetbrains.dokka.gradle.DokkaExtension> {
@@ -85,6 +85,7 @@ dokka { moduleName.set("Media3 UserShader") }
 dependencies {
     dokka(project)
     dokka(project(":translator"))
+    dokka(project(":exoplayer"))
 
     api("androidx.media3:media3-effect:1.11.2")
     api("androidx.media3:media3-common:1.11.2")
@@ -103,11 +104,11 @@ extra["pomDescription"] =
 apply(from = "gradle/publish.gradle.kts")
 
 tasks.register<Zip>("centralBundle") {
-    for (artifact in listOf(project, project(":translator"))) {
+    for (artifact in listOf(project, project(":translator"), project(":exoplayer"))) {
         dependsOn("${artifact.path.removeSuffix(":")}:publishReleasePublicationToStagingRepository")
     }
     from(layout.buildDirectory.dir("staging")) {
-        for (name in listOf(project.name, "${project.name}-translator")) {
+        for (name in listOf(project.name, "${project.name}-translator", "${project.name}-exoplayer")) {
             include("io/github/lindevhard/$name/${project.version}/**")
         }
     }
