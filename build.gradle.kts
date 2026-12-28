@@ -6,6 +6,7 @@ plugins {
     id("com.android.library") version "9.5.3"
     `maven-publish`
     signing
+    id("org.jetbrains.dokka") version "2.3.1"
 }
 
 group = "io.github.lindevhard"
@@ -63,7 +64,28 @@ kotlin {
     explicitApi()
 }
 
+// `./gradlew :dokkaGenerate` writes one site for both artifacts to build/dokka/html.
+allprojects {
+    plugins.withId("org.jetbrains.dokka") {
+        configure<org.jetbrains.dokka.gradle.DokkaExtension> {
+            moduleVersion.set("main")
+            dokkaSourceSets.configureEach {
+                includes.from("src/main/dokka.md")
+                sourceLink {
+                    localDirectory.set(rootDir)
+                    remoteUrl("https://github.com/LinDevHard/media3-usershader/blob/main")
+                    remoteLineSuffix.set("#L")
+                }
+            }
+        }
+    }
+}
+dokka { moduleName.set("Media3 UserShader") }
+
 dependencies {
+    dokka(project)
+    dokka(project(":translator"))
+
     api("androidx.media3:media3-effect:1.11.2")
     api("androidx.media3:media3-common:1.11.2")
 

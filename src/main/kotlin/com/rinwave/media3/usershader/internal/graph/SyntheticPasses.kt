@@ -83,7 +83,7 @@ internal object SyntheticPasses {
     // LUMA has the size of the output. Adreno misses the centre of the texel a little when it filters.
     private const val MERGE_LUMA = "texelFetch(LUMA_raw, ivec2(gl_FragCoord.xy), 0).x"
 
-    /** The channel of a 2x2 block that [packedLuma] stored in one texel. */
+    /** The channel of a 2x2 block that [com.rinwave.media3.usershader.internal.optimization.packedLuma] stored in one texel. */
     private const val UNPACK_LUMA =
         "texelFetch(LUMA_raw, ivec2(gl_FragCoord.xy) / 2, 0)[2 * (int(gl_FragCoord.y) & 1) + (int(gl_FragCoord.x) & 1)]"
 

@@ -28,7 +28,7 @@ internal data class RuntimeCapabilities(
     val sharedMemoryLimit: Int = Int.MAX_VALUE,
     /** Invocations per workgroup above which heavy passes get slow on this GPU, see [WorkgroupSize]. */
     val workgroupThreads: Int = Int.MAX_VALUE,
-    /** Texture reads up to which merging fragment passes pays off on this GPU, see [merged]. */
+    /** Texture reads up to which merging fragment passes pays off on this GPU, see [com.rinwave.media3.usershader.internal.optimization.merged]. */
     val mergedReads: Int = PassMerging.READS,
     /** `R16F` and `RG16F` framebuffers work, also next to an `RGBA16F` one. */
     val narrowTargets: Boolean = true,
