@@ -11,15 +11,15 @@ import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
  * A single [GlEffect] for Media3 that hides a whole multi-pass mpv user-shader
  * render graph behind one effect.
  *
- * [document] — the already-parsed chain (possibly several `.glsl` files merged
+ * `document` — the already-parsed chain (possibly several `.glsl` files merged
  * in order, e.g. Clamp→Denoise→Restore→Upscale for Anime4K). An empty document
  * makes the effect a no-op.
  *
- * [paramValues] — `//!PARAM` initial overrides by name. Use [parameters] for live updates.
+ * `paramValues` — `//!PARAM` initial overrides by name. Use [parameters] for live updates.
  *
  * [ShaderConfig] — everything else that can be set. The properties below start with its values.
  *
- * [targetSize] — the size the video is finally shown at (mpv's target/display
+ * `targetSize` — the size the video is finally shown at (mpv's target/display
  * rect). It is the `OUTPUT` pseudo-texture for `//!WHEN`/`//!WIDTH` expressions
  * and the `target_size` uniform, so upscalers gated on "output larger than
  * the source" skip themselves when the screen is not bigger. Null means
@@ -27,7 +27,7 @@ import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
  * gate open. It is fixed for the effect's lifetime. The frame itself gets this
  * size only with a [scaler].
  *
- * [onConfigured] runs on the Media3 GL thread each time the graph is (re)built.
+ * `onConfigured` runs on the Media3 GL thread each time the graph is (re)built.
  */
 @UnstableApi
 public class UserShaderGlEffect(

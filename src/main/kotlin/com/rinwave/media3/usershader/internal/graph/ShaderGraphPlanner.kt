@@ -23,7 +23,7 @@ internal data class PlannedPass(
     val stage: String,
     val outWidth: Int,
     val outHeight: Int,
-    /** Another texture written by the same draw, see [merged]. */
+    /** Another texture written by the same draw, see [com.rinwave.media3.usershader.internal.optimization.merged]. */
     val second: SecondOutput? = null,
     /** The planned passes that a merged one replaces, otherwise empty. */
     val parts: List<PlannedPass> = emptyList(),

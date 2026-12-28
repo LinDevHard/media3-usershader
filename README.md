@@ -12,7 +12,7 @@ contains no native libraries or bundled shader packs. An optional
 **Requirements** · Android 8.0 (API 26) or newer · OpenGL ES 3.0 with renderable
 RGBA16F textures · ES 3.1 for compute, image storage, SSBOs and texture gather.
 
-[Getting started](docs/getting-started.md) · [Video](docs/video.md) · [Images](docs/images.md) · [Shader chains](docs/shader-chains.md) · [Automatic choice](docs/adaptive.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+[Getting started](docs/getting-started.md) · [Video](docs/video.md) · [Images](docs/images.md) · [Shader chains](docs/shader-chains.md) · [Automatic choice](docs/adaptive.md) · [Configuration](docs/configuration.md) · [Performance](docs/performance.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [API reference](https://lindevhard.github.io/media3-usershader/) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 <img src="docs/demo.png" width="280" alt="Shader Lab showing the original sunset on the left and Moonlight on the right">
 

@@ -2,6 +2,7 @@ plugins {
     id("com.android.library")
     `maven-publish`
     signing
+    id("org.jetbrains.dokka")
 }
 
 group = rootProject.group
@@ -42,6 +43,8 @@ android {
 kotlin {
     explicitApi()
 }
+
+dokka { moduleName.set("Media3 UserShader Translator") }
 
 dependencies {
     api(project(":"))

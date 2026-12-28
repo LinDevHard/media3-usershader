@@ -159,7 +159,7 @@ public class AdaptiveShaderEffect(
      * playback has added after its first 30 seconds. Measures nothing. Playback saves about once a minute
      * and shortly after the player is released. Reads a file, so call it on a worker thread.
      *
-     * Only playback with the current [targetSize] and [diagnostics] options counts, and [clearProfiles]
+     * Only playback with the current target size and [diagnostics] options counts, and [clearProfiles]
      * forgets it. Nothing leaves the device.
      */
     public fun profiles(context: Context, inputWidth: Int, inputHeight: Int, useHdr: Boolean = false): List<ShaderProfile> {
