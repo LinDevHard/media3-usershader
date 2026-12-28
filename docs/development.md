@@ -1,0 +1,66 @@
+# Development and tests
+
+The [device tests](../src/androidTest/kotlin/com/rinwave/media3/usershader/)
+cover bitmap processing, fallback and EGL state. The [oracle cases](../src/androidTest/assets/oracle-cases.txt)
+specify which shaders are checked against libplacebo reference images and
+which are checked for geometry. To regenerate the references, see
+[make-fixtures.sh](../tools/shader-oracle/make-fixtures.sh).
+
+Run these commands from the repository root.
+
+```bash
+./gradlew testDebugUnitTest lintRelease
+./gradlew connectedDebugAndroidTest
+```
+
+The second command needs a connected Android device or emulator and covers
+the actual GL path. The GPU reset tests are skipped by default because they can
+freeze the screen for seconds. To include them, add
+`-Pandroid.testInstrumentationRunnerArguments.gpuReset=true`.
+
+## Versioning
+
+We follow [Semantic Versioning 2.0.0](https://semver.org/) for the public Kotlin
+API and documented shader behavior. The library and Sakuro version independently.
+The Maven version is `MAJOR.MINOR.PATCH`. Annotated Git tags add a leading `v`.
+
+| Change | Next version from 0.4.1 |
+| --- | --- |
+| Compatible fix or internal optimization | 0.4.2 |
+| Compatible API addition or deprecation | 0.5.0 |
+| Breaking change during initial development | 0.5.0 with migration notes |
+
+Version 1.0.0 marks a stable public API. From then on, breaking changes require
+a major increment. Reset lower components to zero when increasing a major or
+minor component. Never move a published tag or replace an artifact.
+
+Collect pending changes under `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md).
+For a release, set the Gradle version, update it in [README.md](../README.md), [getting-started.md](getting-started.md)
+and on this page, rename that section to the exact version
+and run `./gradlew verifyReleaseVersion -PreleaseTag=v0.4.1` with the intended tag.
+The Central workflow accepts stable numeric versions only. Verify the tagged
+commit and publish the GitHub release after Central accepts the upload.
+
+## Publishing
+
+The [Android library workflow](../.github/workflows/android.yml) checks pull requests,
+main and version tags. It runs JVM tests and release lint, builds the instrumentation
+APK and stages the Maven publication. Run the GL tests on a device before release.
+
+For automated publishing, configure the `maven-central` GitHub environment with
+`SIGNING_KEY` (ASCII-armored private key), `SIGNING_PASSWORD`, `CENTRAL_USERNAME`
+and `CENTRAL_PASSWORD` (the two fields of a Central Portal user token).
+Restrict the environment to trusted release tags. Trigger the workflow manually
+on the matching tag, e.g. `gh workflow run android.yml --ref v0.4.1 -f release=true`.
+This requests **automatic, permanent publication** after validation.
+A successful upload records a deployment ID in the job summary. Check the
+Central Portal for the final publication status before retrying.
+
+### Local alternative
+
+Verify the namespace `io.github.lindevhard` in the [Central Portal](https://central.sonatype.com/publishing/namespaces).
+Publish the OpenPGP public key to a supported keyserver. Load the ASCII-armored
+private key into `SIGNING_KEY` and its passphrase into `SIGNING_PASSWORD` via a
+secret manager. Run `./gradlew clean testDebugUnitTest centralBundle`, then upload
+`build/central.zip` at https://central.sonatype.com/publishing/deployments and
+publish after validation. Never commit credentials.

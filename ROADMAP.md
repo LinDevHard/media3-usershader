@@ -147,7 +147,7 @@ and a regression test for each confirmed resource leak.
 - [ ] Shorten the very first start. ArtCNN C4F16 needs 1.6 s on Mali-G715 and 2.8 s on
   Adreno 730, nearly all of it in the driver. Try compiling before playback or in parallel.
 - [x] Run post-scale hooks at the target size, with a selectable
-  [scaler](README.md#output-scaling-040) between `PREKERNEL` and `POSTKERNEL`.
+  [scaler](docs/video.md#output-scaling-040) between `PREKERNEL` and `POSTKERNEL`.
 - [ ] Allow `//!BUFFER` in fragment passes where the GPU reports support (5 files), and
   store `r16f` images as `r32f` (4 files).
 - [x] Merge neighbouring fragment passes, opt-in with `diagnostics.passMergingEnabled`.
@@ -159,11 +159,11 @@ and a regression test for each confirmed resource leak.
   filtering when the planes are merged. [Results on both GPUs](docs/luma-packing.md).
   ArtCNN C4F16 could skip its last pass the same way, but gains only about 1 %.
 - [x] Choose among shaders by measuring them, within a frame time and memory budget, and switch
-  down under sustained pressure: [`AdaptiveShaderEffect`](README.md#automatic-shader-choice-040).
+  down under sustained pressure: [`AdaptiveShaderEffect`](docs/adaptive.md).
 - [x] Switch back to the heavier shader after a recovery window, without going back and forth, opt-in with
-  [`qualityRecoveryEnabled`](README.md#returning-to-the-heavier-shader).
+  [`qualityRecoveryEnabled`](docs/adaptive.md#returning-to-the-heavier-shader).
 - [x] Collect sustained GPU times during playback next to the cold measurement:
-  [`AdaptiveShaderEffect.profiles`](README.md#what-playback-adds-to-a-profile).
+  [`AdaptiveShaderEffect.profiles`](docs/adaptive.md#what-playback-adds-to-a-profile).
 - [ ] Use the sustained times in the choice. They cannot simply replace the cold ones: without any heat the median was
   up to 3.4 times as long on Adreno 730, probably because the GPU lowers its clock when there is time left.
 - [ ] Tune the recovery window and the required headroom on devices that are really hot, before it can become the default.
