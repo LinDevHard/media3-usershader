@@ -15,20 +15,21 @@ internal class TargetLayout(val slots: IntArray, val channels: IntArray) {
 /**
  * Plans the targets, with `R16F` and `RG16F` instead of `RGBA16F` where [narrow] and the source allow it. A narrow
  * texture cannot be reused for a wide result, so a target goes back to `RGBA16F` where the graph would otherwise
- * need more memory than before.
+ * need more memory than before. Without [reuse] every write has a texture of its own.
  */
-internal fun GraphPlan.targetLayout(document: ShaderDocument, narrow: Boolean, direct: Boolean): TargetLayout {
+internal fun GraphPlan.targetLayout(document: ShaderDocument, narrow: Boolean, direct: Boolean, reuse: Boolean = true): TargetLayout {
     val complete = completeWrites()
-    val plain = TargetLayout(targetSlots(complete = complete), wideChannels())
+    val reusable = if (reuse) complete else complete.map { false }
+    val plain = TargetLayout(targetSlots(complete = reusable), wideChannels())
     if (!narrow) return plain
     fun bytes(layout: TargetLayout) = estimateMemory(layout.slots, document, emptySet(), direct, layout.channels).targetBytes
     val limit = bytes(plain)
     val channels = neededChannels(document, complete)
-    var best = TargetLayout(targetSlots(channels, complete), channels)
+    var best = TargetLayout(targetSlots(channels, reusable), channels)
     while (bytes(best) > limit) {
         best = channels.indices.filter { best.channels[it] < 4 }.map { write ->
             val wider = best.channels.copyOf().also { it[write] = 4 }
-            TargetLayout(targetSlots(wider, complete), wider)
+            TargetLayout(targetSlots(wider, reusable), wider)
         }.minByOrNull(::bytes)?.takeIf { bytes(it) < bytes(best) } ?: return plain
     }
     return best

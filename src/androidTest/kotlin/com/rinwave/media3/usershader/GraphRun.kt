@@ -5,25 +5,30 @@ package com.rinwave.media3.usershader
 import android.opengl.GLES30.*
 import androidx.media3.common.util.Size
 import com.rinwave.media3.usershader.internal.gl.OffscreenEgl
+import com.rinwave.media3.usershader.internal.graph.RuntimeCapabilities
 import com.rinwave.media3.usershader.internal.runtime.UserShaderProgram
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Copies into the output by default, because the direct path rounds differently on Adreno. */
 internal class GraphRun(
-document: ShaderDocument, width: Int, height: Int, direct: Boolean = false, options: ShaderDiagnostics.() -> Unit,
+document: ShaderDocument, width: Int, height: Int, direct: Boolean = false,
+    target: Size = Size(width * 2, height * 2), scaler: ShaderScaler? = null,
+    precision: ComputePrecision = ComputePrecision.HIGH, capabilities: () -> RuntimeCapabilities = RuntimeCapabilities::probe,
+    options: ShaderDiagnostics.() -> Unit,
 ) : AutoCloseable {
     var passes = emptyList<String>()
     var reason: String? = null
     val diagnostics = ShaderDiagnostics().apply(options)
     private val program = UserShaderProgram(
-        document, Size(width * 2, height * 2), diagnostics = diagnostics, allowDirect = direct,
+        document, target, diagnostics = diagnostics, allowDirect = direct,
+        precision = precision, scaler = { scaler }, probe = capabilities,
     ) { stats ->
         passes = stats.passes.map { it.description }
         reason = stats.degradedReason
     }
     private val start = System.nanoTime()
-    private val size = program.configure(width, height)
+    val size = program.configure(width, height)
     val buildMs = (System.nanoTime() - start) / 1e6
     val mebibytes get() = (diagnostics.plannedMemory?.totalBytes ?: 0) shr 20
     private val texture = IntArray(1)

@@ -183,6 +183,9 @@ public class ShaderDiagnostics internal constructor() {
      */
     @Volatile public var narrowTargetsEnabled: Boolean = true
 
+    /** Off only in tests, which compare the picture with one where every pass has a texture of its own. */
+    @Volatile internal var targetReuseEnabled: Boolean = true
+
     /** How many textures of the running graph hold one or two channels, see [narrowTargetsEnabled]. */
     @Volatile public var narrowTargetCount: Int = 0
         internal set

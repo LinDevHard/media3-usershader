@@ -31,6 +31,9 @@ Priorities draw on two sets of measurements from December 2026:
   edge errors, with separate tolerances for each shader.
 - [x] Test on a device that compute positions follow the output size, not the input size.
 - [x] Check which passes ran, and save a difference image when a comparison fails.
+- [x] Compare the picture before and after [each optimization](docs/development.md#pictures-before-and-after-optimizations)
+  on every reference case. Passes on Mali-G715.
+- [ ] Run that comparison on Adreno 730.
 - [x] Add the survey runner to [tools/shader-survey](tools/shader-survey/README.md).
 - [x] Rerun the surveyed chroma and `//!OFFSET` files with the 4:2:0 and unshifted references.
 
@@ -72,7 +75,7 @@ Priorities draw on two sets of measurements from December 2026:
 
 [tools/release-check](tools/release-check/README.md) does all three. CI runs it without a device.
 
-- [x] Compare public Kotlin and JVM signatures with the previous release.
+- [x] Compare public Kotlin and JVM signatures of every published artifact with the previous release.
 - [x] Compile a consumer against the staged AAR and run an old client unchanged.
 - [x] Check that the published POM and AAR resolve together.
 

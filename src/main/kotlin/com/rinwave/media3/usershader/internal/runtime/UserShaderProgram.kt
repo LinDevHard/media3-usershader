@@ -85,6 +85,8 @@ internal class UserShaderProgram(
     private val programCache: () -> ShaderProgramCache? = { null },
     /** Resizes to [targetSize], so it needs one. */
     private val scaler: () -> ShaderScaler? = { null },
+    /** Tests turn the workarounds for one GPU on or off on another. */
+    private val probe: () -> RuntimeCapabilities = RuntimeCapabilities::probe,
     private val trace: ShaderTrace? = if (diagnostics.tracingEnabled) ShaderTrace() else null,
     private val onConfigured: (ShaderGraphRuntimeStats) -> Unit = {},
 ) : BaseGlShaderProgram(HIGH_PRECISION, outputBufferCount) {
@@ -163,7 +165,7 @@ internal class UserShaderProgram(
 
     /** Plans, compiles and allocates the graph for the current input size. */
     private fun build() {
-        val caps = RuntimeCapabilities.probe()
+        val caps = probe()
         val target = resolveTargetSize(inputWidth, inputHeight, targetSize)
         plan = ShaderGraphPlanner.plan(
             document,

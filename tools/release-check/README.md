@@ -3,9 +3,13 @@
 `check.sh` compares the library in this checkout with the latest release on Maven Central, as an app
 sees it:
 
-1. **Signatures.** Every public Kotlin and JVM declaration of the release must still exist unchanged.
-   New ones are listed. The comparison is written to `build/api/`. A new value of an existing enum is allowed
-   only in a new minor version and when the [migration guide](../../docs/migration.md) names it.
+1. **Signatures.** Every public Kotlin and JVM declaration of the release must still exist unchanged, in the library,
+   the translator and the ExoPlayer artifact. New ones are listed. The comparison is written to `build/api/`.
+   - A new value of an existing enum is allowed only in a new minor version and when the
+     [migration guide](../../docs/migration.md) names it.
+   - A new abstract member of a type that apps may implement fails, and so does a new subtype of a sealed type.
+   - An artifact that the release did not have yet is skipped with a message. `artifacts` in `build.gradle.kts` lists
+     them all with their first version, and a staged artifact that is missing there fails the check.
 2. **POM and AAR.** `new-client` builds the sources of both clients against the staged AAR, so a break that
    only the compiler sees fails here, such as a renamed parameter or a new subtype of a sealed type. Its Media3
    classes come only from the staged POM, so a missing or wrong dependency fails the build.
